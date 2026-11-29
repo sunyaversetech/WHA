@@ -95,7 +95,7 @@ function SegmentedControl({
 /* ══════════════════════════════════════
    FILTERS MODAL
 ═══════════════════════════════════════ */
-type SortKey = "best" | "nearest" | "soonest";
+const PRICE_RANGE_MAX = 1400;
 
 function FiltersModal({
   open,
@@ -103,40 +103,18 @@ function FiltersModal({
   listType,
   onListTypeChange,
   resultCount,
+  maxPrice,
+  onMaxPriceChange,
 }: {
   open: boolean;
   onClose: () => void;
   listType: ListType;
   onListTypeChange: (type: ListType) => void;
   resultCount: number;
+  maxPrice: number;
+  onMaxPriceChange: (price: number) => void;
 }) {
-  const [sortBy, setSortBy] = useState<SortKey>("best");
-  const [maxPrice, setMaxPrice] = useState(1400);
-
   if (!open) return null;
-
-  const TILE_BASE: React.CSSProperties = {
-    height: 96,
-    borderRadius: 16,
-    boxShadow: "inset 0 0 0 1px var(--border)",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    fontSize: 14,
-    fontWeight: 500,
-    lineHeight: "20px",
-    color: "var(--foreground)",
-    cursor: "pointer",
-    background: "var(--background)",
-  };
-  const TILE_SEL: React.CSSProperties = {
-    ...TILE_BASE,
-    background: "var(--accent)",
-    color: "var(--secondary)",
-    boxShadow: "inset 0 0 0 2px var(--secondary)",
-  };
 
   return (
     <div
@@ -211,42 +189,21 @@ function FiltersModal({
             <>
               <hr style={{ border: 0, height: 1, background: "var(--foreground)", opacity: 0.1, margin: 0 }} />
               <div>
-                <span data-ui="filters-section-title" style={{ display: "block", fontSize: 16, fontWeight: 600, lineHeight: "22px", color: "var(--foreground)", marginBottom: 16 }}>
-                  Sort by
-                </span>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
-                  <div data-ui="filters-tile" onClick={() => setSortBy("best")} style={sortBy === "best" ? TILE_SEL : TILE_BASE}>
-                    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><circle cx={12} cy={12} r={9} /><circle cx={12} cy={12} r={4.5} /></svg>
-                    Best match
-                  </div>
-                  <div data-ui="filters-tile" onClick={() => setSortBy("nearest")} style={sortBy === "nearest" ? TILE_SEL : TILE_BASE}>
-                    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" /><circle cx={12} cy={10} r={2.5} /></svg>
-                    Nearest
-                  </div>
-                  <div data-ui="filters-tile" onClick={() => setSortBy("soonest")} style={sortBy === "soonest" ? TILE_SEL : TILE_BASE}>
-                    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><circle cx={12} cy={12} r={9} /><path d="M12 7v5l3 2" /></svg>
-                    Soonest
-                  </div>
-                </div>
-              </div>
-
-              <hr style={{ border: 0, height: 1, background: "var(--foreground)", opacity: 0.1, margin: 0 }} />
-              <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
                   <span data-ui="filters-section-title" style={{ fontSize: 16, fontWeight: 600, lineHeight: "22px", color: "var(--foreground)" }}>
                     Price range
                   </span>
                   <span style={{ fontSize: 14, lineHeight: "20px", color: "var(--foreground)" }}>
-                    A${maxPrice}{maxPrice >= 1400 ? "+" : ""}
+                    A${maxPrice}{maxPrice >= PRICE_RANGE_MAX ? "+" : ""}
                   </span>
                 </div>
                 <input
                   type="range"
                   min={50}
-                  max={1400}
+                  max={PRICE_RANGE_MAX}
                   step={50}
                   value={maxPrice}
-                  onChange={(e) => setMaxPrice(+e.target.value)}
+                  onChange={(e) => onMaxPriceChange(+e.target.value)}
                   style={{ width: "100%", accentColor: "var(--secondary)", height: 4, cursor: "pointer" }}
                 />
               </div>
@@ -267,8 +224,7 @@ function FiltersModal({
           <button
             data-ui="filters-clear-button"
             onClick={() => {
-              setSortBy("best");
-              setMaxPrice(1400);
+              onMaxPriceChange(PRICE_RANGE_MAX);
               onListTypeChange("events");
             }}
             style={{
@@ -346,6 +302,7 @@ export default function BusinessesClientPage() {
   // hides the controls and shows its own top bar instead).
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [maxPrice, setMaxPrice] = useState(PRICE_RANGE_MAX);
 
   const businesses = useMemo(() => apiResponse?.data || [], [apiResponse]);
   const events = useMemo(() => eventsResponse?.data ?? [], [eventsResponse]);
@@ -366,7 +323,22 @@ export default function BusinessesClientPage() {
 
   const enrichedBusinesses = useDistanceEnriched(businesses, refLat, refLng);
   const enrichedEvents = useDistanceEnriched(events, refLat, refLng);
-  const data = isServices ? enrichedBusinesses : enrichedEvents;
+
+  // "Starting from" price shown on the card is the cheapest active service —
+  // filter on that same number so the slider matches what's displayed.
+  const priceFilteredBusinesses = useMemo(() => {
+    if (maxPrice >= PRICE_RANGE_MAX) return enrichedBusinesses;
+    return enrichedBusinesses.filter((b: any) => {
+      const prices = (b.services ?? [])
+        .filter((s: any) => s.is_active)
+        .map((s: any) => s.base_price)
+        .filter((p: any) => typeof p === "number");
+      if (prices.length === 0) return true;
+      return Math.min(...prices) <= maxPrice;
+    });
+  }, [enrichedBusinesses, maxPrice]);
+
+  const data = isServices ? priceFilteredBusinesses : enrichedEvents;
 
   // Live time-slot buttons on each business card. `selectedDate === null`
   // means "Any day" — no date filter, batched slots query stays disabled.
@@ -379,7 +351,7 @@ export default function BusinessesClientPage() {
   const slotItems = useMemo(() => {
     if (!isServices || !selectedDateKey) return [];
     const items: { business_id: string; service_id: string }[] = [];
-    for (const b of enrichedBusinesses) {
+    for (const b of priceFilteredBusinesses) {
       const topServiceIds = (b.services ?? [])
         .filter((s: any) => s.is_active)
         .sort((a: any, b2: any) => (a.base_price ?? 0) - (b2.base_price ?? 0))
@@ -390,7 +362,7 @@ export default function BusinessesClientPage() {
       }
     }
     return items;
-  }, [isServices, enrichedBusinesses, selectedDateKey]);
+  }, [isServices, priceFilteredBusinesses, selectedDateKey]);
   const { data: batchSlots, isLoading: isLoadingSlots } =
     useGetBatchAvailableSlots(slotItems, selectedDateKey, timezone);
   const slotsByServiceId = batchSlots?.slots;
@@ -402,11 +374,11 @@ export default function BusinessesClientPage() {
   const nearLabel =
     searchLocationMode === "mapArea" ? "in this map area" : "near you";
   const cityLabel = searchParams.get("city") ?? (isNearMe ? "" : "Australia");
-  const resultCount = isServices ? businesses.length : events.length;
+  const resultCount = isServices ? priceFilteredBusinesses.length : events.length;
   const countText = isLoading
     ? "Loading…"
     : isServices
-      ? `${businesses.length}${businesses.length === 0 ? "" : "+"} services ${isNearMe ? nearLabel : `in ${cityLabel}`}`
+      ? `${priceFilteredBusinesses.length}${priceFilteredBusinesses.length === 0 ? "" : "+"} services ${isNearMe ? nearLabel : `in ${cityLabel}`}`
       : `${events.length}${events.length === 0 ? "" : "+"} events ${isNearMe ? nearLabel : `in ${cityLabel}`}`;
 
   /* ── Desktop toolbar row (segmented · count · Filters · Hide/Show map) ── */
@@ -548,7 +520,7 @@ export default function BusinessesClientPage() {
         className={gridClassName ? `grid ${gridClassName}` : undefined}
         style={{ display: gridClassName ? undefined : "grid", ...gridStyle, paddingBottom: 32 }}>
         {isServices
-          ? enrichedBusinesses.map((b: any) => (
+          ? priceFilteredBusinesses.map((b: any) => (
               <BusinessCard
                 key={b._id}
                 business={b}
@@ -694,6 +666,8 @@ export default function BusinessesClientPage() {
         listType={listType}
         onListTypeChange={setListType}
         resultCount={resultCount}
+        maxPrice={maxPrice}
+        onMaxPriceChange={setMaxPrice}
       />
     </div>
   );
