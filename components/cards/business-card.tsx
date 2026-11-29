@@ -142,6 +142,8 @@ export default function BusinessCard({
       style={{ position: "relative", display: "flex", flexDirection: "column", minWidth: 0 }}>
       <Link
         href={href}
+        target="_blank"
+        rel="noopener noreferrer"
         aria-label={displayName}
         className="absolute inset-0 z-[1]"
         onMouseEnter={prefetch}

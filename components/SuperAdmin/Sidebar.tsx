@@ -5,6 +5,7 @@ import {
   User2,
   BriefcaseBusiness,
   Handshake,
+  Newspaper,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -64,6 +65,13 @@ const SuperAdminSidebar = () => {
           link: buildPath("/super-admin/deals"),
           hasDropdown: false,
           active: pathname.startsWith("/super-admin/deals"),
+        },
+        {
+          name: "Blogs",
+          icon: Newspaper,
+          link: buildPath("/super-admin/blogs"),
+          hasDropdown: false,
+          active: pathname.startsWith("/super-admin/blogs"),
         },
       ],
     },

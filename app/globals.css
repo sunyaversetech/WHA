@@ -369,6 +369,83 @@
            hover:bg-muted active:bg-muted/80
            transition-all duration-150;
   }
+
+  /* ── Blog content typography (Tiptap-authored HTML) ── */
+  .blog-prose,
+  .blog-editor-content {
+    @apply text-[17px] leading-[1.8] text-foreground;
+  }
+  .blog-prose > * + *,
+  .blog-editor-content > * + * {
+    margin-top: 1.25em;
+  }
+  .blog-prose h2,
+  .blog-editor-content h2 {
+    @apply text-2xl font-bold text-foreground;
+    margin-top: 1.75em;
+  }
+  .blog-prose h3,
+  .blog-editor-content h3 {
+    @apply text-xl font-bold text-foreground;
+    margin-top: 1.5em;
+  }
+  .blog-prose p,
+  .blog-editor-content p {
+    @apply text-foreground;
+  }
+  .blog-prose a,
+  .blog-editor-content a {
+    @apply text-secondary underline underline-offset-2 hover:text-[var(--wha-blue-dark)];
+  }
+  .blog-prose strong,
+  .blog-editor-content strong {
+    @apply font-semibold text-foreground;
+  }
+  .blog-prose ul,
+  .blog-editor-content ul {
+    @apply list-disc pl-6;
+  }
+  .blog-prose ol,
+  .blog-editor-content ol {
+    @apply list-decimal pl-6;
+  }
+  .blog-prose li,
+  .blog-editor-content li {
+    @apply pl-1;
+  }
+  .blog-prose li + li,
+  .blog-editor-content li + li {
+    margin-top: 0.4em;
+  }
+  .blog-prose blockquote,
+  .blog-editor-content blockquote {
+    @apply border-l-4 border-secondary bg-accent/40 py-2 pl-5 italic text-foreground/90;
+  }
+  .blog-prose pre,
+  .blog-editor-content pre {
+    @apply overflow-x-auto rounded-xl bg-[var(--wha-navy)] px-4 py-3 text-sm text-white;
+  }
+  .blog-prose code,
+  .blog-editor-content code {
+    @apply rounded bg-muted px-1.5 py-0.5 text-[0.9em];
+  }
+  .blog-prose pre code,
+  .blog-editor-content pre code {
+    @apply bg-transparent p-0;
+  }
+  .blog-prose img,
+  .blog-editor-content img {
+    @apply w-full rounded-xl;
+  }
+  .blog-prose hr,
+  .blog-editor-content hr {
+    @apply border-border;
+  }
+  .blog-editor-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    @apply float-left h-0 text-muted-foreground;
+    pointer-events: none;
+  }
 }
 
 @layer utilities {
