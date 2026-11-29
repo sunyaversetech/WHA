@@ -4,6 +4,7 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getBlogBySlugData } from "@/server/lib/getBlogBySlug";
 import { absoluteUrl, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
+import { toPlainObject } from "@/lib/serialize";
 import JsonLd from "@/components/SEO/JsonLd";
 import BlogDetailPage from "@/components/Blog/BlogDetailPage";
 
@@ -73,12 +74,15 @@ export default async function Page({ params }: Props) {
 
   const queryClient = getQueryClient();
   if (blog) {
-    queryClient.setQueryData(["blog", slug], {
-      status: 200,
-      message: "Blog retrieved successfully",
-      error: null,
-      data: blog,
-    });
+    queryClient.setQueryData(
+      ["blog", slug],
+      toPlainObject({
+        status: 200,
+        message: "Blog retrieved successfully",
+        error: null,
+        data: blog,
+      }),
+    );
   }
 
   if (!blog) {

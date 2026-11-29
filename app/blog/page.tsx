@@ -5,6 +5,7 @@ import { getQueryClient } from "@/lib/get-query-client";
 import { blogQueryKey } from "@/lib/queries/blog-query";
 import { getBlogListData } from "@/server/lib/getBlogListData";
 import { getBlogCategoriesData } from "@/server/lib/getBlogCategories";
+import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
   title: "Blog — Stories, Guides & Local Insight | What's Happening Australia",
@@ -37,8 +38,8 @@ export default async function BlogPage({
     getBlogListData(params),
     getBlogCategoriesData(),
   ]);
-  queryClient.setQueryData(blogQueryKey(params), blogData);
-  queryClient.setQueryData(["blogCategories"], categoriesData);
+  queryClient.setQueryData(blogQueryKey(params), toPlainObject(blogData));
+  queryClient.setQueryData(["blogCategories"], toPlainObject(categoriesData));
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
