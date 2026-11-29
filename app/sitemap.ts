@@ -3,6 +3,7 @@ import { connectToDb } from "@/lib/db";
 import Event from "@/server/models/Event.model";
 import { Deal } from "@/server/models/DealSchema.model";
 import User from "@/server/models/Auth.model";
+import { Blog } from "@/server/models/Blog.model";
 import { SITE_URL } from "@/lib/seo";
 
 // Regenerate at most once an hour — new events/deals/businesses get picked
@@ -18,6 +19,7 @@ const STATIC_ROUTES = [
   { url: "/events", changeFrequency: "hourly", priority: 0.9 },
   { url: "/deals", changeFrequency: "hourly", priority: 0.9 },
   { url: "/search", changeFrequency: "daily", priority: 0.8 },
+  { url: "/blog", changeFrequency: "daily", priority: 0.8 },
   { url: "/bookings", changeFrequency: "weekly", priority: 0.6 },
   { url: "/privacy-policy", changeFrequency: "yearly", priority: 0.2 },
   { url: "/terms-and-conditions", changeFrequency: "yearly", priority: 0.2 },
@@ -38,15 +40,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let events: any[] = [];
   let deals: any[] = [];
   let businesses: any[] = [];
+  let blogs: any[] = [];
   try {
     await connectToDb();
-    [events, deals, businesses] = await Promise.all([
+    [events, deals, businesses, blogs] = await Promise.all([
       Event.find({ archived: { $ne: true } }, "slug updatedAt").lean(),
       Deal.find({ valid_till: { $gte: new Date() } }, "_id slug title updatedAt").lean(),
       User.find(
         { category: "business", isblocked: { $ne: true }, deletedAt: null },
         "business_name slug updatedAt",
       ).lean(),
+      Blog.find({ status: "published" }, "slug updated_at").lean(),
     ]);
   } catch (err) {
     console.error("sitemap: DB fetch failed, falling back to static routes only", err);
@@ -78,5 +82,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.6,
     }));
 
-  return [...staticEntries, ...eventEntries, ...dealEntries, ...businessEntries];
+  const blogEntries: MetadataRoute.Sitemap = blogs
+    .filter((b: any) => b.slug)
+    .map((b: any) => ({
+      url: `${SITE_URL}/blog/${b.slug}`,
+      lastModified: b.updated_at,
+      changeFrequency: "weekly",
+      priority: 0.6,
+    }));
+
+  return [
+    ...staticEntries,
+    ...eventEntries,
+    ...dealEntries,
+    ...businessEntries,
+    ...blogEntries,
+  ];
 }

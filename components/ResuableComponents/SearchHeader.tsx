@@ -168,6 +168,9 @@ export default function SearchHeader() {
               style={{ display: "block", padding: "8px 0 4px", fontSize: 19, fontWeight: 600, lineHeight: "24px", letterSpacing: "-0.2px" }}>
               For customers
             </span>
+            <Link href="/blog" data-ui="menu-dropdown-item" style={itemStyle} onClick={() => setMenuOpen(false)}>
+              Blog
+            </Link>
             {session ? (
               <>
                 <Link

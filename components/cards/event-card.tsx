@@ -104,6 +104,8 @@ const EventCard = memo(function EventCard({
       style={{ position: "relative", display: "flex", flexDirection: "column", minWidth: 0 }}>
       <Link
         href={href}
+        target="_blank"
+        rel="noopener noreferrer"
         aria-label={event.title}
         className="absolute inset-0 z-[1]"
         onMouseEnter={prefetch}
