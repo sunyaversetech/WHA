@@ -44,6 +44,7 @@ export type EventType = {
     city: string;
     location: string;
     image: string;
+    slug?: string;
   };
   location: string;
   location_tba?: boolean;

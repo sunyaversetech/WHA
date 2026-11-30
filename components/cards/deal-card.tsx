@@ -9,6 +9,7 @@ import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { DealsGetValues } from "@/services/deal.service";
 import { formatDate } from "date-fns";
@@ -49,10 +50,15 @@ export default function DealCard({ deal }: { deal: DealsGetValues }) {
       ? (deal.price - (deal.price * deal.discount_percentage) / 100).toFixed(2)
       : null;
 
+  const href = `/deals/${deal.slug || deal._id}`;
+
   return (
-    <article
-      className="relative block cursor-pointer group"
-      onClick={() => router.push(`/deals/${deal.slug || deal._id}`)}>
+    <article className="relative block group">
+      <Link
+        href={href}
+        aria-label={deal.title}
+        className="absolute inset-0 z-[1]"
+      />
 
       {/* Discount badge */}
       {deal.discount_percentage > 0 && (
@@ -97,10 +103,11 @@ export default function DealCard({ deal }: { deal: DealsGetValues }) {
                 disabled={isPending}
                 onClick={(e) => {
                   e.stopPropagation();
+                  e.preventDefault();
                   handleFavourite();
                 }}
                 aria-label={isDealFavorite ? "Remove from favourites" : "Add to favourites"}
-                className={`p-1.5 rounded-full flex-shrink-0 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
+                className={`relative z-[2] p-1.5 rounded-full flex-shrink-0 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
                   isDealFavorite ? "text-red-500 bg-red-50" : "text-muted-foreground bg-muted"
                 }`}>
                 <Heart className={`h-4 w-4 ${isDealFavorite ? "fill-current" : ""}`} />

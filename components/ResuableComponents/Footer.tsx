@@ -1,8 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSearchMapVisibility } from "@/components/Business/search-map-visibility";
 import { cn } from "@/lib/utils";
+
+const FOOTER_LINKS = [
+  { href: "/events", label: "Events" },
+  { href: "/deals", label: "Deals" },
+  { href: "/blog", label: "Blog" },
+  { href: "/auth/business/signup", label: "List your business" },
+  { href: "/privacy-policy", label: "Privacy Policy" },
+  { href: "/terms-and-conditions", label: "Terms and Conditions" },
+  { href: "/terms-of-service", label: "Terms of Service" },
+];
 
 export default function Footer() {
   const pathname = usePathname();
@@ -35,6 +46,18 @@ export default function Footer() {
         "border-t border-border py-6 text-center text-xs text-muted-foreground",
         constrained && "lg:w-[min(60vw,855px)]",
       )}>
+      <nav
+        aria-label="Footer"
+        className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-4">
+        {FOOTER_LINKS.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="hover:text-foreground hover:underline">
+            {link.label}
+          </Link>
+        ))}
+      </nav>
       <p>
         &copy; {new Date().getFullYear()}{" "}
         <a
