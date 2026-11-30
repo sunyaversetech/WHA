@@ -189,6 +189,13 @@ export default function EventDetailPage() {
         )
       : 0;
 
+  // The business's own slug when stored; falls back to the same
+  // name-derived slug business-card.tsx/event-card.tsx use client-side
+  // for the rare legacy business without one.
+  const businessSlug =
+    event?.data?.user?.slug ||
+    event?.data?.user?.business_name?.toLowerCase().replace(/[^a-z0-9]/g, "");
+
   const userRedemption = data?.data?.find(
     (redemption: any) =>
       redemption?.user === session?.user?.id &&
@@ -888,6 +895,13 @@ export default function EventDetailPage() {
                           <p className="text-gray-600 dark:text-gray-300 text-sm md:text-base mt-3">
                             {event?.data?.user?.city || "Host Description"}
                           </p>
+                          {event?.data?.user?.business_name && businessSlug && (
+                            <Link
+                              href={`/businesses/${businessSlug}`}
+                              className="inline-block text-sm font-medium text-primary hover:underline">
+                              Hosted by {event.data.user.business_name} &rsaquo;
+                            </Link>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -905,7 +919,13 @@ export default function EventDetailPage() {
                         <div className="flex-1 space-y-2">
                           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
                             <h3 className="text-lg md:text-xl font-semibold text-gray-800 dark:text-white">
-                              {event?.data?.user.business_name || "Host Name"}
+                              {businessSlug ? (
+                                <Link href={`/businesses/${businessSlug}`} className="hover:underline">
+                                  {event?.data?.user.business_name || "Host Name"}
+                                </Link>
+                              ) : (
+                                event?.data?.user.business_name || "Host Name"
+                              )}
                             </h3>
                           </div>
 
