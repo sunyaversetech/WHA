@@ -131,11 +131,30 @@ export default async function Page({ params }: Props) {
         }
       : null;
 
-  // Internal (price_category !== "external") tickets are bought right on
-  // this page, so the Offer's url is the event page itself. External
-  // ticketing (the whole Albatross tour) previously got no Offer at all
-  // whenever there was no numeric ticket_price — it has a real ticket_link
-  // instead, which is what Google actually needs to show a "where to buy".
+  // validFrom: Google wants "when this offer became available", which we
+  // don't track separately from when the listing itself was created —
+  // using that as a stand-in is approximate but still more honest than
+  // omitting the field or reusing startDate (tickets don't go on sale the
+  // moment the event starts).
+  const validFrom = event.createdAt ? new Date(event.createdAt).toISOString() : undefined;
+
+  function optionAvailability(option: any): string {
+    if (option.capacity == null) return "https://schema.org/InStock";
+    const taken = (option.sold ?? 0) + (option.held ?? 0);
+    return taken >= option.capacity ? "https://schema.org/SoldOut" : "https://schema.org/InStock";
+  }
+
+  // Internal (price_category !== "external"/"registration") tickets are
+  // bought right on this page, so each Offer's url is the event page
+  // itself. Some paid events price per ticket tier via `options` (e.g.
+  // "VIP"/"General") instead of a single top-level ticket_price — those
+  // previously got no Offer at all, same gap the external-ticketing case
+  // had before this (now fixed below): one Offer per priced tier, since
+  // Event.offers accepts an array for exactly this case.
+  const pricedOptions = Array.isArray(event.options)
+    ? event.options.filter((o: any) => o.price != null)
+    : [];
+
   const offersJsonLd =
     event.price_category === "registration"
       ? null
@@ -147,17 +166,29 @@ export default async function Page({ params }: Props) {
               availability: "https://schema.org/InStock",
               priceCurrency: "AUD",
               ...(event.ticket_price != null && { price: event.ticket_price }),
+              ...(validFrom && { validFrom }),
             }
           : null
-        : event.ticket_price != null
-          ? {
+        : pricedOptions.length > 0
+          ? pricedOptions.map((o: any) => ({
               "@type": "Offer",
-              price: event.ticket_price,
+              name: o.name,
+              price: o.price,
               priceCurrency: "AUD",
-              availability: "https://schema.org/InStock",
+              availability: optionAvailability(o),
               url,
-            }
-          : null;
+              ...(validFrom && { validFrom }),
+            }))
+          : event.ticket_price != null
+            ? {
+                "@type": "Offer",
+                price: event.ticket_price,
+                priceCurrency: "AUD",
+                availability: "https://schema.org/InStock",
+                url,
+                ...(validFrom && { validFrom }),
+              }
+            : null;
 
   const organizerBusinessSlug = event.user?.slug || generateSlug(event.user?.business_name || "");
 
@@ -173,9 +204,10 @@ export default async function Page({ params }: Props) {
     location,
     image: event.image ? [event.image] : [DEFAULT_OG_IMAGE.url],
     url,
-    ...(event.host_name && {
-      performer: { "@type": "PerformingGroup", name: event.host_name },
-    }),
+    // No `performer` — host_name is the event's own host/organizer contact
+    // (the UI literally labels it "Host"), not the performing act. Schema.org
+    // Event.performer should only ever reflect real performer data, which we
+    // don't currently store, so it's correctly omitted rather than guessed.
     ...(event.user?.business_name && {
       organizer: {
         "@type": "Organization",

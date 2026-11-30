@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { connectToDb } from "@/lib/db";
 import { Deal } from "@/server/models/DealSchema.model";
 import { absoluteUrl, SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
@@ -90,6 +90,17 @@ export default async function Page({ params }: Props) {
 
   if (deal === null) {
     notFound();
+  }
+
+  // deal.slug is the one true canonical URL — redirect away from any
+  // other form that also resolves to it (a legacy ObjectId link, etc).
+  // /deals/[id] has no loading.tsx in its ancestry (its list page's own
+  // loading.tsx lives in a (list) route group precisely so it doesn't wrap
+  // this segment), so this can safely call permanentRedirect() directly
+  // here rather than needing a layout.tsx (compare app/events/[id] and
+  // app/businesses/[id], which do).
+  if (deal?.slug && deal.slug !== id) {
+    permanentRedirect(`/deals/${deal.slug}`);
   }
 
   const url = deal ? absoluteUrl(`/deals/${deal.slug || id}`) : absoluteUrl(`/deals/${id}`);

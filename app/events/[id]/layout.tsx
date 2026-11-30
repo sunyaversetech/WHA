@@ -16,15 +16,20 @@ export default async function EventIdLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-
-  const lowerId = id.toLowerCase();
-  if (id !== lowerId) {
-    permanentRedirect(`/events/${lowerId}`);
-  }
-
   const event = await getEvent(id);
+
   if (event === null) {
     notFound();
+  }
+
+  // event.slug is the one true canonical URL for this event — redirect
+  // away from ANY other form that also resolves to it via get-event.ts's
+  // normalizeSlug() (wrong case, hyphens, a legacy ObjectId, etc.), not
+  // just a case mismatch. normalizeSlug() strips more than casing, so a
+  // case-only check previously let non-canonical-but-matching requests
+  // (e.g. a hyphenated slug) through with a 200 instead of redirecting.
+  if (event?.slug && event.slug !== id) {
+    permanentRedirect(`/events/${event.slug}`);
   }
 
   return children;
