@@ -7,6 +7,7 @@ export const metadata = buildMetadata({
   title: `Customer Login | ${SITE_NAME}`,
   description: "Log in to book and manage your appointments on What's Happening Australia.",
   path: "/auth/user/login",
+  noindex: true,
 });
 
 export default function UserLoginPage() {

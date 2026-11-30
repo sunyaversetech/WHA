@@ -88,7 +88,7 @@ const RESULT_LIMIT = 200;
 
 // Extracted from app/api/business/route.tsx (which now just parses the
 // request URL and delegates here) so the same DB query can also be called
-// directly from app/page.tsx and app/search/page.tsx for server-side
+// directly from app/page.tsx and app/search/(list)/page.tsx for server-side
 // prefetch, without an HTTP round-trip to our own API route.
 export async function getBusinessListData(rawParams: BusinessQueryParams) {
   await connectToDb();

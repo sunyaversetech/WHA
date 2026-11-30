@@ -18,7 +18,8 @@ const slugify = (s: string) => s?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
 // leaving fields like isblocked/deletedAt undefined for slug-based lookups.
 const BUSINESS_RESOLVE_FIELDS =
   "business_name slug email city_name location city image business_category " +
-  "seo_description seo_keywords verified isblocked deletedAt";
+  "seo_description seo_keywords verified isblocked deletedAt " +
+  "latitude longitude is24_7 schedule phone_number";
 
 export async function resolveBusinessBySlugOrId(businessIdOrSlug: string) {
   // Persisted slug (set at signup, see server/lib/accountCreation.ts) is the

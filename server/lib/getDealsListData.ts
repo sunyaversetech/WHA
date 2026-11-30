@@ -12,7 +12,7 @@ function escapeRegex(text: string) {
 
 // Extracted from app/api/deals/get-all/route.ts (which now just parses the
 // request URL and delegates here) so the same DB query can also be called
-// directly from app/deals/page.tsx for server-side prefetch, without an
+// directly from app/deals/(list)/page.tsx for server-side prefetch, without an
 // HTTP round-trip to our own API route.
 export async function getDealsListData(rawParams: DealsQueryParams) {
   await connectToDb();

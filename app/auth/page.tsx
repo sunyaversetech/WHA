@@ -6,6 +6,7 @@ export const metadata = buildMetadata({
   title: `Sign In or Sign Up | ${SITE_NAME}`,
   description: "Sign in or create an account on What's Happening Australia.",
   path: "/auth",
+  noindex: true,
 });
 
 export default function AuthPage() {
