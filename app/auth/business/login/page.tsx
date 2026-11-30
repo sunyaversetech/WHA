@@ -7,6 +7,7 @@ export const metadata = buildMetadata({
   title: `Business Login | ${SITE_NAME}`,
   description: "Log in to manage your bookings, services and team on What's Happening Australia.",
   path: "/auth/business/login",
+  noindex: true,
 });
 
 export default function BusinessLoginPage() {

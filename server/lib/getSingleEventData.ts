@@ -20,7 +20,7 @@ export async function getSingleEventData(slug: string) {
 
   const event = await Event.findOne({ slug })
     .select("-options.promo_code -promo_codes")
-    .populate("user", "email business_name city location image")
+    .populate("user", "email business_name city location image slug")
     .lean<any>();
 
   if (!event) return null;

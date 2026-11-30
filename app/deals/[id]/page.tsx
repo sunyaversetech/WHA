@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
+import { notFound } from "next/navigation";
 import { connectToDb } from "@/lib/db";
 import { Deal } from "@/server/models/DealSchema.model";
 import { absoluteUrl, SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
@@ -86,6 +87,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const deal = await getDeal(id);
+
+  if (deal === null) {
+    notFound();
+  }
+
   const url = deal ? absoluteUrl(`/deals/${deal.slug || id}`) : absoluteUrl(`/deals/${id}`);
 
   if (!deal) {

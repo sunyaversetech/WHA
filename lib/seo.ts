@@ -32,15 +32,22 @@ export function buildMetadata({
   title,
   description,
   path,
+  noindex,
 }: {
   title: string;
   description: string;
   path: string;
+  // Crawlable-but-not-indexable utility pages (auth, password reset,
+  // verification) — `follow: true` so Google can still reach anything
+  // genuinely linked from them. Never pair this with blocking the same
+  // path in robots.ts: a blocked page hides this tag from Google entirely.
+  noindex?: boolean;
 }): Metadata {
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: path },
+    robots: noindex ? { index: false, follow: true } : undefined,
     openGraph: {
       type: "website",
       siteName: SITE_NAME,

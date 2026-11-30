@@ -34,7 +34,7 @@ import {
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import Loading from "@/app/search/loading";
+import Loading from "@/app/search/(list)/loading";
 import BusinessHours from "./Hours";
 import { useAuthModal } from "@/components/Auth/DialogLogin/use-auth-model";
 import EventCard from "@/components/cards/event-card";
