@@ -98,5 +98,6 @@ export const useGetReview = (business_id?: string) => {
     ["review", business_id ?? ""],
     null,
     `/api/review?business_id=${business_id}`,
+    !!business_id,
   );
 };

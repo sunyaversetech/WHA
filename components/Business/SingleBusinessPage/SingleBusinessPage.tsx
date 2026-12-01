@@ -1018,6 +1018,7 @@ export default function BusinessPage() {
             src={heroImg}
             alt={name}
             style={{ objectFit: "cover" }}
+            sizes="100vw"
             priority
           />
           <div
@@ -1132,9 +1133,6 @@ export default function BusinessPage() {
             /> */}
           </div>
         </div>
-
-        {/* Mobile sections */}
-        <div style={{ padding: "24px 16px 80px" }}>{MainContent()}</div>
       </div>
 
       {/* ══════════ DESKTOP LAYOUT ══════════ */}
@@ -1412,24 +1410,17 @@ export default function BusinessPage() {
             </div>
           )}
         </div>
+      </div>
 
-        {/* ── 2-COLUMN CONTENT ── */}
-        <div
-          style={{
-            maxWidth: 1200,
-            margin: "0 auto",
-            padding: "36px 32px 80px",
-            display: "grid",
-            gridTemplateColumns: "1fr 360px",
-            gap: 56,
-            alignItems: "start",
-          }}>
-          {/* LEFT MAIN */}
-          {MainContent()}
-
-          {/* RIGHT SIDEBAR */}
-          {Sidebar()}
-        </div>
+      {/* ══════════ MAIN CONTENT ══════════
+          Rendered once and repositioned via responsive classes, instead of
+          being called a second time from inside the desktop branch above —
+          that used to mount the services/booking wizard and the Leaflet map
+          twice at once (one just hidden with CSS), doubling their state and
+          side effects any time the viewport crossed the lg breakpoint. */}
+      <div className="px-4 pb-20 pt-6 lg:max-w-[1200px] lg:mx-auto lg:px-8 lg:pt-9 lg:pb-20 lg:grid lg:grid-cols-[1fr_360px] lg:gap-14 lg:items-start">
+        {MainContent()}
+        <div className="hidden lg:block">{Sidebar()}</div>
       </div>
 
       {/* ══════════ LIGHTBOX ══════════ */}
