@@ -8,6 +8,7 @@ import { businessQueryKey } from "@/lib/queries/business-query";
 import { eventsQueryKey } from "@/lib/queries/events-query";
 import { getBusinessListData } from "@/server/lib/getBusinessListData";
 import { getEventsListData } from "@/server/lib/getEventsListData";
+import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
   title: "Nepali Events & Businesses in Australia | What's Happening Australia",
@@ -63,8 +64,8 @@ export default async function Home({
     getBusinessListData(businessParams),
     getEventsListData(eventsParams),
   ]);
-  queryClient.setQueryData(businessQueryKey(businessParams), businessData);
-  queryClient.setQueryData(eventsQueryKey(eventsParams), eventsData);
+  queryClient.setQueryData(businessQueryKey(businessParams), toPlainObject(businessData));
+  queryClient.setQueryData(eventsQueryKey(eventsParams), toPlainObject(eventsData));
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

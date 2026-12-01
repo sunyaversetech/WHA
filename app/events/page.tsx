@@ -4,6 +4,7 @@ import { buildMetadata, SITE_NAME } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
 import { eventsQueryKey } from "@/lib/queries/events-query";
 import { getEventsListData } from "@/server/lib/getEventsListData";
+import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
   title: `Events | ${SITE_NAME}`,
@@ -45,7 +46,7 @@ export default async function EventsPage({
 
   const queryClient = getQueryClient();
   const data = await getEventsListData(params);
-  queryClient.setQueryData(eventsQueryKey(params), data);
+  queryClient.setQueryData(eventsQueryKey(params), toPlainObject(data));
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

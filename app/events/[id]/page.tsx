@@ -7,6 +7,7 @@ import EventDetailPage from "@/components/Event/SingleEventPage";
 import { formatEventJsonLdDateTime } from "@/lib/event-date";
 import { deriveAddressRegion, extractAuStateFromCity } from "@/lib/au-address";
 import { generateSlug } from "@/server/lib/slug";
+import { toPlainObject } from "@/lib/serialize";
 import { getEvent, normalizeSlug } from "./get-event";
 
 type Props = { params: Promise<{ id: string }> };
@@ -79,10 +80,13 @@ export default async function Page({ params }: Props) {
     // GET /api/event/single-event/[id], and the same query key
     // (["singleEvent", slug]) it reads — so the client mounts with this
     // data already in cache instead of re-fetching it from scratch.
-    queryClient.setQueryData(["singleEvent", normalizeSlug(id)], {
-      message: "Event fetched successfully",
-      data: event,
-    });
+    queryClient.setQueryData(
+      ["singleEvent", normalizeSlug(id)],
+      toPlainObject({
+        message: "Event fetched successfully",
+        data: event,
+      }),
+    );
   }
 
   if (!event) {

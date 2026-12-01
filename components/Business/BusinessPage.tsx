@@ -296,6 +296,11 @@ export default function BusinessesClientPage() {
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
+  // Separate from mobileMapOpen: starts false and never goes back, so the
+  // fullscreen mobile map (below) isn't mounted — a second live Leaflet
+  // instance with its own tile requests, alongside the desktop MapBox —
+  // until the user actually opens it at least once on a small viewport.
+  const [mobileMapMounted, setMobileMapMounted] = useState(false);
   // Desktop-only "expand map" — makes the normally fixed-sidebar map panel
   // cover the full viewport, hiding the results column (mirrors mobile's
   // mobileMapOpen full-screen mode, which is a separate flag since it also
@@ -440,7 +445,10 @@ export default function BusinessesClientPage() {
           </button>
           <button
             data-ui="mobile-map-toggle"
-            onClick={() => setMobileMapOpen((v) => !v)}
+            onClick={() => {
+              setMobileMapOpen((v) => !v);
+              setMobileMapMounted(true);
+            }}
             aria-label={mobileMapOpen ? "Show list" : "Show map"}
             style={{ width: 48, height: 48, borderRadius: 9999, border: "1px solid var(--border-strong)", background: "var(--background)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "var(--foreground)" }}>
             {mobileMapOpen ? <ListIcon size={24} strokeWidth={1.75} /> : <MapIcon size={24} strokeWidth={1.75} />}
@@ -635,20 +643,23 @@ export default function BusinessesClientPage() {
           </main>
         )}
 
-        {/* Full-screen map mode — always mounted, hidden via CSS rather than
-           unmounted, so the map instance (position, zoom, selected marker)
-           survives closing it. */}
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: mobileMapOpen ? 45 : -1,
-            visibility: mobileMapOpen ? "visible" : "hidden",
-            opacity: mobileMapOpen ? 1 : 0,
-            pointerEvents: mobileMapOpen ? "auto" : "none",
-          }}>
-          {MapBox({ isVisible: mobileMapOpen, fullScreen: true, hideControls: true })}
-        </div>
+        {/* Full-screen map mode — mounted once it's first opened, then kept
+           mounted (hidden via CSS instead of unmounted) so the map instance
+           (position, zoom, selected marker) survives closing it, without
+           paying for a live Leaflet instance on page load or on desktop. */}
+        {mobileMapMounted && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: mobileMapOpen ? 45 : -1,
+              visibility: mobileMapOpen ? "visible" : "hidden",
+              opacity: mobileMapOpen ? 1 : 0,
+              pointerEvents: mobileMapOpen ? "auto" : "none",
+            }}>
+            {MapBox({ isVisible: mobileMapOpen, fullScreen: true, hideControls: true })}
+          </div>
+        )}
       </div>
 
       {/* Headless search drawer — opened when tapping the mobile search pill */}
