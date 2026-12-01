@@ -4,6 +4,7 @@ import { buildMetadata, SITE_NAME } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
 import { dealsQueryKey } from "@/lib/queries/deals-query";
 import { getDealsListData } from "@/server/lib/getDealsListData";
+import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
   title: `Deals | ${SITE_NAME}`,
@@ -34,7 +35,7 @@ export default async function DealsPage({
 
   const queryClient = getQueryClient();
   const data = await getDealsListData(params);
-  queryClient.setQueryData(dealsQueryKey(params), data);
+  queryClient.setQueryData(dealsQueryKey(params), toPlainObject(data));
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

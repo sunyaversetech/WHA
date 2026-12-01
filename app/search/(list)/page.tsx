@@ -6,6 +6,7 @@ import { businessQueryKey } from "@/lib/queries/business-query";
 import { eventsQueryKey } from "@/lib/queries/events-query";
 import { getBusinessListData } from "@/server/lib/getBusinessListData";
 import { getEventsListData } from "@/server/lib/getEventsListData";
+import { toPlainObject } from "@/lib/serialize";
 
 // Same content now also renders at "/" (the home page) — canonicalize to
 // there instead of creating duplicate-content signals for Google, and
@@ -63,8 +64,8 @@ export default async function BusinessesPage({
     getBusinessListData(businessParams),
     getEventsListData(eventsParams),
   ]);
-  queryClient.setQueryData(businessQueryKey(businessParams), businessData);
-  queryClient.setQueryData(eventsQueryKey(eventsParams), eventsData);
+  queryClient.setQueryData(businessQueryKey(businessParams), toPlainObject(businessData));
+  queryClient.setQueryData(eventsQueryKey(eventsParams), toPlainObject(eventsData));
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
