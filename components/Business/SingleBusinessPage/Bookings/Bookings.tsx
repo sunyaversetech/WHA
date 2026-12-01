@@ -83,10 +83,11 @@ function ServiceListItem({
   onBook: () => void;
 }) {
   return (
-    <div className="flex items-center w-full justify-between p-5 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-md transition-all">
-      <div className="space-y-1 pr-4">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] uppercase font-bold text-primary tracking-wider bg-purple-50 px-2 py-0.5 rounded-md">
+    <div className="group relative flex items-center gap-4 w-full justify-between p-5 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-lg hover:-translate-y-0.5 hover:border-primary/20 transition-all duration-300 overflow-hidden">
+      <span className="absolute inset-y-0 left-0 w-1 bg-primary scale-y-0 group-hover:scale-y-100 transition-transform duration-300 origin-center" />
+      <div className="space-y-1.5 pr-2 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[10px] uppercase font-bold text-primary tracking-wider bg-primary/10 px-2 py-0.5 rounded-md">
             {service.category}
           </span>
           {getServiceMaxQty(service) > 0 && (
@@ -96,22 +97,24 @@ function ServiceListItem({
             </span>
           )}
         </div>
-        <h3 className="font-bold text-base text-slate-900 pt-1">
+        <h3 className="font-bold text-base text-slate-900 pt-1 truncate group-hover:text-primary transition-colors">
           {service.name}
         </h3>
-        <p className="text-xs text-slate-400 flex items-center gap-1">
-          <Clock className="w-3.5 h-3.5" />{" "}
-          {service.duration_type === "not_fixed"
-            ? "Flexible duration"
-            : `${service.base_duration} mins`}
-        </p>
-        <p className="text-sm font-extrabold text-slate-900 pt-1">
-          AUD {service.base_price}
-        </p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <p className="text-xs text-slate-400 flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5" />
+            {service.duration_type === "not_fixed"
+              ? "Flexible duration"
+              : `${service.base_duration} mins`}
+          </p>
+          <p className="text-sm font-extrabold text-slate-900">
+            AUD {service.base_price}
+          </p>
+        </div>
       </div>
       <Button
         onClick={onBook}
-        className="px-5 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold"
+        className="shrink-0 px-5 rounded-xl border border-slate-200 hover:bg-primary hover:text-white hover:border-primary font-semibold"
         variant="outline">
         Book
       </Button>
@@ -529,8 +532,8 @@ export default function BookingContainer({ services }: BookingContainerProps) {
               className={cn(
                 "px-5 py-2 text-sm font-medium rounded-full border transition-all whitespace-nowrap",
                 activeTab === cat
-                  ? "bg-black text-white border-black"
-                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50",
+                  ? "bg-primary text-white border-primary shadow-sm"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-primary/5 hover:border-primary/30 hover:text-primary",
               )}>
               {cat}
             </button>
@@ -551,7 +554,7 @@ export default function BookingContainer({ services }: BookingContainerProps) {
           <div className="flex justify-center pt-2">
             <button
               type="button"
-              className="border border-slate-300 rounded-full px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors"
+              className="border border-slate-300 rounded-full px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-primary hover:text-white hover:border-primary transition-colors"
               onClick={() => setServicesDrawerOpen(true)}>
               {`Show all ${filteredDashboardServices.length} services`}
             </button>

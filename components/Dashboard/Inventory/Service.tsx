@@ -195,7 +195,7 @@ export default function CategorizedServices() {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs border-orange-200 text-orange-700 hover:bg-orange-50"
+                className="h-8 text-xs border-orange-200 text-orange-700 hover:bg-orange-50 hover:text-orange-700"
                 onClick={() => {
                   setActiveCategoryId(category._id);
                   setEditingService(null);
