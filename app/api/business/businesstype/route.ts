@@ -1,26 +1,20 @@
 import { connectToDb } from "@/lib/db";
-import { authOptions } from "../../auth/[...nextauth]/route";
-import { getServerSession } from "next-auth";
-import User from "@/server/models/Auth.model";
 import { NextResponse } from "next/server";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
+import { writeBusiness } from "@/server/lib/businessAccess";
 
 export async function POST(req: Request) {
   try {
     await connectToDb();
     const body = await req.json();
-    const session = await getServerSession(authOptions);
+    // Was: any session, upserting a User with the session id. A business-mode
+    // session's id can be a Business id, so write to the business instead.
+    const auth = await requireBusinessUser(req);
+    if (!auth.user) return auth.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const updatedAbn = await User.findOneAndUpdate(
-      { _id: session.user.id },
-      {
-        business_type: body.business_type,
-      },
-      { upsert: true, new: true, runValidators: true },
-    );
+    const updatedAbn = await writeBusiness(auth.user.id, {
+      business_type: body.business_type,
+    });
 
     return NextResponse.json(
       { data: updatedAbn, message: "Business Type updated successfully" },

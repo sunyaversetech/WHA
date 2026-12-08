@@ -26,6 +26,8 @@ export type AuthUser = {
   verified: boolean;
   googleId?: string | null;
   appleId?: string | null;
+  /** The business this person last acted for (see BusinessMember). */
+  active_business_id?: string | null;
 };
 
 // Shared between getAuthUser.ts (session/bearer identity checks) and
@@ -53,5 +55,6 @@ export function toAuthUser(dbUser: any): AuthUser {
     verified: dbUser.verified ?? false,
     googleId: dbUser.googleId ?? null,
     appleId: dbUser.appleId ?? null,
+    active_business_id: dbUser.active_business_id ? String(dbUser.active_business_id) : null,
   };
 }

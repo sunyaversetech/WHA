@@ -1,6 +1,7 @@
 import { connectToDb } from "@/lib/db";
 import User from "@/server/models/Auth.model";
 import { getAuthUser } from "@/server/lib/getAuthUser";
+import { mirrorAccountToLegacyBusiness } from "@/server/lib/businessAccess";
 import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
     if (!updatedProfile) {
       return NextResponse.json({ message: "User not found" }, { status: 404 });
     }
+    // For a legacy business account these are also its business's details.
+    await mirrorAccountToLegacyBusiness(authUser.id, updateData);
 
     return NextResponse.json(
       { data: updatedProfile, message: "Profile updated successfully" },

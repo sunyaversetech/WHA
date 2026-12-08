@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 export interface IEventTicketLineItem {
   optionId: mongoose.Types.ObjectId;
@@ -50,7 +51,7 @@ const EventTicketPurchaseSchema = new Schema<IEventTicketPurchase>(
   {
     event: { type: Schema.Types.ObjectId, ref: "Event", required: true },
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    business: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    business: { type: Schema.Types.ObjectId, ref: "Business", required: true },
     items: {
       type: [EventTicketLineItemSchema],
       required: true,

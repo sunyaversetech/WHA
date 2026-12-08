@@ -3,6 +3,7 @@ import { deleteFromS3, uploadToS3 } from "@/server/lib/function";
 import User from "@/server/models/Auth.model";
 import { connectToDb } from "@/lib/db";
 import { getAuthUser } from "@/server/lib/getAuthUser";
+import { mirrorAccountToLegacyBusiness } from "@/server/lib/businessAccess";
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest) {
       { image: result.Location },
       { new: true },
     );
+    // A legacy business account's image is also its business's image.
+    await mirrorAccountToLegacyBusiness(authUser.id, { image: result.Location });
 
     return NextResponse.json({
       message: "Profile picture updated successfully",

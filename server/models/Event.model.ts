@@ -1,4 +1,5 @@
 import { Schema, models, model } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 const EventSchema = new Schema({
   title: { type: String },
@@ -8,7 +9,8 @@ const EventSchema = new Schema({
     from: { type: String, index: true },
     to: { type: String, index: true },
   },
-  user: { type: Schema.Types.ObjectId, ref: "User" },
+  // The business running the event (Business._id; legacy businesses keep their old account id).
+  user: { type: Schema.Types.ObjectId, ref: "Business" },
   email: { type: String, required: false },
   phone_number: { type: String, required: false },
   website_link: { type: String, required: false },

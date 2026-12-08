@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { Schema } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 export interface IRedemption extends Document {
   deal: mongoose.Types.ObjectId;
@@ -15,7 +16,7 @@ const RedemptionSchema = new Schema<IRedemption>(
   {
     deal: { type: Schema.Types.ObjectId, ref: "Deal", required: true },
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    business: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    business: { type: Schema.Types.ObjectId, ref: "Business", required: true },
     uniqueKeys: {
       type: [String],
       required: true,

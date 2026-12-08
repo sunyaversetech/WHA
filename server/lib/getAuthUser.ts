@@ -11,8 +11,18 @@ import { toAuthUser, type AuthUser, type AuthRejectReason } from "./authUser";
 export type { AuthRejectReason };
 
 export type AuthUserResult =
-  | { user: AuthUser; reason?: undefined; viaBearer: boolean }
-  | { user: null; reason: AuthRejectReason; viaBearer: boolean };
+  | {
+      user: AuthUser;
+      reason?: undefined;
+      viaBearer: boolean;
+      /**
+       * Web only: the business a business-mode session acts for (the website's
+       * `session.user.id` in business mode), or null for a personal session.
+       * Always null for bearer requests, which name a business per request.
+       */
+      sessionBusinessId: string | null;
+    }
+  | { user: null; reason: AuthRejectReason; viaBearer: boolean; sessionBusinessId?: undefined };
 
 /**
  * The single identity check both the web app's session cookie and the mobile app's
@@ -62,19 +72,32 @@ export async function getAuthUserDetailed(req: Request): Promise<AuthUserResult>
     if (dbUser.isblocked) {
       return { user: null, reason: "ACCOUNT_BLOCKED", viaBearer };
     }
-    return { user: toAuthUser(dbUser), viaBearer };
+    return { user: toAuthUser(dbUser), viaBearer, sessionBusinessId: null };
   }
 
   const session = await getServerSession(authOptions);
-  if (session?.user?.id) {
-    const dbUser = await User.findById(session.user.id);
+  const sessionUser = session?.user as
+    | { id?: string; person_id?: string; mode?: string }
+    | undefined;
+  // In a business-mode web session `id` is the business; the person is
+  // `person_id` (see the jwt callback). For a legacy business account both are
+  // the same id.
+  const personId = sessionUser?.person_id ?? sessionUser?.id;
+  if (personId) {
+    const dbUser = await User.findById(personId);
     if (!dbUser || dbUser.deletedAt) {
       return { user: null, reason: "ACCOUNT_NOT_FOUND", viaBearer: false };
     }
     if (dbUser.isblocked) {
       return { user: null, reason: "ACCOUNT_BLOCKED", viaBearer: false };
     }
-    return { user: toAuthUser(dbUser), viaBearer: false };
+    const sessionBusinessId =
+      sessionUser?.mode === "business"
+        ? String(sessionUser.id)
+        : !sessionUser?.mode && dbUser.category === "business"
+          ? String(dbUser._id) // session issued before business mode existed
+          : null;
+    return { user: toAuthUser(dbUser), viaBearer: false, sessionBusinessId };
   }
 
   return { user: null, reason: "TOKEN_INVALID", viaBearer: false };

@@ -1,5 +1,6 @@
 import User from "@/server/models/Auth.model";
 import { revokeAllRefreshTokensForUser } from "./mobileTokens";
+import { mirrorAccountToLegacyBusiness } from "./businessAccess";
 
 /**
  * Anonymize-in-place account deletion (the chosen approach for DELETE /me — see the
@@ -17,24 +18,28 @@ import { revokeAllRefreshTokensForUser } from "./mobileTokens";
  * phone, image, location, city_name), not a broader business-identity cleanup.
  */
 export async function anonymizeAndDeleteAccount(userId: string): Promise<boolean> {
+  const wiped = {
+    name: "Deleted User",
+    email: `deleted+${userId}@invalid`,
+    phone_number: "",
+    image: "",
+    location: "",
+    city_name: "",
+    deletedAt: new Date(),
+  };
   const result = await User.findByIdAndUpdate(
     userId,
     {
-      $set: {
-        name: "Deleted User",
-        email: `deleted+${userId}@invalid`,
-        phone_number: "",
-        image: "",
-        location: "",
-        city_name: "",
-        deletedAt: new Date(),
-      },
+      $set: wiped,
       $unset: { googleId: "", appleId: "", password: "" },
     },
     { new: true, runValidators: false },
   );
 
   if (!result) return false;
+
+  // A legacy business account's business carries the same details: wipe them there too.
+  await mirrorAccountToLegacyBusiness(userId, wiped);
 
   await revokeAllRefreshTokensForUser(userId);
   return true;

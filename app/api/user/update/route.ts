@@ -2,6 +2,7 @@ import { connectToDb } from "@/lib/db";
 import User from "@/server/models/Auth.model";
 import { NextResponse } from "next/server";
 import { getAuthUserDetailed, bearerRejectionResponse } from "@/server/lib/getAuthUser";
+import { mirrorAccountToLegacyBusiness } from "@/server/lib/businessAccess";
 
 export async function PATCH(req: Request) {
   try {
@@ -22,6 +23,11 @@ export async function PATCH(req: Request) {
       { $set: { name, image } },
       { new: true, runValidators: true },
     );
+    // For a legacy business account these are also its business's details.
+    const mirrored: Record<string, unknown> = {};
+    if (name !== undefined) mirrored.name = name;
+    if (image !== undefined) mirrored.image = image;
+    await mirrorAccountToLegacyBusiness(authUser.id, mirrored);
 
     return NextResponse.json(updatedUser, { status: 200 });
   } catch (error: any) {

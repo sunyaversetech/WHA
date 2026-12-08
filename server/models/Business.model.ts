@@ -98,6 +98,9 @@ const BusinessSchema = new Schema(
     // findByIdAndUpdate, which skips hooks).
     verified: { type: Boolean, default: false },
     isSponsor: { type: Boolean, default: false },
+    // Mirrors User.deletedAt for a legacy business whose account was deleted,
+    // so filters such as the sitemap's `deletedAt: null` keep hiding it.
+    deletedAt: { type: Date, default: null },
 
     // ---- Profile (new, from the mobile app) ----
     mode: { type: String, enum: BUSINESS_MODES, default: "venue" },

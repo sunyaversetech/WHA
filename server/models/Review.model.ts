@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 export interface IReviewReply {
   user: mongoose.Types.ObjectId;
@@ -20,7 +21,7 @@ const ReviewSchema: Schema<IReview> = new Schema(
   {
     business_id: {
       type: String,
-      ref: "User",
+      ref: "Business",
       required: [true, "Review must belong to a business"],
     },
     user: {

@@ -1,4 +1,5 @@
 import mongoose, { model, models } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 const availabilityDaySchema = new mongoose.Schema(
   {
@@ -30,7 +31,7 @@ const groupDaySchema = new mongoose.Schema(
 
 const service_schema = new mongoose.Schema(
   {
-    business_id: { type: String, required: true, index: true, ref: "User" },
+    business_id: { type: String, required: true, index: true, ref: "Business" },
 
     name: { type: String, required: true },
     description: { type: String },

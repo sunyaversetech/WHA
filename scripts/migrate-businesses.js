@@ -59,6 +59,7 @@ const LEGACY_FIELDS = [
   "seo_keywords",
   "seo_description",
   "isSponsor",
+  "deletedAt",
 ];
 
 // Fields that point at "the business" in other collections (for the report).

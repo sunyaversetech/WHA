@@ -1,18 +1,15 @@
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
-import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { authOptions } from "../../auth/[...nextauth]/route";
 import { uploadToS3 } from "@/server/lib/function";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
+import { writeBusiness } from "@/server/lib/businessAccess";
 
 export async function PATCH(req: NextRequest) {
   try {
     await connectToDb();
 
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireBusinessUser(req, { messageKey: "message" });
+    if (!auth.user) return auth.response;
 
     const formData = await req.formData();
 
@@ -50,11 +47,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updated = await User.findByIdAndUpdate(
-      session.user.id,
-      { $set: updateData },
-      { new: true, runValidators: true },
-    ).select("-password -token -resetPasswordToken");
+    const updated = await writeBusiness(auth.user.id, updateData);
 
     if (!updated) {
       return NextResponse.json({ message: "User not found" }, { status: 404 });

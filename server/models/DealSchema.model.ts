@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 export interface IDeal {
   title: string;
@@ -31,7 +32,8 @@ const DealSchema = new Schema<IDeal>(
       type: Date,
       required: true,
     },
-    user: { type: Schema.Types.ObjectId, ref: "User" },
+    // The business offering the deal (Business._id).
+    user: { type: Schema.Types.ObjectId, ref: "Business" },
     deals_for: { type: String },
     description: { type: String, required: true },
     city: { type: String, required: true },
