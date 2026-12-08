@@ -19,6 +19,8 @@ export type BusinessSummary = {
   categories: string[];
   /** Carried over from a legacy business account (no setup checklist). */
   legacy: boolean;
+  /** Blocked by WHA: visible to members, but no changes allowed. */
+  blocked: boolean;
 };
 
 export function toBusinessSummary(b: any, role: MemberRole): BusinessSummary {
@@ -34,6 +36,7 @@ export function toBusinessSummary(b: any, role: MemberRole): BusinessSummary {
     city: b.city_name || b.city || b.service_area?.base_city || null,
     categories: b.categories?.length ? b.categories : b.business_category ? [b.business_category] : [],
     legacy: !!b.verification?.legacy,
+    blocked: !!b.isblocked,
   };
 }
 
@@ -57,4 +60,49 @@ export async function listPersonBusinesses(person: { id: string; category?: stri
   return businesses
     .map((b) => toBusinessSummary(b, roleOf.get(String(b._id))!))
     .sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name));
+}
+
+/** One business in full, for its members. Staff do not see the ABN or payouts. */
+export function toBusinessDetail(b: any, role: MemberRole) {
+  const privileged = role === "owner" || role === "admin";
+  return {
+    ...toBusinessSummary(b, role),
+    about: b.about ?? "",
+    phone: b.phone_number ?? null,
+    email: b.email ?? null,
+    website: b.website ?? null,
+    instagram: b.instagram ?? null,
+    abn: privileged ? b.abn_number ?? null : undefined,
+    address: b.location ?? null,
+    parking_note: b.parking_note ?? null,
+    base_city: b.service_area?.base_city ?? null,
+    latitude: b.latitude ?? null,
+    longitude: b.longitude ?? null,
+    photos: b.venue_images ?? [],
+    portfolio: b.portfolio_images ?? [],
+    booking_link: b.booking_link ?? null,
+    booking_rules: b.booking_rules ?? null,
+    cancellation_policy: b.cancellation_policy ?? null,
+    pause: b.pause?.kind ? b.pause : null,
+    service_area: b.service_area ?? null,
+    gst_registered: !!b.gst_registered,
+    payouts: privileged
+      ? {
+          connected: !!b.payouts?.stripe_account_id,
+          charges_enabled: !!b.payouts?.charges_enabled,
+          payouts_enabled: !!b.payouts?.payouts_enabled,
+          details_submitted: !!b.payouts?.details_submitted,
+          schedule: b.payouts?.schedule ?? "weekly",
+        }
+      : undefined,
+    verification: {
+      submitted_at: b.verification?.submitted_at ?? null,
+      reviewed_at: b.verification?.reviewed_at ?? null,
+      rejection_reason: b.verification?.rejection_reason ?? null,
+    },
+    went_live_at: b.went_live_at ?? null,
+    rating_avg: b.rating_avg ?? null,
+    review_count: b.review_count ?? 0,
+    created_at: b.createdAt ?? null,
+  };
 }

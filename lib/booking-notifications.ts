@@ -5,7 +5,7 @@ import Business from "@/server/models/Business.model";
 import Notification from "@/server/models/Notification.model";
 import { sendBookingChangeEmails } from "@/lib/mail";
 import logger from "@/lib/logger";
-import { sendPushToUser } from "@/server/lib/push";
+import { pushToBusinessTeam } from "@/server/lib/businessNotify";
 
 export async function notifyBookingChange(
   bookingId: string,
@@ -52,7 +52,7 @@ export async function notifyBookingChange(
         body,
         related_id: booking._id,
       });
-      await sendPushToUser(String(booking.business_id), {
+      await pushToBusinessTeam(String(booking.business_id), {
         title,
         body,
         data: { type: "appointment", related_id: String(booking._id) },

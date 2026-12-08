@@ -45,6 +45,12 @@ export const LEGACY_BUSINESS_FIELDS = [
 
 const LEGACY_SET = new Set<string>(LEGACY_BUSINESS_FIELDS);
 
+// On a legacy account these are the person's own sign-in email and name; a
+// business edit must never change them (the business's contact email is its
+// own field on Business). The other direction, account to business, still
+// copies them.
+const ACCOUNT_OWNED = new Set<string>(["email", "name"]);
+
 export const isObjectIdString = (v: unknown): v is string =>
   typeof v === "string" && /^[a-f0-9]{24}$/i.test(v) && mongoose.Types.ObjectId.isValid(v);
 
@@ -219,7 +225,8 @@ export async function writeBusiness(
   if (!updated) return null;
 
   const legacySet = pickLegacy(set);
-  const legacyUnset = unset.filter((k) => LEGACY_SET.has(k));
+  for (const k of ACCOUNT_OWNED) delete legacySet[k];
+  const legacyUnset = unset.filter((k) => LEGACY_SET.has(k) && !ACCOUNT_OWNED.has(k));
   if (Object.keys(legacySet).length || legacyUnset.length) {
     const mirror: Record<string, unknown> = {};
     if (Object.keys(legacySet).length) mirror.$set = legacySet;
@@ -282,6 +289,21 @@ export async function setBusinessVerified(
     status: verified ? "live" : "in_review",
     ...(verified && !current.went_live_at ? { went_live_at: now } : {}),
     "verification.reviewed_at": now,
+    "verification.reviewed_by": reviewerId && isObjectIdString(reviewerId) ? reviewerId : null,
+  });
+}
+
+/** Super-admin rejects a business's verification, with a reason the owner sees. */
+export async function rejectBusiness(
+  id: string,
+  reason: string,
+  reviewerId?: string | null,
+): Promise<any | null> {
+  return writeBusiness(id, {
+    verified: false,
+    status: "rejected",
+    "verification.rejection_reason": reason,
+    "verification.reviewed_at": new Date(),
     "verification.reviewed_by": reviewerId && isObjectIdString(reviewerId) ? reviewerId : null,
   });
 }

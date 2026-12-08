@@ -1,5 +1,6 @@
 import { connectToDb } from "@/lib/db";
 import Business from "@/server/models/Business.model";
+import { withPublicVisibility } from "@/server/lib/businessSetup";
 import { Deal } from "@/server/models/DealSchema.model";
 import Event from "@/server/models/Event.model";
 import { Review } from "@/server/models/Review.model";
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
       query.city = { $regex: safeCity, $options: "i" };
     }
 
-    const business = await Business.find(query)
+    const business = await Business.find(withPublicVisibility(query))
       .select(PUBLIC_BUSINESS_FIELDS)
       .sort({ createdAt: -1 })
       .limit(20)

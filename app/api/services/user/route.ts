@@ -49,6 +49,15 @@ export async function GET(request: Request) {
         },
       },
       { $unwind: "$business_details" },
+      // Only services of businesses the public may see.
+      {
+        $match: {
+          $or: [
+            { "business_details.status": "live" },
+            { "business_details.status": "in_review", "business_details.verification.legacy": true },
+          ],
+        },
+      },
 
       {
         $addFields: {

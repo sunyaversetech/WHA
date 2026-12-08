@@ -1,5 +1,6 @@
 import { connectToDb } from "@/lib/db";
 import Business from "@/server/models/Business.model";
+import { withPublicVisibility } from "@/server/lib/businessSetup";
 import { Deal } from "@/server/models/DealSchema.model";
 import { Employee } from "@/server/models/Employee.model";
 import Event from "@/server/models/Event.model";
@@ -17,8 +18,9 @@ export async function GET(req: NextRequest, { params }: Props) {
     const { id } = await params;
 
     // Preferred path: the persisted slug (indexed) or a raw ObjectId.
+    // Only businesses the public may see (drafts, rejected and closed are hidden).
     let business = await Business.findOne(
-      { category: "business", ...slugOrIdFilter(id) },
+      withPublicVisibility({ category: "business", ...slugOrIdFilter(id) }),
       PUBLIC_BUSINESS_FIELDS,
     )
       .sort({ createdAt: -1 })
@@ -29,12 +31,12 @@ export async function GET(req: NextRequest, { params }: Props) {
     if (!business) {
       const searchRegex = id.split("").join("\\s*");
       business = await Business.findOne(
-        {
+        withPublicVisibility({
           business_name: {
             $regex: `^${searchRegex}$`,
             $options: "i",
           },
-        },
+        }),
         PUBLIC_BUSINESS_FIELDS,
       )
         .sort({ createdAt: -1 })

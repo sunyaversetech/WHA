@@ -274,6 +274,68 @@ stricter 10-req/10min-per-IP limiter (`server/lib/mobileRateLimit.ts`) on top of
 since they're the two endpoints that can create an account/identity with no password
 guess required.
 
+### Mobile businesses (`/api/mobile/v1/businesses`)
+
+A business belongs to people through memberships (`owner`, `admin`, `staff`).
+A person adds businesses from inside their account. Every route needs a bearer
+token (or web session); `:id` routes also need an active membership of that
+business. Envelope as above.
+
+| Purpose | Method | Path | Who | Request | Response (`data`) |
+|---|---|---|---|---|---|
+| My businesses | GET | `/businesses` | signed in | — | `{businesses: BusinessSummary[]}` (same as `/me`) |
+| Add a business | POST | `/businesses` | signed in, verified email, not a guest or super-admin; at most 10 open businesses owned | `{name, mode:"venue"\|"mobile", address? (venue: required), city? (mobile: required), latitude?, longitude?, categories: string[1..5]}` | 201 `{business: BusinessDetail, checklist}`. Starts as `draft` (only members can see it). The person's first business becomes their `active_business_id`. Name is unique across Australia, ignoring case (409 `NAME_TAKEN`). |
+| One business | GET | `/businesses/:id` | any member | — | `{business: BusinessDetail, checklist}`. Staff get it without `abn` and `payouts`. Works while blocked (`blocked: true`). |
+| Edit details and settings | PATCH | `/businesses/:id` | owner, admin | Any of: `name, about, phone, email, website, instagram, abn, address, parking_note, city, base_city, latitude+longitude, categories, mode, booking_model ("book"\|"listed"), booking_link, booking_rules{min_notice_minutes 0–10080, book_ahead_days 1–365, slot_interval_minutes 5/10/15/20/30/60, auto_confirm, customers_pick_member, walk_ins_welcome}, cancellation_policy{free_until_hours 0–168, late_fee_percent 0–100, no_show_fee_percent 0–100, text}, service_area{travel_radius_km 1–200\|null, travel_fee{kind:"free"\|"flat"\|"per_km", amount}}, gst_registered, pause, payout_schedule (owner only: "daily"\|"weekly"\|"monthly")`. Unknown keys: 400 `UNKNOWN_FIELD`. | `{business, checklist}`. Errors carry `meta.field`. `abn` must pass the ABN check sum (`INVALID_ABN`). Renaming a draft also moves its URL slug; once public the slug stays. |
+| Pause / resume bookings | PATCH | `/businesses/:id` | owner, admin | `pause: {kind:"today"\|"tomorrow"}` (that day, Sydney time, unless `from`/`to` sent), `{kind:"custom", from, to}`, `{kind:"indef"}` (until resumed), or `pause: null` to resume | as above |
+| Photos | PATCH | `/api/business/settings` (shared dashboard route) | owner, admin, with `X-Business-Id` | multipart: `existing_images` (JSON list of kept URLs) + `venue_image_0..9` files; `existing_portfolio` + `portfolio_image_0..19`; `image` (cover) | `{message, data}` (dashboard shape, not the mobile envelope) |
+| Request verification | POST | `/businesses/:id/submit` | owner, admin | — | `{business, checklist}`, status `in_review`. 409 `SETUP_INCOMPLETE` (with `meta.checklist`) until every required item is done; 409 `NOT_SUBMITTABLE` unless the status is `draft` or `rejected`. |
+| Close the business | POST | `/businesses/:id/close` | owner | `{confirm: true}` | `{closed: true}`. Page comes off WHA, records kept, it leaves everyone's list. 409 `HAS_UPCOMING` (with counts in `meta`) while there are upcoming bookings or upcoming events with tickets sold: cancel those first, or pause instead. |
+
+**Statuses**: `draft` → (submit) → `in_review` → `live` or `rejected` (with
+`verification.rejection_reason`; fix and submit again). `closed` is final.
+Public pages and lists show `live` businesses only, plus legacy businesses
+that were never verified (they were always public on the web).
+
+**Checklist** (`checklist.items[]`, worked out by the server on every read):
+
+| key | required | done when |
+|---|---|---|
+| `basic` | yes | name, a category, and an address (venue) or city (mobile) |
+| `contact` | yes | phone, email and a valid ABN |
+| `photos` | yes | at least 3 photos and an `about` text |
+| `payout` | no | Stripe payouts onboarding finished (needed for paid bookings) |
+| `id` | yes | owner ID check submitted or passed (Stripe Identity) |
+
+Each item has `missing: string[]` (field names still needed). `can_submit` is
+true when every required item is done and the status allows submitting.
+
+```ts
+type BusinessDetail = BusinessSummary & {
+  about: string; phone: string | null; email: string | null; website: string | null;
+  instagram: string | null; abn?: string | null; address: string | null; parking_note: string | null;
+  base_city: string | null; latitude: number | null; longitude: number | null;
+  photos: string[]; portfolio: string[]; booking_link: string | null;
+  booking_rules: {...}; cancellation_policy: {...}; service_area: {...};
+  pause: { kind: "today" | "tomorrow" | "custom" | "indef"; from: string; to: string | null } | null;
+  gst_registered: boolean;
+  payouts?: { connected: boolean; charges_enabled: boolean; payouts_enabled: boolean; details_submitted: boolean; schedule: string };
+  verification: { submitted_at: string | null; reviewed_at: string | null; rejection_reason: string | null };
+  went_live_at: string | null; rating_avg: number | null; review_count: number; created_at: string;
+};
+```
+
+**Super-admin review** (web): `POST /api/super-admin/business/update-verify/[id]`
+still takes `{id, verified}` from the web table, and also
+`{id, action: "approve" | "reject", reason}` (reason required to reject, up to
+500 characters). Owners of businesses created in the app get a push and an
+email with the decision.
+
+**Dashboard routes** (`/api/services`, `/api/bookings`, …) act for the business
+in the `X-Business-Id` header, or the person's `active_business_id` when the
+header is absent. Owners and admins by default; refusals carry `error.code`
+`NOT_BUSINESS`, `NOT_MEMBER`, `ROLE_NOT_ALLOWED` or `ACCOUNT_BLOCKED`.
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,

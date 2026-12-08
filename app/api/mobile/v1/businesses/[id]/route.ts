@@ -1,0 +1,59 @@
+import { NextRequest } from "next/server";
+import { connectToDb } from "@/lib/db";
+import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
+import { OWNER_ADMIN, requireMember } from "@/server/lib/mobileBusinessAuth";
+import { toBusinessDetail } from "@/server/lib/businessViews";
+import { computeChecklist, latestIdentity } from "@/server/lib/businessSetup";
+import { parsePatch } from "@/server/lib/businessInput";
+import { writeBusiness } from "@/server/lib/businessAccess";
+
+type Props = { params: Promise<{ id: string }> };
+
+/** One business with its setup checklist. Any member; a blocked business can still be viewed. */
+export async function GET(req: NextRequest, { params }: Props) {
+  try {
+    await connectToDb();
+    const { id } = await params;
+    const access = await requireMember(req, id, { allowBlocked: true });
+    if (!access.ok) return access.response;
+    const identity = await latestIdentity(id);
+    return mobileOk({
+      business: toBusinessDetail(access.business, access.role),
+      checklist: computeChecklist(access.business, identity),
+    });
+  } catch (error: any) {
+    return mobileError(error.message || "Internal Server Error", 500);
+  }
+}
+
+/**
+ * Edit business details and settings (owner or admin; payout_schedule is
+ * owner-only). Photos are uploaded through PATCH /api/business/settings with
+ * the X-Business-Id header. See docs/mobile/04-api-reference.md for fields.
+ */
+export async function PATCH(req: NextRequest, { params }: Props) {
+  try {
+    await connectToDb();
+    const { id } = await params;
+    const access = await requireMember(req, id, { roles: OWNER_ADMIN });
+    if (!access.ok) return access.response;
+    const body = await req.json().catch(() => null);
+    const parsed = await parsePatch(body, access.business, access.role);
+    if (!parsed.ok) return mobileError(parsed.message, parsed.status, parsed.field ? { field: parsed.field } : null, parsed.code);
+
+    let updated: any;
+    try {
+      updated = await writeBusiness(id, parsed.set);
+    } catch (err: any) {
+      if (err?.code === 11000) return mobileError("A business with this name already exists", 409, { field: "name" }, "NAME_TAKEN");
+      throw err;
+    }
+    if (!updated) return mobileError("Business not found", 404, null, "BUSINESS_NOT_FOUND");
+    return mobileOk({
+      business: toBusinessDetail(updated, access.role),
+      checklist: computeChecklist(updated, await latestIdentity(id)),
+    });
+  } catch (error: any) {
+    return mobileError(error.message || "Internal Server Error", 500);
+  }
+}

@@ -11,7 +11,8 @@ import { BookingLock } from "@/server/models/BookingLock.model";
 import { authOptions } from "../auth/[...nextauth]/route";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 import logger from "@/lib/logger";
-import { sendPushToUser, type PushMessage } from "@/server/lib/push";
+import type { PushMessage } from "@/server/lib/push";
+import { pushToBusinessTeam } from "@/server/lib/businessNotify";
 import { sendServiceBookingEmails } from "@/lib/mail";
 import User from "@/server/models/Auth.model";
 import Business from "@/server/models/Business.model";
@@ -387,8 +388,8 @@ export async function POST(request: Request) {
     // Assigned inside the transaction callback, which TS can't see — re-type it.
     const push = businessPush as { businessId: string; message: PushMessage } | null;
     if (push) {
-      // Best effort — sendPushToUser never throws.
-      await sendPushToUser(push.businessId, push.message);
+      // Best effort, never throws. Reaches the business's owners and admins.
+      await pushToBusinessTeam(push.businessId, push.message);
     }
 
     if (emailContext) {
