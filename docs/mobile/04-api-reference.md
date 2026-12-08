@@ -355,7 +355,7 @@ guest checkout, ticket holds, and business scanning/reports on top of it).
 | Update ABN | POST | `/api/business/abn` | 🔒 | `{ abn_number }` |
 | Business profile | GET/PATCH | `/api/business/profile` | 🔒 | |
 | Business settings | GET/PATCH | `/api/business/settings` | 🔒 | |
-| Complete business profile (post-signup) | POST | `/api/profile-complete-business` | 🔒 | |
+| ~~Complete business profile (post-signup)~~ | ~~POST~~ | ~~`/api/profile-complete-business`~~ | | Removed: nothing called it, and it let any signed-in user turn their account into a business. Businesses are now created as `Business` records owned by a person (`server/models/Business.model.ts`). |
 | Business dashboard stats | GET | `/api/business-dashboard` | 🔒 | `{ dailyStats:[{date,appointments,sales}], totalAppointments, totalSales, recentBookings, upcomingBookings, todayBookings }` |
 | General dashboard (user) | GET | `/api/dashboard` | 🔒 | `{ favorite?, deals? }` |
 | Dashboard search | GET | `/api/dashboard/search` | 🔒 | ⚠️ UNVERIFIED query params/shape — not traced this pass. |

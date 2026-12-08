@@ -3,10 +3,21 @@ import { Schema, model, models } from "mongoose";
 const UserSchema = new Schema(
   {
     name: { type: String },
+    // Set by the mobile sign-up form; `name` stays the full display name.
+    first_name: { type: String, trim: true },
+    last_name: { type: String, trim: true },
+    // "Send me what's happening near me each week" on mobile sign-up.
+    marketing_opt_in: { type: Boolean, default: false },
+    // "business" is legacy: businesses now live in the Business collection and
+    // a person reaches them through BusinessMember. Existing business accounts
+    // keep this value until the cleanup phase so web login is unchanged.
     category: {
       type: String,
       enum: ["user", "business", "super-admin"],
     },
+    // The business this person last acted for. The website has no business
+    // switcher, so web business sessions use this one.
+    active_business_id: { type: Schema.Types.ObjectId, ref: "Business", default: null },
     email: {
       type: String,
       unique: true,
