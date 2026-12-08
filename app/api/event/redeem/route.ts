@@ -30,7 +30,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Invalid event id" }, { status: 400 });
     }
 
-    const event = await Event.findById(eventId).populate("user");
+    // Only the organiser's id is needed (stored on the event; no populate, so an
+    // organiser that is not a business record still works).
+    const event = await Event.findById(eventId);
     if (!event) {
       return NextResponse.json({ message: "Event not found" }, { status: 404 });
     }
@@ -87,7 +89,7 @@ export async function POST(request: NextRequest) {
       event: eventId,
       user: authUser.id,
       userName: authUser.name,
-      business: event.user._id,
+      business: event.user,
       uniqueKey,
       status: "pending",
     });

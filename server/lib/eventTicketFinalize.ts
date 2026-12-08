@@ -69,7 +69,9 @@ export async function finalizeEventTicketPurchase(
     };
   }
 
-  const event = await Event.findById(eventId).populate("user");
+  // Only the organiser's id is needed (stored on the event; no populate, so an
+  // organiser that is not a business record still works).
+  const event = await Event.findById(eventId);
   if (!event) {
     return { ok: false, status: 400, error: "Event not found" };
   }
@@ -234,7 +236,7 @@ export async function finalizeEventTicketPurchase(
           {
             event: eventId,
             user: buyer._id,
-            business: event.user._id,
+            business: event.user,
             items: itemsForPurchase,
             uniqueKeys: allKeys,
             promoCode: promoApplied ? promoCode : undefined,
