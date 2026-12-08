@@ -4,7 +4,7 @@ import User from "@/server/models/Auth.model";
 import Business from "@/server/models/Business.model";
 import BusinessMember from "@/server/models/BusinessMember.model";
 import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
-import { requireSignedIn } from "@/server/lib/mobileBusinessAuth";
+import { refuseUnlessCanHoldBusiness, requireSignedIn } from "@/server/lib/mobileBusinessAuth";
 import { listPersonBusinesses, toBusinessDetail } from "@/server/lib/businessViews";
 import { parseCreate } from "@/server/lib/businessInput";
 import { computeChecklist } from "@/server/lib/businessSetup";
@@ -37,14 +37,8 @@ export async function POST(req: NextRequest) {
     if (!auth.ok) return auth.response;
     const person = auth.person;
 
-    if (person.category === "super-admin") {
-      return mobileError("Admin accounts cannot own businesses", 403, null, "NOT_ALLOWED");
-    }
-    const account: any = await User.findById(person.id).select("provider emailVerified googleId appleId").lean();
-    const verified = !!account?.emailVerified || !!account?.googleId || !!account?.appleId;
-    if (!account || account.provider === "guest" || !verified) {
-      return mobileError("Verify your email before adding a business", 403, null, "EMAIL_NOT_VERIFIED");
-    }
+    const refused = await refuseUnlessCanHoldBusiness(person, "add");
+    if (refused) return refused;
     const owned = await BusinessMember.find({ user_id: person.id, role: "owner", status: "active" }).select("business_id").lean();
     const open = await Business.countDocuments({ _id: { $in: owned.map((m: any) => m.business_id) }, status: { $ne: "closed" } });
     if (open >= MAX_OWNED) {

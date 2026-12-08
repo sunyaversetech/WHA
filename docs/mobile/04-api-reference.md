@@ -296,6 +296,39 @@ business. Envelope as above.
 | Payouts: state | GET | `/businesses/:id/payouts` | owner, admin | — | `{payouts: PayoutState, checklist}`. Read from Stripe when an account exists; if Stripe can't be reached, the stored state with `meta.stale: true`. |
 | Payouts: set up | POST | `/businesses/:id/payouts/onboarding` | owner | — | `{url, expires_at}`: a single-use Stripe page where the owner adds a bank account and answers Stripe's questions. Creates the business's Stripe Connect Express account the first time. Ask for a new link each time. |
 | Payouts: Stripe dashboard | POST | `/businesses/:id/payouts/dashboard` | owner | — | `{url}`: a one-time sign-in link to the Stripe Express dashboard (bank details, payouts, tax). 409 `PAYOUTS_NOT_SET_UP` until onboarding is finished. |
+| Team | GET | `/businesses/:id/members` | any member | — | `{members: Member[]}`: owners, admins, staff, then open invites. Staff get active members only, without emails. |
+| Invite someone | POST | `/businesses/:id/members` | owner (admin or staff), admin (staff only) | `{email, role: "admin"\|"staff", name?, employee_id?}` | 201 `{member}` (status `invited`). The invitee gets an email with a link, and a push if they already use WHA. 409 `ALREADY_MEMBER`, 409 `ALREADY_INVITED` (with `meta.member_id`; an expired invite is replaced instead), 409 `TOO_MANY_INVITES` (50 open), 400 `INVALID_EMAIL` / `INVALID_ROLE`, 404 `EMPLOYEE_NOT_FOUND`, 409 `EMPLOYEE_LINKED`. |
+| Change a member | PATCH | `/businesses/:id/members/:memberId` | owner, admin (staff only) | `{role?: "admin"\|"staff", employee_id?: string \| null}` | `{member}`. Owners can't be changed (403 `OWNER_PROTECTED`). Works on open invites too. |
+| Remove a member, cancel an invite, or leave | DELETE | `/businesses/:id/members/:memberId` | owner, admin (staff only); anyone for their own membership | — | `{removed: true}`. Owners can't be removed (403 `OWNER_PROTECTED`). The person's `active_business_id` is cleared if it pointed here. |
+| Send an invite again | POST | `/businesses/:id/members/:memberId/resend` | owner, admin (staff invites only) | — | `{member}`: new link, expiry 14 days from now. 429 `RESEND_TOO_SOON` (with `meta.retry_after_seconds`) within 10 minutes of the last send. |
+
+**Invites (the invitee's side).** These live outside `/businesses`, because
+the invitee isn't a member yet:
+
+| Purpose | Method | Path | Who | Request | Response (`data`) |
+|---|---|---|---|---|---|
+| My invites | GET | `/invites` | signed in | — | `{invites: [{id, role, business: {id, name, slug, image, city, mode}, invited_by, sent_at, expires_at}]}`: open invites sent to the account's email |
+| Accept | POST | `/invites/:id/accept` | signed in, verified email, not a guest or super-admin | `{token?}` | `{business: BusinessSummary, businesses: BusinessSummary[]}`. Without `token`, the invite must have been sent to the account's email; with the token from the email link, any account may accept (the link proves the email reached them). The first business becomes `active_business_id`. 404 `INVITE_NOT_FOUND`, 410 `INVITE_EXPIRED`, 409 `ALREADY_MEMBER`. |
+| Decline | POST | `/invites/:id/decline` | signed in | `{token?}` | `{declined: true}` (expired invites can be cleared too) |
+
+The email link is `GET /api/mobile/v1/invites/open?id=…&token=…`, which
+redirects to `whamobile://invite?id=…&token=…`. Open it in the app; if the
+person isn't signed in, sign in or sign up first, then accept with the token.
+Invites expire after 14 days.
+
+```ts
+type Member = {
+  id: string; user_id: string | null; name: string | null;
+  email?: string | null;              // not shown to staff
+  image: string | null; role: "owner" | "admin" | "staff"; status: "active" | "invited";
+  invite_sent_at: string | null; invite_expires_at: string | null; expired: boolean;
+  joined_at: string | null; employee_id: string | null; is_you: boolean;
+};
+```
+
+`employee_id` links a member to their bookable profile (services, shifts) from
+the existing employee routes (`/api/employees` with `X-Business-Id`). The app's
+Team screen creates the profile there, then invites with its id.
 
 **Statuses**: `draft` → (submit) → `in_review` → `live` or `rejected` (with
 `verification.rejection_reason`; fix and submit again). `closed` is final.

@@ -5,6 +5,7 @@ import { getStripe } from "./stripeClient";
 import { writeBusiness } from "./businessAccess";
 import { sendPushToUser } from "./push";
 import { mobileError } from "./mobileResponse";
+import { apiOrigin } from "./appLinks";
 import logger from "@/lib/logger";
 
 // Stripe for businesses: the owner's ID check (Stripe Identity) and the payout
@@ -22,9 +23,8 @@ export type StripeFlow = "identity" | "payouts";
 
 /** Where Stripe sends the person back: a WHA address that hands over to the app. */
 export function stripeReturnUrl(flow: StripeFlow, businessId: string, result: "done" | "refresh"): string {
-  const origin = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/+$/, "");
   const query = new URLSearchParams({ flow, business: businessId, result });
-  return `${origin}/api/mobile/v1/stripe/return?${query}`;
+  return `${apiOrigin()}/api/mobile/v1/stripe/return?${query}`;
 }
 
 /** A mobile error for a failed Stripe call (502), or a 500 for anything else. */

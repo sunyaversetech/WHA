@@ -28,6 +28,10 @@ const BusinessMemberSchema = new Schema(
     // Only a hash is stored; the raw token goes out in the invite email.
     invite_token_hash: { type: String, default: null, select: false },
     invite_expires_at: { type: Date, default: null },
+    // The name the inviter typed, shown until the person accepts.
+    invite_name: { type: String, trim: true, default: null },
+    // When the invite email last went out (resending is throttled).
+    invite_sent_at: { type: Date, default: null },
     invited_by: { type: Schema.Types.ObjectId, ref: "User", default: null },
     joined_at: { type: Date, default: null },
     employee_id: { type: Schema.Types.ObjectId, ref: "Employee", default: null },
