@@ -12,6 +12,9 @@ export type AuthUser = {
   id: string;
   email: string;
   name?: string;
+  first_name?: string;
+  last_name?: string;
+  marketing_opt_in?: boolean;
   image?: string;
   category: "user" | "business" | "super-admin";
   business_name?: string;
@@ -41,6 +44,9 @@ export function toAuthUser(dbUser: any): AuthUser {
     id: dbUser._id.toString(),
     email: dbUser.email,
     name: dbUser.name,
+    first_name: dbUser.first_name,
+    last_name: dbUser.last_name,
+    marketing_opt_in: dbUser.marketing_opt_in ?? false,
     image: dbUser.image,
     category: dbUser.category,
     business_name: dbUser.business_name,

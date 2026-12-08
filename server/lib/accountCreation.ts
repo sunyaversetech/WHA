@@ -102,13 +102,19 @@ export async function createCredentialsAccount(
   let newUser: any;
 
   if (category === "user") {
+    // The mobile sign-up also sends first/last name and the marketing opt-in.
+    const first_name = (formData.get("first_name") as string | null)?.trim() || undefined;
+    const last_name = (formData.get("last_name") as string | null)?.trim() || undefined;
     newUser = await User.create({
       name,
+      first_name,
+      last_name,
       email,
       password: hashedPassword,
       category: "user",
       image: imageUrl || undefined,
       accpetalltermsandcondition: accepted,
+      marketing_opt_in: formData.get("marketing_opt_in") === "true",
       provider: "credentials",
       emailVerified: new Date(),
     });

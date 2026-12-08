@@ -4,6 +4,7 @@ import { verifyGoogleIdToken, findOrCreateGoogleUser, type GoogleProfile } from 
 import { verifyAppleIdToken, findOrCreateAppleUser, type AppleProfile } from "@/server/lib/appleAuth";
 import { issueTokenPair } from "@/server/lib/mobileTokens";
 import { toAuthUser } from "@/server/lib/authUser";
+import { listPersonBusinesses } from "@/server/lib/businessViews";
 import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { MobileAuthConfigError } from "@/server/lib/mobileJwt";
 
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
       refreshToken,
       expiresIn,
       user: toAuthUser(user),
+      businesses: await listPersonBusinesses(toAuthUser(user)),
     });
   } catch (error: any) {
     if (error instanceof MobileAuthConfigError) return mobileError(error.message, 500);

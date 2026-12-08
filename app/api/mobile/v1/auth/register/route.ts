@@ -6,6 +6,16 @@ import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { checkAuthAbuseLimit } from "@/server/lib/mobileRateLimit";
 import { MobileAuthConfigError, assertMobileJwtConfigured } from "@/server/lib/mobileJwt";
 
+/**
+ * Sign-up for a person. Businesses are no longer accounts: they are added
+ * from inside a signed-in account (POST /api/mobile/v1/businesses).
+ *
+ * Body (JSON, or multipart when sending a profile `image`):
+ *   first_name, last_name, email, password, marketing_opt_in (bool),
+ *   accept_terms (bool), deviceId?, platform?
+ * `name` may be sent instead of first_name/last_name. The email must have been
+ * verified first with /auth/email-code and /auth/email-code/verify.
+ */
 export async function POST(req: NextRequest) {
   try {
     const allowed = await checkAuthAbuseLimit(req, "register");
@@ -24,13 +34,30 @@ export async function POST(req: NextRequest) {
       throw err;
     }
 
-    const formData = await req.formData();
-    const category =
-      (formData.get("category") as string) === "business" ? "business" : "user";
+    const formData = await readBody(req);
+    if (!formData) return mobileError("Invalid request body", 400);
+
+    if (formData.get("category") === "business") {
+      return mobileError(
+        "Sign up as yourself, then add your business from your account.",
+        400,
+        null,
+        "BUSINESS_SIGNUP_REMOVED",
+      );
+    }
+
+    const first = ((formData.get("first_name") as string) || "").trim();
+    const last = ((formData.get("last_name") as string) || "").trim();
+    if (!formData.get("name") && (first || last)) {
+      formData.set("name", [first, last].filter(Boolean).join(" "));
+    }
+    if (formData.get("accept_terms") !== null && formData.get("accpetalltermsandcondition") === null) {
+      formData.set("accpetalltermsandcondition", String(formData.get("accept_terms")));
+    }
     const deviceId = (formData.get("deviceId") as string) || undefined;
     const platform = (formData.get("platform") as string) || undefined;
 
-    const result = await createCredentialsAccount(category, formData);
+    const result = await createCredentialsAccount("user", formData);
     if (!result.ok) {
       return mobileError(result.message, result.status);
     }
@@ -49,6 +76,7 @@ export async function POST(req: NextRequest) {
         refreshToken,
         expiresIn,
         user: toAuthUser(result.user),
+        businesses: [],
       }, null, 201);
     } catch {
       return mobileOk(
@@ -63,4 +91,20 @@ export async function POST(req: NextRequest) {
     }
     return mobileError(error.message || "Internal Server Error", 500);
   }
+}
+
+/** JSON or multipart, as FormData (what createCredentialsAccount reads). */
+async function readBody(req: NextRequest): Promise<FormData | null> {
+  const type = req.headers.get("content-type") || "";
+  if (type.includes("multipart/form-data") || type.includes("application/x-www-form-urlencoded")) {
+    return req.formData().catch(() => null);
+  }
+  const json = await req.json().catch(() => null);
+  if (!json || typeof json !== "object") return null;
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(json)) {
+    if (v === undefined || v === null) continue;
+    fd.set(k, typeof v === "string" ? v : String(v));
+  }
+  return fd;
 }

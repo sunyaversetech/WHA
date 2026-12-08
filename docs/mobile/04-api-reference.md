@@ -162,16 +162,19 @@ deliberate duplicate of the NextAuth callback's find-or-create block
 
 | Purpose | Method | Path | Auth | Request | Response (`data`) |
 |---|---|---|---|---|---|
-| Login | POST | `/auth/login` | — | `{email,password,category:"user"\|"business",deviceId?,platform?}` | `{accessToken,refreshToken,expiresIn,user}` |
-| Register | POST | `/auth/register` | — (rate-limited: 10/10min/IP) | `FormData` — same fields as the existing web signup routes, plus `category`, `deviceId?`, `platform?` | 201 `{accessToken,refreshToken,expiresIn,user}`. Checks `MOBILE_JWT_SECRET` is configured *before* creating the account (500 config error, nothing created, if not). If the account is created but token issuance then fails for some other reason, still 201 — `{user,tokens:null}` with `meta:{message:"Account created, please log in"}` — the account is never deleted or treated as a failed registration once it exists; the client should fall back to `/auth/login`. |
+| Send sign-up code | POST | `/auth/email-code` | — (rate-limited: 10/10min/IP) | `{email}` | `{sent:true}`. Errors (`error.code`): `INVALID_EMAIL`, `EMAIL_TAKEN`. Same logic as the web `/api/auth/send-verification-code` (`server/lib/signupEmailCode.ts`). |
+| Verify sign-up code | POST | `/auth/email-code/verify` | — (rate-limited: 10/10min/IP) | `{email,code}` | `{verified:true}`; the email may then register for 30 minutes. Errors: `CODE_REQUIRED`, `NO_CODE`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS`, `CODE_INCORRECT`. |
+| Login | POST | `/auth/login` | — | `{email,password,deviceId?,platform?}` (no `category`: one account per person; emails are unique, and a `category` sent by an older client is ignored) | `{accessToken,refreshToken,expiresIn,user,businesses}`. `businesses` is `BusinessSummary[]` (see below). |
+| Register | POST | `/auth/register` | — (rate-limited: 10/10min/IP) | JSON (or `FormData` when sending a profile `image`): `{first_name,last_name,email,password,marketing_opt_in?,accept_terms?,deviceId?,platform?}` (`name` may be sent instead of first/last). The email must be verified first with `/auth/email-code` + `/auth/email-code/verify`. A person only: `category:"business"` is refused with `BUSINESS_SIGNUP_REMOVED` (businesses are added from inside the account, `POST /businesses`). | 201 `{accessToken,refreshToken,expiresIn,user,businesses:[]}`. Checks `MOBILE_JWT_SECRET` is configured *before* creating the account (500 config error, nothing created, if not). If the account is created but token issuance then fails for some other reason, still 201 — `{user,tokens:null}` with `meta:{message:"Account created, please log in"}` — the account is never deleted or treated as a failed registration once it exists; the client should fall back to `/auth/login`. |
 | Refresh | POST | `/auth/refresh` | — | `{refreshToken,deviceId?,platform?}` | `{accessToken,refreshToken,expiresIn}` (rotated — see below). On rejection, returns the same `error.code` values as `/me` (see Error codes below) — `ACCOUNT_BLOCKED` (403), `ACCOUNT_NOT_FOUND` (401), or `TOKEN_INVALID` (401, dead/reused/malformed refresh token). |
 | Logout | POST | `/auth/logout` | — | `{refreshToken}` | `{success:true}` |
 | Forgot password | POST | `/auth/forgot-password` | — | `{email}` | `{message}` (reuses `/api/reset-password`'s logic) |
 | Verify reset code | POST | `/auth/verify-reset-code` | — | `{email,code}` | `{message}` (new in Phase A — thin wrapper over the same `verifyResetCode` the web `/api/auth/verify-code` calls; the web route is untouched) |
 | Reset password | POST | `/auth/reset-password` | — | `{email,code,password}` (password min length 6, enforced same as signup) | `{message}` (reuses `/api/auth/verify-code` + `/api/auth/update-password`'s logic in one call) |
-| Social sign-in | POST | `/auth/social` | — | `{idToken,provider:"google"\|"apple",name?,deviceId?,platform?}` | `{accessToken,refreshToken,expiresIn,user}` — `name` only matters for Apple (its id_token never carries a name; the client sends it separately on first authorization) |
+| Social sign-in | POST | `/auth/social` | — | `{idToken,provider:"google"\|"apple",name?,deviceId?,platform?}` | `{accessToken,refreshToken,expiresIn,user,businesses}` — `name` only matters for Apple (its id_token never carries a name; the client sends it separately on first authorization) |
 | Guest checkout identity | POST | `/auth/guest` | — (rate-limited: 10/10min/IP) | `{name,email,phone,deviceId?,platform?}` | `{accessToken,refreshToken,expiresIn,user}`, or 409 if that email already belongs to a password-protected account (never auto-signs into an account it doesn't own) |
-| Current user | GET | `/me` | bearer | — | `{user}` |
+| Current user | GET | `/me` | bearer | — | `{user,businesses}` — `businesses`: the person's active memberships (closed businesses left out), owners first. |
+| Update profile | PATCH | `/me` | bearer | `{first_name?,last_name?,phone_number?,marketing_opt_in?,active_business_id?}` — `active_business_id` must be a business the person is an active member of (403 `NOT_MEMBER`), or `null` for their personal side; the account switcher sets it, and business routes without `X-Business-Id` use it. `name` is rebuilt from first/last. | `{user,businesses}` |
 | Delete account | DELETE | `/me` | bearer | — | `{success:true}` — anonymizes in place (email → `deleted+<id>@invalid`, PII wiped, googleId/appleId/password unset, `deletedAt` set); the `User` document and its `_id` are kept so existing Booking/EventTicketPurchase/Review references never dangle |
 
 **Note on password reset email normalization** (Phase A): `sendResetCode`,
@@ -191,6 +194,9 @@ type AuthUser = {
   id: string;
   email: string;
   name?: string;
+  first_name?: string;
+  last_name?: string;
+  marketing_opt_in?: boolean;
   image?: string;
   category: "user" | "business" | "super-admin";
   business_name?: string;
@@ -205,8 +211,25 @@ type AuthUser = {
   verified: boolean;
   googleId?: string | null;
   appleId?: string | null;
+  active_business_id?: string | null; // business last acted for
+};
+
+// One per business the person belongs to (login, register, social, /me).
+type BusinessSummary = {
+  id: string;
+  name: string;            // the business's name
+  slug: string | null;
+  image: string | null;
+  role: "owner" | "admin" | "staff";
+  status: "draft" | "in_review" | "live" | "rejected";
+  mode: "venue" | "mobile";
+  booking_model: "book" | "listed"; // takes bookings in WHA, or list only
+  city: string | null;
+  categories: string[];
+  legacy: boolean;         // carried over from an old business account
 };
 ```
+The account switcher's subtitle follows from these: `status` other than `live` → "Setup in progress"; live + `book` → "Takes bookings on WHA"; live + `listed` → "List only".
 
 **Token design**: access tokens are short-lived (15 min) HS256 JWTs signed with
 `MOBILE_JWT_SECRET` (a new secret, deliberately separate from `NEXT_AUTH_SECRET`),

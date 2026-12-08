@@ -50,7 +50,7 @@ export function getClientIp(req: Request): string {
  */
 export async function checkAuthAbuseLimit(
   req: Request,
-  bucket: "register" | "guest",
+  bucket: "register" | "guest" | "email-code",
 ): Promise<boolean> {
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
     return true;
