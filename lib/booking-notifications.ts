@@ -1,6 +1,7 @@
 import Booking from "@/server/models/Booking.model";
 import { Service } from "@/server/models/Service.model";
 import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 import Notification from "@/server/models/Notification.model";
 import { sendBookingChangeEmails } from "@/lib/mail";
 import logger from "@/lib/logger";
@@ -18,7 +19,7 @@ export async function notifyBookingChange(
     const [service, user, business] = await Promise.all([
       Service.findById(booking.service_id),
       User.findById(booking.user_id),
-      User.findById(booking.business_id),
+      Business.findById(booking.business_id),
     ]);
     if (!user || !business) return;
 

@@ -1,5 +1,5 @@
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 import { Review } from "@/server/models/Review.model";
 import { Service } from "@/server/models/Service.model";
 import mongoose from "mongoose";
@@ -129,6 +129,7 @@ export async function getBusinessListData(rawParams: BusinessQueryParams) {
 
   const hasBounds = !!(rawSwLat && rawSwLng && rawNeLat && rawNeLng);
 
+  // Every business is category "business"; verified is kept equal to being live.
   const baseFilter: any = { category: "business", verified: true };
 
   if (category && category !== "all") {
@@ -261,7 +262,7 @@ export async function getBusinessListData(rawParams: BusinessQueryParams) {
     try {
       const projection: Record<string, 1> = { distance: 1 };
       for (const field of PUBLIC_BUSINESS_FIELD_LIST) projection[field] = 1;
-      businesses = await User.aggregate([
+      businesses = await Business.aggregate([
         ...buildDistancePipeline(
           geoLat!,
           geoLng!,
@@ -272,14 +273,14 @@ export async function getBusinessListData(rawParams: BusinessQueryParams) {
         { $project: projection },
       ]);
     } catch {
-      businesses = await User.find(baseFilter)
+      businesses = await Business.find(baseFilter)
         .select(PUBLIC_BUSINESS_FIELD_LIST.join(" "))
         .sort({ createdAt: -1 })
         .limit(RESULT_LIMIT)
         .lean();
     }
   } else {
-    businesses = await User.find(baseFilter)
+    businesses = await Business.find(baseFilter)
       .select(PUBLIC_BUSINESS_FIELD_LIST.join(" "))
       .sort({ createdAt: -1 })
       .limit(RESULT_LIMIT)

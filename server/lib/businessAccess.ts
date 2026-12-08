@@ -99,9 +99,12 @@ export async function ensureLegacyBusiness(userId: string): Promise<any | null> 
           categories: u.business_category ? [u.business_category] : [],
           "verification.legacy": true,
           "verification.submitted_at": u.createdAt || now,
+          // Keep the account's age, as the migration does (lists sort by it).
+          createdAt: u.createdAt || now,
+          updatedAt: u.updatedAt || u.createdAt || now,
         },
       },
-      { upsert: true },
+      { upsert: true, timestamps: false },
     );
   } catch (err) {
     // A concurrent request created it first (fine), or another business already

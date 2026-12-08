@@ -14,6 +14,7 @@ import logger from "@/lib/logger";
 import { sendPushToUser, type PushMessage } from "@/server/lib/push";
 import { sendServiceBookingEmails } from "@/lib/mail";
 import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 import Notification from "@/server/models/Notification.model";
 
 function toClientError(error: unknown): { message: string; code: string } {
@@ -332,7 +333,7 @@ export async function POST(request: Request) {
 
       const [user, business] = await Promise.all([
         User.findById(user_id).session(db_session),
-        User.findById(service.business_id).session(db_session),
+        Business.findById(service.business_id).session(db_session),
       ]);
 
       console.log(user);

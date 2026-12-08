@@ -1,5 +1,5 @@
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 import { OperatingHours } from "@/server/models/OperatingHour.model";
 import { Review } from "@/server/models/Review.model";
 import { NextRequest, NextResponse } from "next/server";
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest, { params }: Props) {
   try {
     await connectToDb();
     const { id } = await params;
-    const business = await User.findOne(
+    const business = await Business.findOne(
       {
         _id: id,
       },

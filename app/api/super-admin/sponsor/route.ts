@@ -1,5 +1,5 @@
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
+import { findBusinessForAdmin, writeBusiness } from "@/server/lib/businessAccess";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { NextResponse } from "next/server";
@@ -14,11 +14,15 @@ export async function POST(req: Request) {
     await connectToDb();
     const body = await req.json();
     const { sponser, id } = body;
-    const newSponsor = await User.findByIdAndUpdate(
-      id,
-      { isSponsor: sponser },
-      { upsert: true, new: true, runValidators: true },
-    );
+    const business = await findBusinessForAdmin(id);
+    if (!business) {
+      return NextResponse.json({ message: "Business not found" }, { status: 404 });
+    }
+    // Written to the business and mirrored to a legacy account. (This used to
+    // upsert, which could create a stray account for an unknown id.)
+    const newSponsor = await writeBusiness(String(business._id), {
+      isSponsor: sponser === true || sponser === "true",
+    });
     return NextResponse.json(
       { data: newSponsor, message: "Sponsor Updated successfully" },
       { status: 201 },

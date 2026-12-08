@@ -4,6 +4,8 @@ import EmailVerification from "@/server/models/EmailVerification.model";
 import bcrypt from "bcryptjs";
 import { uploadToS3 } from "@/server/lib/function";
 import { generateSlug } from "@/server/lib/slug";
+import Business from "@/server/models/Business.model";
+import { ensureLegacyBusiness } from "@/server/lib/businessAccess";
 
 // Extracted verbatim (not re-derived) from the near-identical bodies of the existing
 // app/api/auth/user/signup and app/api/auth/business/signup routes, which now both
@@ -61,7 +63,10 @@ export async function createCredentialsAccount(
         message: "An account with this email already exists",
       };
     }
-    const bizExists = await User.findOne({ business_name });
+    // Names are unique across Australia: check legacy accounts and businesses.
+    const bizExists =
+      (await User.findOne({ business_name })) ||
+      (await Business.exists({ business_name }));
     if (bizExists) {
       return {
         ok: false,
@@ -177,6 +182,9 @@ export async function createCredentialsAccount(
       provider: "credentials",
       emailVerified: new Date(),
     });
+    // The web's business sign-up still makes a business account; give it its
+    // Business record and owner membership straight away (same _id).
+    await ensureLegacyBusiness(newUser._id.toString());
   }
 
   await EmailVerification.deleteOne({ email });

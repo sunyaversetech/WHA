@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
+import { findBusinessForAdmin, setBusinessVerified } from "@/server/lib/businessAccess";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 
 export async function POST(req: NextRequest) {
@@ -17,13 +17,16 @@ export async function POST(req: NextRequest) {
   const { id, verified } = body;
 
   await connectToDb();
-  const user = await User.findById(id).select(
-    "-password -token -resetPasswordToken -resetPasswordExpire -verificationTokenExpire",
-  );
+  const business = await findBusinessForAdmin(id);
 
-  if (!user) {
+  if (!business) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
-  await User.findOneAndUpdate({ _id: id }, { verified: verified });
-  return NextResponse.json(user);
+  // Verified means live; unverified goes back to review. Mirrored to a legacy account.
+  await setBusinessVerified(
+    String(business._id),
+    verified === true || verified === "true",
+    session.user.person_id ?? session.user.id,
+  );
+  return NextResponse.json(business);
 }

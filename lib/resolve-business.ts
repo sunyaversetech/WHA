@@ -1,13 +1,13 @@
 import mongoose from "mongoose";
-import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 
 const slugify = (s: string) => s?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
 
 /**
  * Review.business_id is historically a slugified business_name, not the
- * business's real User _id (see landing/business search routes, which key
+ * business's real _id (see landing/business search routes, which key
  * reviews off the same slug). Resolves either form back to the real business
- * User document.
+ * Business document.
  */
 // Selected fields are a superset covering every current caller: review
 // notification handlers only need _id, while the business-profile pages
@@ -24,7 +24,7 @@ const BUSINESS_RESOLVE_FIELDS =
 export async function resolveBusinessBySlugOrId(businessIdOrSlug: string) {
   // Persisted slug (set at signup, see server/lib/accountCreation.ts) is the
   // fast, indexed path and covers the vast majority of lookups post-backfill.
-  const bySlug = await User.findOne(
+  const bySlug = await Business.findOne(
     { category: "business", slug: businessIdOrSlug },
     BUSINESS_RESOLVE_FIELDS,
   );
@@ -33,13 +33,13 @@ export async function resolveBusinessBySlugOrId(businessIdOrSlug: string) {
   // Legacy raw-id links (pre-dating the slug field) and ids used internally
   // (e.g. booking.business_id) still need to resolve.
   if (mongoose.Types.ObjectId.isValid(businessIdOrSlug)) {
-    const byId = await User.findById(businessIdOrSlug, BUSINESS_RESOLVE_FIELDS);
+    const byId = await Business.findById(businessIdOrSlug, BUSINESS_RESOLVE_FIELDS);
     if (byId) return byId;
   }
 
   // Safety net for any business somehow missing a slug (pre-backfill, or a
   // gap in it) — falls back to the original fuzzy name match.
-  const businesses = await User.find(
+  const businesses = await Business.find(
     { category: "business" },
     BUSINESS_RESOLVE_FIELDS,
   );

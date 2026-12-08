@@ -189,7 +189,8 @@ async function migrateAccounts(db, accounts, summary) {
     const existing = await businesses.findOne({ _id: id }, { projection: { _id: 1 } });
     existing ? summary.businessesUpdated++ : summary.businessesCreated++;
 
-    const set = { owner_id: id, category: "business", updatedAt: now };
+    // updatedAt follows the account (the sitemap reports it as lastModified).
+    const set = { owner_id: id, category: "business", updatedAt: u.updatedAt || u.createdAt || now };
     for (const f of LEGACY_FIELDS) if (u[f] !== undefined) set[f] = u[f];
     const hasPoint = Number.isFinite(u.latitude) && Number.isFinite(u.longitude);
     if (hasPoint) set.geo = { type: "Point", coordinates: [u.longitude, u.latitude] };

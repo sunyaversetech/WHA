@@ -42,7 +42,7 @@ export async function GET(request: Request) {
       },
       {
         $lookup: {
-          from: "users",
+          from: "businesses",
           localField: "business_obj_id",
           foreignField: "_id",
           as: "business_details",
