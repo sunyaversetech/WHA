@@ -291,6 +291,11 @@ business. Envelope as above.
 | Photos | PATCH | `/api/business/settings` (shared dashboard route) | owner, admin, with `X-Business-Id` | multipart: `existing_images` (JSON list of kept URLs) + `venue_image_0..9` files; `existing_portfolio` + `portfolio_image_0..19`; `image` (cover) | `{message, data}` (dashboard shape, not the mobile envelope) |
 | Request verification | POST | `/businesses/:id/submit` | owner, admin | — | `{business, checklist}`, status `in_review`. 409 `SETUP_INCOMPLETE` (with `meta.checklist`) until every required item is done; 409 `NOT_SUBMITTABLE` unless the status is `draft` or `rejected`. |
 | Close the business | POST | `/businesses/:id/close` | owner | `{confirm: true}` | `{closed: true}`. Page comes off WHA, records kept, it leaves everyone's list. 409 `HAS_UPCOMING` (with counts in `meta`) while there are upcoming bookings or upcoming events with tickets sold: cancel those first, or pause instead. |
+| Owner ID check: state | GET | `/businesses/:id/identity` | owner, admin | — | `{verification: IdentityCheck \| null, checklist}`. An open check is read back from Stripe first. |
+| Owner ID check: start | POST | `/businesses/:id/identity` | owner | — | 201 `{verification, session: {id, url, client_secret, ephemeral_key_secret} \| null, reused, checklist}`. Open `session.url` in a browser, or pass `session.id` and `session.ephemeral_key_secret` to Stripe's native Identity SDK. When the person's ID was already verified for another of their businesses, `reused: true`, `session: null` and the check is done. An unfinished earlier session is cancelled. 409 `ID_PROCESSING` while Stripe is checking, 409 `ID_ALREADY_VERIFIED` once passed. |
+| Payouts: state | GET | `/businesses/:id/payouts` | owner, admin | — | `{payouts: PayoutState, checklist}`. Read from Stripe when an account exists; if Stripe can't be reached, the stored state with `meta.stale: true`. |
+| Payouts: set up | POST | `/businesses/:id/payouts/onboarding` | owner | — | `{url, expires_at}`: a single-use Stripe page where the owner adds a bank account and answers Stripe's questions. Creates the business's Stripe Connect Express account the first time. Ask for a new link each time. |
+| Payouts: Stripe dashboard | POST | `/businesses/:id/payouts/dashboard` | owner | — | `{url}`: a one-time sign-in link to the Stripe Express dashboard (bank details, payouts, tax). 409 `PAYOUTS_NOT_SET_UP` until onboarding is finished. |
 
 **Statuses**: `draft` → (submit) → `in_review` → `live` or `rejected` (with
 `verification.rejection_reason`; fix and submit again). `closed` is final.
@@ -309,6 +314,39 @@ that were never verified (they were always public on the web).
 
 Each item has `missing: string[]` (field names still needed). `can_submit` is
 true when every required item is done and the status allows submitting.
+
+**Owner ID and payouts (Stripe).** WHA never stores ID images or bank
+details: Stripe Identity checks the owner's ID, and each business has its own
+Stripe Connect Express account for payouts. Both flows leave the app for a
+Stripe page and come back through
+`GET /api/mobile/v1/stripe/return?flow=identity|payouts&business=<id>&result=done|refresh`,
+which redirects to `whamobile://stripe-return?flow=…&business=…&result=…`
+(scheme from `MOBILE_APP_SCHEME`). Open the Stripe page with
+`WebBrowser.openAuthSessionAsync(url, "whamobile://stripe-return")`, then read
+the outcome from `GET /identity` or `GET /payouts`: the return address carries
+no result itself. `result=refresh` means the payouts link expired; ask for a
+new one. Stripe webhooks keep the stored state current
+(`identity.verification_session.*`, `account.updated`). When the ID check
+fails after submitting, the owner gets a push. A changed `payout_schedule` is
+sent to Stripe first (weekly pays on Mondays, monthly on the 1st); if Stripe
+refuses, nothing is saved (502 `STRIPE_ERROR`). Without Stripe keys these
+routes answer 503 `STRIPE_NOT_CONFIGURED`.
+
+```ts
+type IdentityCheck = {
+  id: string;
+  status: "requires_input" | "processing" | "verified" | "canceled";
+  document_type: string | null; last_error_code: string | null;
+  verified_at: string | null; created_at: string;
+};
+type PayoutState = {
+  connected: boolean; details_submitted: boolean; charges_enabled: boolean; payouts_enabled: boolean;
+  schedule: "daily" | "weekly" | "monthly";
+  action_required: boolean | null;   // Stripe needs more from the owner (null: not read from Stripe)
+  disabled_reason: string | null;
+  bank: { bank_name: string | null; last4: string } | null;
+};
+```
 
 ```ts
 type BusinessDetail = BusinessSummary & {
@@ -540,7 +578,7 @@ otherwise (flag in `99-open-questions.md`).
 
 | Purpose | Method | Path | Notes |
 |---|---|---|---|
-| Stripe webhook | POST | `/api/webhooks/stripe` | Signature-verified (`STRIPE_WEBHOOK_SECRET`). Only handles `checkout.session.completed` (the booking hosted-checkout flow that appears to be dead — see above). The event-ticket flow does **not** rely on this webhook; it finalizes synchronously via `confirmPayment({redirect:"if_required"})` + `POST /api/event/ticket/purchase`. |
+| Stripe webhook | POST | `/api/webhooks/stripe` | Signature-verified with `STRIPE_WEBHOOK_SECRET` (WHA's account) or `STRIPE_CONNECT_WEBHOOK_SECRET` (the Connect endpoint, for events from businesses' payout accounts). Handles `checkout.session.completed` (the booking hosted-checkout flow that appears to be dead — see above), `payment_intent.succeeded` for event tickets (a safety net: the event-ticket flow finalizes synchronously via `confirmPayment({redirect:"if_required"})` + `POST /api/event/ticket/purchase`), `identity.verification_session.*` (owner ID checks) and `account.updated` (payout accounts). For the last two the current state is read back from Stripe, so out-of-order events do no harm; a failure answers 500 so Stripe retries. |
 | One-off geo backfill | POST(?) | `/api/migrate-geo` | Admin/ops utility, not app-facing. |
 
 ---

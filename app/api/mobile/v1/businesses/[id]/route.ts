@@ -6,6 +6,8 @@ import { toBusinessDetail } from "@/server/lib/businessViews";
 import { computeChecklist, latestIdentity } from "@/server/lib/businessSetup";
 import { parsePatch } from "@/server/lib/businessInput";
 import { writeBusiness } from "@/server/lib/businessAccess";
+import { stripeConfigured } from "@/server/lib/stripeClient";
+import { stripeFailure, updatePayoutSchedule } from "@/server/lib/businessStripe";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -28,8 +30,9 @@ export async function GET(req: NextRequest, { params }: Props) {
 
 /**
  * Edit business details and settings (owner or admin; payout_schedule is
- * owner-only). Photos are uploaded through PATCH /api/business/settings with
- * the X-Business-Id header. See docs/mobile/04-api-reference.md for fields.
+ * owner-only, and reaches Stripe when payouts are connected). Photos are
+ * uploaded through PATCH /api/business/settings with the X-Business-Id header.
+ * See docs/mobile/04-api-reference.md for fields.
  */
 export async function PATCH(req: NextRequest, { params }: Props) {
   try {
@@ -40,6 +43,20 @@ export async function PATCH(req: NextRequest, { params }: Props) {
     const body = await req.json().catch(() => null);
     const parsed = await parsePatch(body, access.business, access.role);
     if (!parsed.ok) return mobileError(parsed.message, parsed.status, parsed.field ? { field: parsed.field } : null, parsed.code);
+
+    // A connected payout account takes the new schedule in Stripe first.
+    const schedule = parsed.set["payouts.schedule"] as string | undefined;
+    const accountId = access.business.payouts?.stripe_account_id;
+    if (schedule && accountId && schedule !== access.business.payouts?.schedule) {
+      if (!stripeConfigured()) {
+        return mobileError("Payouts are not available right now", 503, null, "STRIPE_NOT_CONFIGURED");
+      }
+      try {
+        await updatePayoutSchedule(accountId, schedule);
+      } catch (err) {
+        return stripeFailure(err, { business: id, route: "payout_schedule" });
+      }
+    }
 
     let updated: any;
     try {

@@ -53,8 +53,12 @@ export type Checklist = {
 /** Identity checks that count as done: submitted and being checked, or passed. */
 const ID_DONE = ["processing", "verified"];
 
+/** The check that counts: the latest submitted or passed one, else the latest of any status. */
 export async function latestIdentity(businessId: string) {
-  return IdentityVerification.findOne({ business_id: businessId }).sort({ createdAt: -1 }).lean<any>();
+  const done = await IdentityVerification.findOne({ business_id: businessId, status: { $in: ID_DONE } })
+    .sort({ createdAt: -1 })
+    .lean<any>();
+  return done ?? IdentityVerification.findOne({ business_id: businessId }).sort({ createdAt: -1 }).lean<any>();
 }
 
 export function computeChecklist(b: any, identity: any | null): Checklist {
