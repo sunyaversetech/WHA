@@ -6,6 +6,7 @@ import Event from "@/server/models/Event.model";
 import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import { TicketHold } from "@/server/models/TicketHold.model";
 import { sendMultiTierEventTicketEmail } from "@/lib/mail";
+import { notifyBusiness } from "./notify";
 
 // Extracted verbatim from app/api/event/ticket/purchase/route.ts's POST handler
 // (the block from "retrieve the PaymentIntent" through "send the ticket email") so
@@ -303,6 +304,17 @@ export async function finalizeEventTicketPurchase(
   // buyer (or anyone else viewing the event right after) wait out the
   // getSingleEventData cache's 60s window to see it.
   revalidateTag("events", { expire: 0 });
+
+  // The organiser's team hears about the sale in the app (never throws).
+  const count = createdPurchase.items.reduce((n: number, i: any) => n + (i.quantity || 0), 0);
+  await notifyBusiness(String(createdPurchase.business), {
+    kind: "tickets_sold",
+    title: `${count} ticket${count === 1 ? "" : "s"} sold`,
+    body: `${event.title}: ${createdPurchase.items.map((i: any) => `${i.optionName} × ${i.quantity}`).join(", ")}.`,
+    href: "/catalog?tab=Events",
+    related_id: String(event._id),
+    dedupe_key: `tickets_sold:${createdPurchase._id}`,
+  });
 
   return { ok: true, purchase: createdPurchase, event };
 }

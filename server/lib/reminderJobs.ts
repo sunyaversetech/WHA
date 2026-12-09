@@ -9,6 +9,8 @@ import { Review } from "@/server/models/Review.model";
 import AppNotification from "@/server/models/AppNotification.model";
 import { notifyUser } from "./notify";
 import { notifyCustomerOfChange } from "./bookingNotices";
+import { claimsEndingSoon } from "./deals";
+import { Redemption } from "@/server/models/CouponCodeRedemtion.model";
 import { addDays, auTimeZone, eventWindow, fmtDay, fmtTime, localDate } from "./feedTime";
 
 // Notices sent on a schedule (POST /api/cron/notifications, every 15 minutes).
@@ -161,6 +163,34 @@ export async function reviewPrompts(now: Date): Promise<number> {
   return sent;
 }
 
+/** "Deal ending soon": claimed, unused deals ending within two days. */
+export async function dealEndingReminders(now: Date): Promise<number> {
+  const due = await claimsEndingSoon(now, BATCH);
+  if (!due.length) return 0;
+  const businesses = await Business.find({ _id: { $in: due.map((d) => d.claim.business) } })
+    .select("business_name latitude longitude")
+    .lean<any[]>();
+  const bizOf = new Map(businesses.map((b) => [String(b._id), b]));
+  let sent = 0;
+  for (const { claim, deal } of due) {
+    const marked = await Redemption.updateOne({ _id: claim._id, endingNoticeSent: { $ne: true } }, { $set: { endingNoticeSent: true } });
+    if (!marked.modifiedCount) continue;
+    const biz = bizOf.get(String(claim.business));
+    const tz = tzOf(biz);
+    const ends = new Date(deal.valid_till);
+    const ok = await notifyUser(String(claim.user), {
+      kind: "deal_ending",
+      title: "Deal ending soon",
+      body: `${deal.title}${biz ? ` from ${biz.business_name}` : ""} ends ${whenText(ends, now, tz).word === "today" ? "today" : fmtDay(localDate(ends, tz))}. Use code ${claim.uniqueKeys?.[0] ?? ""}.`,
+      href: "/deals",
+      related_id: String(claim._id),
+      dedupe_key: `deal_ending:${claim._id}`,
+    });
+    if (ok) sent++;
+  }
+  return sent;
+}
+
 /** Requests the business never answered: cancelled at their start time, and the customer told. */
 export async function expireRequests(now: Date): Promise<number> {
   const stale = await Booking.find({ status: "pending", is_request: true, start_time: { $lte: now } })
@@ -187,6 +217,7 @@ export const NOTIFICATION_JOBS: Record<string, (now: Date) => Promise<number>> =
   event_reminders: eventReminders,
   review_prompts: reviewPrompts,
   expire_requests: expireRequests,
+  deal_endings: dealEndingReminders,
 };
 
 /** Run every job; one failing doesn't stop the others. */

@@ -699,6 +699,43 @@ engine respect it; bookings already in the time are not cancelled.
 
 `Block` is `{id, start_time, end_time, reason, team_members: [{id, name}]}`.
 
+### Deals and the scanner
+
+Claimed deals use the website's codes (`WHA-DEAL-…`), so a code claimed in
+the app can be checked on the website and the other way round.
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| Claim a deal | POST | `/deals/:id/claim` | 201 `{deal: MyDeal, already_claimed: false}`, or 200 with the same code when already claimed (one per person). The code is emailed too. 409 `DEAL_EXPIRED`, `DEAL_SOLD_OUT`, `PAYMENT_REQUIRED` (a deal with a price is bought, not claimed: not in the app yet); 404 `DEAL_NOT_FOUND` (also when the business isn't live) |
+| My deals | GET | `/deals/mine` | `?status=active\|used\|expired` (default all). `{items: MyDeal[]}`, `meta.counts: {active, used, expired}` |
+| Scan a code | POST | `/businesses/:id/scan` | `{code, redeem?: boolean}`. Any member. `{scan: Scan, done: {status, sub} \| null}`. 404 `CODE_NOT_FOUND`. |
+
+`MyDeal` is `{id, deal_id, status ("active", "used", "expired"), big ("20%",
+"A$45", "FREE"), small ("off", "deal", or the deal's "for" text), title, terms,
+business: {id, name, slug, image}, image, note ("Ends 31 Dec", "Redeemed 28
+Nov", "Expired 30 Nov"), ends_at, ends_soon (within 48 hours), code, codes,
+redeemed_at}`. A reminder (`deal_ending`) goes out once, two days before a
+claimed, unused deal ends.
+
+**Scanning.** Without `redeem` the scanner only shows what the code is; with
+`redeem: true` it redeems the deal or checks the ticket in, then shows the new
+state and `done`. The code may be typed in any case or sit in a link
+(`…?code=…`). A ticket's own code admits one guest; the order number
+(`invoiceNumber`) admits everyone on the order not yet in. Registrations
+(`WHA-EVT-…`) work too. Check-ins use the website's `verifiedKeys` and
+`verifiedTimestamps`; a deal redeemed in the app also records who scanned it.
+Redeeming a deal tells the business's inbox (`deal_redeemed`).
+
+`Scan` is `{kind ("deal", "ticket", "registration"), result, ok, title, status,
+status_sub, rows: [label, value][], action}`. `result` is `deal` or `ticket`
+(can be redeemed: `ok` true and `action` says what the button does, e.g. "Check
+in 2 guests"), `used` (deal already redeemed: when and by whom), `tused` (ticket
+already checked in), `expired`, or `other` (it belongs to another business:
+only the deal or event is shown, not the customer).
+
+The organiser's inbox also gets `tickets_sold` when tickets are bought (app or
+website).
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,

@@ -10,6 +10,8 @@ export interface IRedemption extends Document {
   status: "pending" | "verified";
   verifiedAt?: Date;
   paymentIntentId?: string;
+  verifiedBy?: mongoose.Types.ObjectId;
+  endingNoticeSent?: boolean;
 }
 
 const RedemptionSchema = new Schema<IRedemption>(
@@ -31,6 +33,10 @@ const RedemptionSchema = new Schema<IRedemption>(
     // schema, so Mongoose's default strict mode silently dropped it — every paid
     // redemption's paymentIntentId was lost, making replay-protection impossible.
     paymentIntentId: { type: String, index: true },
+    // Who scanned it in the app (the website's check doesn't record this).
+    verifiedBy: { type: Schema.Types.ObjectId, ref: "User", default: undefined },
+    // "Deal ending soon" was sent for this claim.
+    endingNoticeSent: { type: Boolean, default: undefined },
   },
   { timestamps: true },
 );
