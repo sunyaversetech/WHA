@@ -739,6 +739,30 @@ bookings paid in the app (after the deal, less refunds), bookings paid at the
 venue once they happened, and ticket sales; "After WHA fees" takes 5% off the
 app and ticket sales.
 
+### Ask WHA (`/api/mobile/v1/ask`)
+
+`POST /ask` `{question (2–300 characters), lat + lng or city, tz?, radius_km?,
+area? (the suburb to name, e.g. "Kaleen"), context?}` — sign-in optional. For
+a follow-up ("under $50", "free ones"), send the previous answer's `filters` as
+`context`. Location errors are the feed's (`LOCATION_REQUIRED`, …); 429
+`RATE_LIMITED` past 20 questions in 10 minutes (per account, or per network
+when signed out; needs Upstash).
+
+→ `{question, understood, steps: [4 progress lines], filters, picks: [{card,
+why}], summary, follow_ups (up to 3), relaxed, ai}`. `card` is a What's On
+card (event, service or deal). `relaxed` is true when nothing matched exactly
+and the search was loosened (search words dropped, then the day; last of all,
+popular picks nearby). `ai` says whether Claude answered.
+
+How it works: Claude Haiku 5.5 turns the question into feed filters (tab, day,
+categories, free, in-app, deals, top price, sort, up to two search words),
+held to a schema so a question can only become filters. The What's On feed is
+searched with them, and a second Haiku call picks up to five of the results
+with a sentence each, from the listings' own facts (picks naming anything
+else are dropped). Both calls use low effort. Without `ANTHROPIC_API_KEY`, or
+when Claude is unavailable or declines, simple word rules stand in, so Ask WHA
+always answers.
+
 ### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
 
 For the business's team. Times are in the business's time zone (from its map
