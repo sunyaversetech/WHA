@@ -7,6 +7,8 @@ import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import { TicketHold } from "@/server/models/TicketHold.model";
 import { sendMultiTierEventTicketEmail } from "@/lib/mail";
 import { notifyBusiness } from "./notify";
+import { earnPoints, pointsForPaid } from "./points";
+import { auTimeZone, eventWindow } from "./feedTime";
 
 // Extracted verbatim from app/api/event/ticket/purchase/route.ts's POST handler
 // (the block from "retrieve the PaymentIntent" through "send the ticket email") so
@@ -314,6 +316,17 @@ export async function finalizeEventTicketPurchase(
     href: "/catalog?tab=Events",
     related_id: String(event._id),
     dedupe_key: `tickets_sold:${createdPurchase._id}`,
+  });
+
+  // Points back on what the buyer paid, usable once the event is over (never throws).
+  const tz = auTimeZone(event.latitude, event.longitude) ?? "Australia/Sydney";
+  await earnPoints(String(createdPurchase.user), {
+    pts: pointsForPaid(Number(createdPurchase.totalAmount) || 0),
+    title: event.title,
+    sub: `${count} ticket${count === 1 ? "" : "s"}`,
+    source_type: "ticket",
+    source_id: String(createdPurchase._id),
+    lands_at: eventWindow(event, tz)?.end ?? new Date(),
   });
 
   return { ok: true, purchase: createdPurchase, event };

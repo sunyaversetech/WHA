@@ -1,6 +1,7 @@
 import { connectToDb } from "@/lib/db";
 import { Review } from "@/server/models/Review.model";
 import Booking from "@/server/models/Booking.model";
+import { awardReviewPoints } from "@/server/lib/points";
 import { NextRequest, NextResponse } from "next/server";
 
 import * as z from "zod";
@@ -111,10 +112,14 @@ export async function POST(req: NextRequest) {
       related_id: newReview._id,
     });
 
+    // 50 points for a first review of a place they've been to (app rewards).
+    const points_awarded = await awardReviewPoints(String(userId), business._id.toString(), business.business_name);
+
     return NextResponse.json(
       {
         message: "Review submitted successfully",
         data: newReview,
+        points_awarded,
       },
       { status: 201 },
     );

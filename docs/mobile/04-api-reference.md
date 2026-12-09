@@ -763,6 +763,21 @@ held for them), and `new_event_followed` (to followers, once per event, for
 events added in the last 48 hours by a live business). A waitlist or reminder
 is used up once its notice goes out.
 
+### Reward points (`/api/mobile/v1/me/points`)
+
+100 points = A$1. A person earns 1 point per A$1 paid for tickets (app or
+website) and for bookings paid in the app, usable once the event or booking
+is over; and 50 points for their first review of a place (reviews already
+require a completed booking). `POST /api/review` now answers with
+`points_awarded`. WHA pays for points used, so businesses get their full
+price. Points from something cancelled are taken back; points used on
+something refunded come back.
+
+`GET /me/points` → `{balance, pending, balance_value (A$), history: [{id, kind
+("earned", "pending", "used"), pts (negative when used), title, sub, date,
+lands_at}]}`. A `points_landed` notice goes out when points from a booking or
+tickets become usable.
+
 ### Saved cards (`/api/mobile/v1/me/payment-methods`)
 
 Stripe keeps the cards on a Stripe customer made for the person the first

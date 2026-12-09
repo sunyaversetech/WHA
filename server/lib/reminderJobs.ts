@@ -10,6 +10,7 @@ import AppNotification from "@/server/models/AppNotification.model";
 import { notifyUser } from "./notify";
 import { notifyCustomerOfChange } from "./bookingNotices";
 import { claimsEndingSoon } from "./deals";
+import { pointsLandedNotices } from "./points";
 import { beforeAlertUsers, newEventAnnouncements, onSaleAlerts, slotWaitlistAlerts, ticketWaitlistAlerts } from "./eventAlerts";
 import { Redemption } from "@/server/models/CouponCodeRedemtion.model";
 import { addDays, auTimeZone, eventWindow, fmtDay, fmtTime, localDate } from "./feedTime";
@@ -225,6 +226,7 @@ export const NOTIFICATION_JOBS: Record<string, (now: Date) => Promise<number>> =
   ticket_waitlists: ticketWaitlistAlerts,
   slot_waitlists: slotWaitlistAlerts,
   new_events_for_followers: newEventAnnouncements,
+  points_landed: pointsLandedNotices,
 };
 
 /** Run every job; one failing doesn't stop the others. */
