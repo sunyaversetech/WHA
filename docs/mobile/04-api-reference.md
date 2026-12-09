@@ -718,6 +718,27 @@ transactions: [{title, sub, amount, tone ("in", "out", "payout"), at}],
 payouts: [{id, week, amount, gross, fee, status, paid_at}]}`. `next_payout` is
 what's owed now (after the fee); `pending` is paid but not over yet.
 
+### Page activity and reports
+
+`POST /api/mobile/v1/track` `{business_id, event: "view" | "website" | "call" |
+"directions" | "book_tap", source?: "explore" | "ask" | "deals" | "search" |
+"saved" | "link" | "other"}` — sign-in optional. Send `view` when a business
+page opens and the others when someone taps those buttons. Each person (or, signed
+out, network and device) counts once per day per kind; the business's own team
+never counts. `{counted}`.
+
+`GET /api/mobile/v1/businesses/:id/reports?tab=&range=` (owners and admins).
+`tab`: `Overview`, `Sales`, `Bookings`, `Team`, `Deals`, `Reviews`, `Page`
+(businesses listed only, not taking bookings, use Overview, Page, Deals,
+Reviews: see `tabs`). `range`: `today` (24 hourly bars), `7d` (days), `30d`
+(5 weeks), `year` (months). → `{tab, range, timezone, from, to, tabs, kpis:
+[{label, value, text, delta_pct (on the period before; null when there's
+nothing to compare), up}], chart: {title, total, bars: [{label, full, value,
+text}]}, lists: [{title, note, rows: [{k, sub, v, pct}]}]}`. Sales are
+bookings paid in the app (after the deal, less refunds), bookings paid at the
+venue once they happened, and ticket sales; "After WHA fees" takes 5% off the
+app and ticket sales.
+
 ### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
 
 For the business's team. Times are in the business's time zone (from its map
