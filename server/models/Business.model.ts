@@ -73,7 +73,9 @@ const BusinessSchema = new Schema(
     latitude: { type: Number },
     geo: {
       type: { type: String, enum: ["Point"] },
-      coordinates: [Number],
+      // No default: an empty array would break the 2dsphere index when a
+      // business without coordinates is created by an upsert.
+      coordinates: { type: [Number], default: undefined },
     },
     community: { type: [String], default: [] },
     image: { type: String },
