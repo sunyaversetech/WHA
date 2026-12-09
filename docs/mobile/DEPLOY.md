@@ -71,6 +71,7 @@ into this doc). All are additive — nothing existing changes.
 | `GOOGLE_IOS_CLIENT_ID` | `/auth/social` (Google, iOS app) | From the Google Cloud Console OAuth client for the iOS app bundle id. Optional at deploy time in the sense that omitting it doesn't break the build — it just means iOS Google sign-in fails closed with a config error until set. |
 | `GOOGLE_ANDROID_CLIENT_ID` | `/auth/social` (Google, Android app) | Same, for the Android OAuth client. |
 | `APPLE_CLIENT_ID` | `/auth/social` (Apple) | The Services ID / bundle identifier `aud` value Apple ID tokens will carry. Same fail-closed behavior if unset — confirmed in testing (Apple sign-in currently 500s with a clear message since this isn't set anywhere yet). |
+| `CRON_SECRET` | Scheduled jobs (`/api/cron/*`) | A random value of at least 16 characters (e.g. `openssl rand -hex 32`). Without it the job routes answer 503 and nothing scheduled is sent. Then have a scheduler (the host's cron, GitHub Actions, or any uptime pinger that can send a header) call `POST /api/cron/notifications` every 15 minutes with `Authorization: Bearer <CRON_SECRET>`: booking and event reminders and review prompts. |
 
 `GOOGLE_CLIENT_ID` (already set, used by the web NextAuth Google provider) is also
 accepted as a valid audience for mobile Google sign-in, so mobile Google sign-in isn't

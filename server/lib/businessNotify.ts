@@ -3,6 +3,7 @@ import BusinessMember, { type MemberRole } from "@/server/models/BusinessMember.
 import { sendPushToUser, type PushMessage } from "./push";
 import { sendSimpleMail } from "@/lib/mail";
 import logger from "@/lib/logger";
+import { saveToInbox } from "./notify";
 
 // Notifications addressed to a business reach the people in it. Push tokens
 // belong to people, so a business's pushes go to its active members (owners and
@@ -48,6 +49,7 @@ export async function notifyReviewDecision(
       decision === "approved"
         ? "Your business is verified and now visible to customers."
         : `We couldn't verify your business yet: ${reason}. Update it and request verification again.`;
+    await saveToInbox({ business_id: id }, { kind: "business_review", title, body, href: "/home", related_id: id });
     await pushToBusinessTeam(id, { title, body, data: { type: "business_review", related_id: id, decision } }, ["owner"]);
     const ownerIds = await businessTeamIds(id, ["owner"]);
     const owners = await User.find({ _id: { $in: ownerIds }, deletedAt: null }).select("email").lean<{ email: string }[]>();

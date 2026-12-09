@@ -116,6 +116,21 @@ const UserSchema = new Schema(
     // reference stays valid) but PII is wiped and login is blocked once this is set —
     // see getAuthUser.ts and each mobile auth route for the enforcement points.
     deletedAt: { type: Date, default: null },
+    // The app's push settings (server/lib/notify.ts). A missing key means its
+    // default; "Offers and news" is marketing_opt_in above.
+    notification_prefs: {
+      type: new Schema(
+        {
+          booking_updates: { type: Boolean },
+          reminders: { type: Boolean },
+          messages: { type: Boolean },
+          saved_updates: { type: Boolean },
+          weekly_picks: { type: Boolean },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true },
 );

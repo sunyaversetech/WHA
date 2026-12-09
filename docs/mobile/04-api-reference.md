@@ -553,6 +553,48 @@ without cities shows only to viewers in range of its item. `node
 scripts/seed-feed.js --apply` adds the six starting collections (eat, free,
 date, kids, music, treat) and leaves existing ones alone.
 
+### Notifications (`/api/mobile/v1/notifications`)
+
+Every notice lands in an inbox and is pushed to the person's devices (Expo).
+A person's inbox is their own; a business's inbox is shared by its team and
+also shows the website's business notices (new appointments, new reviews).
+Staff see only the booking, deal, review and ticket kinds of their business's
+inbox. Push settings decide which notices reach the phone; the inbox gets them
+all.
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| Inbox | GET | `/notifications` | `?business_id=` (a business's inbox; members only), `?cursor=`, `?limit=` (1–50, default 30). `{items: Notification[]}`; `meta: {next_cursor, unread_count}` |
+| Mark read | POST | `/notifications/read` | `{ids: string[] (1–100)}` or `{all: true}`, plus `business_id` for a business's inbox. `{unread_count}` |
+| Unread counts | GET | `/notifications/summary` | `{personal, businesses: [{business_id, name, unread}]}` for the account switcher |
+| Push settings | GET, PATCH | `/me/notification-settings` | PATCH any of `{booking_updates, reminders, messages, saved_updates, weekly_picks, offers}` (booleans). `{settings}` with every key. Defaults: on, on, on, on, off; `offers` is the account's `marketing_opt_in`. |
+
+`Notification` is `{id, kind, icon, title, body, href, related_id, created_at,
+read}`. `icon` is an app icon name; `href` is the app route to open (for example
+`/booking/<id>`, `/event/<id>`, `/to-review`, `/bookings`). Group "Today" and
+"Earlier" on the device from `created_at`. A push carries `data: {type: kind,
+related_id, href, notification_id}` (and `business_id` for a business's).
+
+Kinds for a person, with the setting that controls their push:
+`booking_confirmed`, `booking_requested`, `booking_declined`, `booking_moved`,
+`booking_cancelled`, `points_landed` (booking_updates); `booking_reminder`,
+`event_reminder`, `tickets_on_sale`, `review_prompt`, `deal_ending`
+(reminders); `business_message`, `review_reply` (messages); `waitlist_open`,
+`new_event_followed`, `saved_update` (saved_updates); `weekly_picks`; `offer`
+(offers). For a business: `new_booking`, `booking_request`,
+`customer_cancelled`, `customer_moved`, `deal_redeemed`, `new_review`,
+`tickets_sold` (staff see these), `payout_sent`, `page_stats`, `setup_prompt`,
+`business_review`, `team`.
+
+**Scheduled notices.** `POST /api/cron/notifications` with `Authorization:
+Bearer <CRON_SECRET>` (the server's environment; at least 16 characters) sends
+what is due: "your booking is tomorrow" (live bookings starting within 24 hours
+that were made at least 12 hours ahead; marks the booking's
+`is_reminder_sent`), event reminders to ticket holders and registered guests,
+and review prompts 2 to 48 hours after a booking ends (unless the person has
+reviewed the business since). Run it every 15 minutes; repeats send nothing
+twice. 503 when `CRON_SECRET` is not set, 401 for a wrong secret.
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,
