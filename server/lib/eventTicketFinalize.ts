@@ -312,7 +312,7 @@ export async function finalizeEventTicketPurchase(
   await notifyBusiness(String(createdPurchase.business), {
     kind: "tickets_sold",
     title: `${count} ticket${count === 1 ? "" : "s"} sold`,
-    body: `${event.title}: ${createdPurchase.items.map((i: any) => `${i.optionName} × ${i.quantity}`).join(", ")}.`,
+    body: `${event.title}: ${createdPurchase.items.map((i: any) => `${i.optionName} Ã— ${i.quantity}`).join(", ")}.`,
     href: "/catalog?tab=Events",
     related_id: String(event._id),
     dedupe_key: `tickets_sold:${createdPurchase._id}`,
