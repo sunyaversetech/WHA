@@ -12,6 +12,8 @@ export async function notifyBookingChange(
   bookingId: string,
   change: "rescheduled" | "cancelled",
   actor: "user" | "business",
+  /** The business's reason, passed on to the customer. */
+  reason?: string | null,
 ) {
   try {
     const booking: any = await Booking.findById(bookingId);
@@ -60,7 +62,7 @@ export async function notifyBookingChange(
       });
     } else {
       // The business changed it: the customer hears in the app too.
-      await notifyCustomerOfChange(String(booking._id), change === "cancelled" ? "cancelled" : "moved");
+      await notifyCustomerOfChange(String(booking._id), change === "cancelled" ? "cancelled" : "moved", reason);
     }
   } catch (err) {
     logger.error(

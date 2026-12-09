@@ -69,6 +69,7 @@ export async function POST(req: NextRequest, { params }: Props) {
               status: own.booking.status === "pending" ? "pending" : "rescheduled",
               is_reminder_sent: false,
             },
+            $unset: { proposal: "" },
           },
           { returnDocument: "after", session },
         ).lean();

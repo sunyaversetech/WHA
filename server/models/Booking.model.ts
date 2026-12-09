@@ -85,6 +85,33 @@ const booking_schema = new mongoose.Schema(
     // Made as a request to a business that approves bookings (status "pending"
     // until it answers; expires unanswered at the start time).
     is_request: { type: Boolean, default: false },
+    // Bookings a business adds itself (walk-ins, phone bookings). A client
+    // without a WHA account is kept here; user_id is then a fresh id that
+    // matches no account.
+    source: { type: String, enum: ["online", "walk_in", "phone"], default: undefined },
+    client: {
+      type: new mongoose.Schema(
+        { name: { type: String, maxlength: 80 }, phone: { type: String, maxlength: 30 }, email: { type: String, maxlength: 120 } },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    // A new time the business offered; the customer accepts or declines it.
+    proposal: {
+      type: new mongoose.Schema(
+        {
+          start_time: { type: Date },
+          end_time: { type: Date },
+          employee_id: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", default: null },
+          note: { type: String, maxlength: 300 },
+          at: { type: Date },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    // Messages the business sent the customer from the app (count only).
+    messages_sent: { type: Number, default: undefined },
     // Who cancelled and on what terms (bookings cancelled in the app).
     cancellation: {
       type: new mongoose.Schema(

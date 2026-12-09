@@ -36,6 +36,7 @@ export async function POST(req: NextRequest, { params }: Props) {
           status: "cancelled",
           cancellation: { by: "customer", at: new Date(), reason: reason || null, late: check.late, fee_percent: check.fee_percent, fee_amount: feeAmount },
         },
+        $unset: { proposal: "" },
       },
       { returnDocument: "after" },
     ).lean();

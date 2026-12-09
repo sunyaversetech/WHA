@@ -621,6 +621,7 @@ inbox notice and push for every outcome (`booking_confirmed`,
 | One booking | GET | `/bookings/:id` | `{booking: BookingPass}`. 404 `BOOKING_NOT_FOUND` (also for someone else's) |
 | Cancel | POST | `/bookings/:id/cancel` | `{reason?}` (≤300). `{booking, fee: {percent, amount, charged}}` |
 | Move | POST | `/bookings/:id/reschedule` | `{lock_id}`: hold the new time first (same service). `{booking}`. The hold is used up. |
+| Answer a suggested time | POST | `/bookings/:id/proposal` | `{accept: boolean}`. Accepting moves the booking (a request becomes confirmed); declining keeps the original time. `{booking}`. 409 `NO_PROPOSAL`, `TIME_TAKEN` (the time filled up; the suggestion is dropped), `ALREADY_STARTED` |
 
 `BookingCard` is `{id, ref ("WHA-1A2B3C"), status, status_label (Requested,
 Confirmed, Checked in, Completed, Cancelled, No-show, Refunded), service_name,
@@ -645,6 +646,58 @@ with `code` `ALREADY_STARTED`, `CANCEL_NOT_ALLOWED`, `TOO_LATE_TO_CHANGE` or
 `TOO_FAR_AHEAD`, `BUSINESS_UNAVAILABLE`) when the new time breaks its rules;
 410 `LOCK_EXPIRED` when the hold ran out. A new time that overlaps the current
 one with the same team member can't be held (the current booking still counts).
+`BookingPass.proposal` is `{start_time, end_time, date_text, time_text, note}`
+when the business has suggested a new time, else null.
+
+### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
+
+For the business's team. Times are in the business's time zone (from its map
+pin; Sydney when it has none). Any member may read; the role each action needs
+is listed.
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| Calendar | GET | `/businesses/:id/bookings` | `?from=YYYY-MM-DD` (default today), `?days=` (1–14, default 7), `?employee_id=`. `{timezone, days: [{date, booked}], items: BizBooking[], requests: BizBooking[]}` (`booked` leaves out cancelled ones; `requests` are open requests from now on) |
+| One booking | GET | `/businesses/:id/bookings/:bookingId` | `{booking: BizBooking, client: {visits, no_shows, history: [{id, date, service_name, status, price}]}}` (the customer's other bookings here) |
+| Add a booking | POST | `/businesses/:id/bookings` | `{service_id, start_time: "now" \| ISO, employee_id?, client: {customer_id} \| {name, phone?, email?}, note?, source?: "walk_in" \| "phone"}`. Any member. 201 `{booking}`. Opening hours and notice rules don't apply; the time must be free (409 `TIME_TAKEN`, `MEMBER_NOT_ON_SERVICE`). Without `employee_id` the first free team member is chosen. A "now" booking is a walk-in that starts checked in. `customer_id` must be someone who has booked here before (404 `CUSTOMER_NOT_FOUND`); they are told. A client by name gets no account: the booking shows in nobody's own bookings, and the website's lists show them as "Unknown". |
+| Act on a booking | POST | `/businesses/:id/bookings/:bookingId/:action` | see below. `{booking}` plus the extras noted |
+
+Actions:
+
+| Action | Body | Who | What happens |
+|---|---|---|---|
+| `accept` | — | owner, admin | a request becomes confirmed; the customer is told (409 `NOT_A_REQUEST`, `ALREADY_STARTED`) |
+| `decline` | `{reason?}` | owner, admin | a request is cancelled; the customer is told, with the reason |
+| `cancel` | `{reason?}` | owner, admin | cancelled by the business; both sides emailed, the customer told in the app with the reason |
+| `move` | `{start_time, employee_id?, note?}` | owner, admin | a customer with an account is offered the new time (`proposed: true`, tag `moved`) and answers in the app; a walk-in moves straight away (`proposed: false`). The time must be free. |
+| `check-in` | — | any member | from 3 hours before the start (409 `TOO_EARLY`) |
+| `no-show` | — | any member | after the start; records the no-show fee from the business's terms: `fee: {percent, amount, charged: false}`; the customer is told |
+| `complete` | — | any member | after the start |
+| `message` | `{text}` (≤300) | any member | sent to the customer's inbox and phone as `business_message` from the business; 20 per booking (429 `TOO_MANY_MESSAGES`); 409 `NO_ACCOUNT` for walk-ins |
+
+Other refusals: 409 `NOT_CHANGEABLE` when the booking's status doesn't allow
+the action (or it just changed), 404 `BOOKING_NOT_FOUND`, 403 `ROLE_NOT_ALLOWED`.
+
+`BizBooking` is `{id, ref, date, start_time, end_time, time_text, len_text,
+customer: {id, name ("Liam T."), phone, has_account}, service: {id, name},
+team_member: {id, name} | null, price, currency, status, tag, is_request,
+source ("online", "walk_in", "phone"), note, paid_in_app, proposal: {start_time,
+end_time, time_text, date, team_member, note} | null, cancellation: {by,
+reason, fee_percent} | null}`. `tag` is what the app's pill shows: `request`,
+`moved` (time change sent), `in` (checked in), `next` (the next one today),
+`ok`, `done`, `cancel` (by the customer), `bcancel` (by the business), `noshow`.
+
+**Blocked time** stops team members being booked. It is stored as the
+website's time off (type "Blocked"), so the website's calendar and the booking
+engine respect it; bookings already in the time are not cancelled.
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| Blocks | GET | `/businesses/:id/blocks` | `?from=`, `?days=` (1–31). `{blocks: Block[]}` (any member) |
+| Block time | POST | `/businesses/:id/blocks` | `{start_time, end_time, employee_ids? (default: the whole team), reason?}`; up to 31 days. Owners and admins. 201 `{block, bookings_in_block}`. 409 `NO_TEAM_MEMBERS` for a business without a team (pause bookings instead). |
+| Remove | DELETE | `/businesses/:id/blocks/:blockId` | owners and admins; 404 `BLOCK_NOT_FOUND` |
+
+`Block` is `{id, start_time, end_time, reason, team_members: [{id, name}]}`.
 
 ### Error codes
 

@@ -200,6 +200,16 @@ export function bookingPass(b: any, l: Lookups, now = new Date()) {
       cancel_fee_percent: cancel.ok ? cancel.fee_percent : null,
       can_move: move.ok,
     },
+    // A new time the business suggested: answer with POST /bookings/:id/proposal.
+    proposal: b.proposal?.start_time
+      ? {
+          start_time: new Date(b.proposal.start_time).toISOString(),
+          end_time: new Date(b.proposal.end_time).toISOString(),
+          date_text: dateLong(new Date(b.proposal.start_time), card.timezone),
+          time_text: rangeText(new Date(b.proposal.start_time), new Date(b.proposal.end_time), card.timezone),
+          note: b.proposal.note ?? null,
+        }
+      : null,
     cancellation: b.cancellation
       ? {
           by: b.cancellation.by,

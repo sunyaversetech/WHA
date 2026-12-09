@@ -2,6 +2,7 @@ import Booking from "@/server/models/Booking.model";
 import Business from "@/server/models/Business.model";
 import { Service } from "@/server/models/Service.model";
 import { sendSimpleMail } from "@/lib/mail";
+import User from "@/server/models/Auth.model";
 import logger from "@/lib/logger";
 import { notifyUser } from "./notify";
 import { auTimeZone, fmtDay, fmtTime, localDate } from "./feedTime";
@@ -46,7 +47,7 @@ export async function notifyBookingMade(bookingId: string): Promise<void> {
 /** The business's answer, or a change it made. Never throws. */
 export async function notifyCustomerOfChange(
   bookingId: string,
-  change: "accepted" | "declined" | "moved" | "cancelled" | "expired",
+  change: "accepted" | "declined" | "moved" | "cancelled" | "expired" | "proposed" | "no_show",
   reason?: string | null,
 ): Promise<void> {
   try {
@@ -54,14 +55,22 @@ export async function notifyCustomerOfChange(
     if (!b) return;
     const { line, business } = await bookingLine(b);
     const why = reason ? ` Reason: ${reason}.` : "";
+    const proposedLine = b.proposal?.start_time ? (await bookingLine({ ...b, start_time: b.proposal.start_time })).line : line;
     const notice = {
       accepted: { kind: "booking_confirmed", title: "Booking confirmed", body: `${business} accepted your request. ${line}` },
       declined: { kind: "booking_declined", title: "Booking request declined", body: `${business} can't take this booking.${why} ${line}` },
       expired: { kind: "booking_declined", title: "Booking request expired", body: `${business} didn't reply in time, so nothing is booked. ${line}` },
       moved: { kind: "booking_moved", title: "Your booking has moved", body: `New time: ${line}.${why}` },
       cancelled: { kind: "booking_cancelled", title: "Booking cancelled", body: `${business} cancelled your booking.${why} ${line}` },
+      proposed: { kind: "booking_moved", title: "New time suggested", body: `${business} asked to move your booking to ${proposedLine}. Accept or decline it in the app.${why}` },
+      no_show: { kind: "booking_cancelled", title: "Marked as a no-show", body: `${business} marked you as a no-show for ${line}. Contact them if that's wrong.` },
     }[change];
     await notifyUser(String(b.user_id), { ...notice, href: `/booking/${b._id}`, related_id: String(b._id) });
+    // These aren't emailed by the website's booking emails: email them here.
+    if (["accepted", "declined", "expired", "proposed"].includes(change)) {
+      const user: any = await User.findById(b.user_id).select("email deletedAt").lean();
+      if (user?.email && !user.deletedAt) await sendSimpleMail(user.email, notice.title, `${notice.body}\n\nWHA`).catch(() => null);
+    }
   } catch (err) {
     logger.error({ err, bookingId, change }, "Failed to notify customer of booking change");
   }
