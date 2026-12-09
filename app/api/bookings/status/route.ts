@@ -3,6 +3,7 @@ import Booking from "@/server/models/Booking.model";
 import { connectToDb } from "@/lib/db";
 import { notifyBookingChange } from "@/lib/booking-notifications";
 import { notifyCustomerOfChange } from "@/server/lib/bookingNotices";
+import { captureBeforeStatus, settleAfterStatus } from "@/server/lib/bookingMoney";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
@@ -54,17 +55,30 @@ export async function PATCH(request: Request) {
       );
     }
 
+    // A request's card hold (paid in the app) is charged when it goes ahead.
+    const charged = await captureBeforeStatus(booking, newStatus);
+    if (!charged.ok) {
+      return NextResponse.json({ error: charged.message }, { status: charged.status });
+    }
+    const paidInApp = !!booking.payment && ["paid", "authorized"].includes(booking.payment_status);
+    if (charged.ok && booking.payment_status === "authorized" && newStatus !== "cancelled") {
+      booking.payment_status = "paid";
+    }
+
     booking.status = newStatus;
 
     if (notes) {
       booking.notes = booking.notes ? `${booking.notes}\n${notes}` : notes;
     }
 
-    if (newStatus === "refunded") {
+    if (newStatus === "refunded" && !paidInApp) {
       booking.payment_status = "refunded";
     }
 
     await booking.save();
+
+    // Money paid in the app: refunds for cancellations, no-shows and refunds (never throws).
+    await settleAfterStatus(booking._id, newStatus, "business");
 
     if (newStatus === "cancelled" || newStatus === "rescheduled") {
       await notifyBookingChange(booking._id.toString(), newStatus, "business");

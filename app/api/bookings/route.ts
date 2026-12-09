@@ -4,10 +4,12 @@ import mongoose from "mongoose";
 import { connectToDb } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { Service } from "@/server/models/Service.model";
-import { Employee } from "@/server/models/Employee.model";
 import Booking from "@/server/models/Booking.model";
 import { BookingLock } from "@/server/models/BookingLock.model";
 import { bookingCaller } from "@/server/lib/bookingCaller";
+import { priceBooking } from "@/server/lib/bookingPricing";
+import { afterPaidBooking, expireCheckout, mustPayInApp, verifyCheckout } from "@/server/lib/bookingMoney";
+import BookingCheckout from "@/server/models/BookingCheckout.model";
 import { notifyBookingMade, notifyRequestByEmail } from "@/server/lib/bookingNotices";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 import logger from "@/lib/logger";
@@ -66,6 +68,25 @@ export async function POST(request: Request) {
     }
   }
 
+  // Paid in the app (POST /api/mobile/v1/bookings/checkout): the payment
+  // must have gone through first. The website never sends a checkout.
+  let paid: Awaited<ReturnType<typeof verifyCheckout>> | null = null;
+  if (validated_data.checkout_id != null) {
+    paid = await verifyCheckout(validated_data.checkout_id, user_id, validated_data.lock_id);
+    if (!paid.ok) {
+      return NextResponse.json({ success: false, code: paid.code, message: paid.message }, { status: paid.status });
+    }
+  } else if (caller.viaBearer && mongoose.isValidObjectId(validated_data.service_id)) {
+    const svc = await Service.findById(validated_data.service_id).select("payment_mode").lean();
+    if (svc && mustPayInApp(svc)) {
+      return NextResponse.json(
+        { success: false, code: "PAYMENT_REQUIRED", message: "Pay for this booking first (checkout)" },
+        { status: 402 },
+      );
+    }
+  }
+  const payment = paid?.ok ? paid : null;
+
   const db_session = await mongoose.startSession();
 
   // Context container to pass data outside the transaction block for email delivery
@@ -112,64 +133,14 @@ export async function POST(request: Request) {
       if (!service) throw new Error("SERVICE_NOT_FOUND");
       if (!service.is_active) throw new Error("SERVICE_UNAVAILABLE");
 
-      // Extract raw item config parameters out of nested items payload
-      const item_context = validated_data.items?.find(
-        (i: any) => i.service_id === validated_data.service_id,
+      // Length, price and team member (shared with the app's checkout).
+      const { requested_quantity, duration, total_price, employee_id, end_date } = await priceBooking(
+        service,
+        lock,
+        validated_data,
+        start_date,
+        db_session,
       );
-
-      const requested_quantity =
-        service.service_type === "resource_based" ||
-        !service.assigned_employees ||
-        service.assigned_employees.length === 0
-          ? Number(item_context?.quantity || lock.inventory_quantity || 1)
-          : 0;
-
-      const requested_multiplier = Number(item_context?.multiplier || 1);
-      const is_not_fixed = service.duration_type === "not_fixed";
-
-      let duration = service.base_duration * requested_multiplier;
-      let total_price =
-        service.base_price * (requested_quantity || 1) * requested_multiplier;
-      let employee_id = null;
-
-      // 3. BRANCH LOGIC: EMPLOYEE MODEL VS INVENTORY MODEL
-      if (
-        service.service_type === "employee_based" &&
-        service.assigned_employees?.length > 0
-      ) {
-        employee_id =
-          lock.employee_id?.toString() ||
-          validated_data.employee_id ||
-          (service.allow_multiple_bookings
-            ? service.assigned_employees[0]?.toString()
-            : null);
-        if (!employee_id) throw new Error("EMPLOYEE_INVALID");
-
-        const employee =
-          await Employee.findById(employee_id).session(db_session);
-        if (employee) {
-          const override = employee.service_overrides?.find(
-            (o: any) => o.service_id.toString() === service._id.toString(),
-          );
-          if (override) {
-            // A custom duration override doesn't apply to a not_fixed
-            // service - there's no fixed length to override.
-            if (override.custom_duration && !is_not_fixed)
-              duration = override.custom_duration * requested_multiplier;
-            if (override.custom_price)
-              total_price = override.custom_price * requested_multiplier;
-          }
-        }
-      }
-
-      // "not_fixed" services were locked through the end of the day (see
-      // app/api/bookings/lock/route.ts) - reuse that same end_time here
-      // rather than re-deriving it, so the lock and the booking it confirms
-      // can never disagree on how long the booking actually blocks for.
-      const end_date = is_not_fixed
-        ? new Date(lock.end_time)
-        : new Date(start_date.getTime() + duration * 60_000);
-      duration = Math.round((end_date.getTime() - start_date.getTime()) / 60_000);
       const candidate_buffer = service.buffer_time || 0;
       const candidate_blocked_end = new Date(
         end_date.getTime() + candidate_buffer * 60_000,
@@ -303,12 +274,24 @@ export async function POST(request: Request) {
             total_price,
             status: is_request ? "pending" : "confirmed",
             is_request,
-            payment_status: "pending",
+            payment_status: payment ? payment.payment_status : "pending",
+            ...(payment
+              ? { payment_intent_id: payment.checkout.payment_intent_id, payment: payment.payment }
+              : {}),
             idempotency_key: validated_data.idempotency_key ?? null,
           },
         ],
         { session: db_session },
       );
+
+      if (payment) {
+        const used = await BookingCheckout.updateOne(
+          { _id: payment.checkout._id, status: "open" },
+          { $set: { status: "used", booking_id: new_booking._id } },
+          { session: db_session },
+        );
+        if (!used.modifiedCount) throw new Error("CHECKOUT_CLOSED: This checkout has ended. Start again.");
+      }
 
       await BookingLock.findByIdAndDelete(validated_data.lock_id, {
         session: db_session,
@@ -393,6 +376,9 @@ export async function POST(request: Request) {
       await pushToBusinessTeam(push.businessId, push.message);
     }
 
+    // The deal code, points spent and points earned (never throws).
+    if (payment) await afterPaidBooking(new_booking.toObject ? new_booking.toObject() : new_booking, payment.checkout);
+
     // The customer's inbox and phone (never throws).
     await notifyBookingMade(String(new_booking._id));
 
@@ -416,6 +402,8 @@ export async function POST(request: Request) {
     );
   } catch (error: unknown) {
     logger.error({ error, user_id }, "Booking creation failed");
+    // Paid but not booked: give the money and points back now (never throws).
+    if (payment) await expireCheckout(payment.checkout, "booking_failed");
     const { code, message } = toClientError(error);
 
     const status =

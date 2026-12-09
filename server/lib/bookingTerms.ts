@@ -191,7 +191,8 @@ export function bookingPass(b: any, l: Lookups, now = new Date()) {
     business_phone: biz?.phone_number ?? null,
     items: [{ name: card.service_name, sub: durationText(minutes), price: b.total_price }],
     payment_status: b.payment_status,
-    paid_in_app: b.payment_status === "paid",
+    paid_in_app: b.payment_status === "paid" || b.payment_status === "partially_refunded",
+    payment: paymentView(b),
     notes: b.notes ?? null,
     policy: {
       text: terms.text,
@@ -220,6 +221,23 @@ export function bookingPass(b: any, l: Lookups, now = new Date()) {
           fee_amount: b.cancellation.fee_amount ?? 0,
         }
       : null,
+  };
+}
+
+/** How a booking was paid: in the app (and how much), or at the venue. */
+export function paymentView(b: any) {
+  const p = b.payment;
+  if (!p) return { method: "venue", amount_paid: 0, due_at_venue: b.total_price, deposit: false, promo_code: null, promo_discount: 0, points_used: 0, refunded_amount: 0, points_returned: 0 };
+  return {
+    method: p.method,
+    amount_paid: p.amount_paid ?? 0,
+    due_at_venue: p.due_at_venue ?? 0,
+    deposit: !!p.deposit,
+    promo_code: p.promo_code ?? null,
+    promo_discount: p.promo_discount ?? 0,
+    points_used: p.points_used ?? 0,
+    refunded_amount: p.refunded_amount ?? 0,
+    points_returned: p.points_returned ?? 0,
   };
 }
 

@@ -11,6 +11,7 @@ import { notifyUser } from "./notify";
 import { notifyCustomerOfChange } from "./bookingNotices";
 import { claimsEndingSoon } from "./deals";
 import { pointsLandedNotices } from "./points";
+import { HOLD_DAYS, expireCheckouts, settleCancelled } from "./bookingMoney";
 import { beforeAlertUsers, newEventAnnouncements, onSaleAlerts, slotWaitlistAlerts, ticketWaitlistAlerts } from "./eventAlerts";
 import { Redemption } from "@/server/models/CouponCodeRedemtion.model";
 import { addDays, auTimeZone, eventWindow, fmtDay, fmtTime, localDate } from "./feedTime";
@@ -197,7 +198,12 @@ export async function dealEndingReminders(now: Date): Promise<number> {
 
 /** Requests the business never answered: cancelled at their start time, and the customer told. */
 export async function expireRequests(now: Date): Promise<number> {
-  const stale = await Booking.find({ status: "pending", is_request: true, start_time: { $lte: now } })
+  // At the start time, or sooner when a card hold would run out (Stripe keeps one 7 days).
+  const stale = await Booking.find({
+    status: "pending",
+    is_request: true,
+    $or: [{ start_time: { $lte: now } }, { payment_status: "authorized", created_at: { $lte: new Date(now.getTime() - HOLD_DAYS * 86_400_000) } }],
+  })
     .select("_id")
     .limit(BATCH)
     .lean<any[]>();
@@ -208,6 +214,7 @@ export async function expireRequests(now: Date): Promise<number> {
       { $set: { status: "cancelled", cancellation: { by: "system", at: now, reason: "The business didn't reply in time", late: false, fee_percent: 0, fee_amount: 0 } } },
     );
     if (!done.modifiedCount) continue;
+    await settleCancelled(b._id, 0);
     await notifyCustomerOfChange(String(b._id), "expired");
     sent++;
   }
@@ -227,6 +234,7 @@ export const NOTIFICATION_JOBS: Record<string, (now: Date) => Promise<number>> =
   slot_waitlists: slotWaitlistAlerts,
   new_events_for_followers: newEventAnnouncements,
   points_landed: pointsLandedNotices,
+  expire_checkouts: expireCheckouts,
 };
 
 /** Run every job; one failing doesn't stop the others. */

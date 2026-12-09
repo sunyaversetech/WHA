@@ -3,6 +3,7 @@ import { Employee } from "@/server/models/Employee.model";
 import { Service } from "@/server/models/Service.model";
 import { NextResponse } from "next/server";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
+import { paymentSettingsFrom } from "@/server/lib/bookingMoney";
 
 export async function POST(request: Request) {
   try {
@@ -44,6 +45,12 @@ export async function POST(request: Request) {
 
     const cleanName = name?.trim();
 
+    // How customers pay in the app (only the app sends these).
+    const pay = paymentSettingsFrom(body);
+    if (!pay.ok) {
+      return NextResponse.json({ success: false, error: pay.error }, { status: 400 });
+    }
+
     const new_service = await Service.create({
       business_id,
       name: cleanName,
@@ -75,6 +82,7 @@ export async function POST(request: Request) {
       advance_booking_days: advance_booking_days ?? 30,
       cancellation_policy: cancellation_policy ?? "anytime",
       is_refundable: is_refundable !== undefined ? is_refundable : true,
+      ...pay.set,
     });
 
     if (assigned_employees?.length > 0) {

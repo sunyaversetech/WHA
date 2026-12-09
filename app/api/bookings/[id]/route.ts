@@ -4,6 +4,7 @@ import { Employee } from "@/server/models/Employee.model";
 import { NextResponse } from "next/server";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 import { notifyBookingChange } from "@/lib/booking-notifications";
+import { captureBeforeStatus, settleAfterStatus } from "@/server/lib/bookingMoney";
 
 const VALID_STATUSES = [
   "pending", "confirmed", "rescheduled", "completed", "cancelled", "no_show", "refunded",
@@ -64,6 +65,14 @@ export async function PATCH(
       booking.status = body.status;
     }
 
+    // A request's card hold (paid in the app) is charged when it goes ahead.
+    if (body.status !== undefined) {
+      const charged = await captureBeforeStatus(booking, body.status);
+      if (!charged.ok) {
+        return NextResponse.json({ success: false, error: charged.message }, { status: charged.status });
+      }
+    }
+
     // Use updateOne to bypass any stale enum validator from model cache
     await Booking.updateOne(
       { _id: id },
@@ -85,6 +94,9 @@ export async function PATCH(
       .populate("employee_id", "full_name calendar_color employee_photo job_title")
       .populate("user_id", "name email")
       .lean();
+
+    // Money paid in the app: refunds for cancellations, no-shows and refunds (never throws).
+    if (body.status !== undefined) await settleAfterStatus(id, body.status, "business");
 
     if (body.status === "cancelled") {
       await notifyBookingChange(id, "cancelled", "business");

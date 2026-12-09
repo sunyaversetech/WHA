@@ -5,6 +5,7 @@ import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { requireSignedIn } from "@/server/lib/mobileBusinessAuth";
 import { CHANGEABLE_STATUSES, bookingPass, bookingTerms, checkChange, loadOwnBooking } from "@/server/lib/bookingTerms";
 import { notifyBookingChange } from "@/lib/booking-notifications";
+import { settleCancelled } from "@/server/lib/bookingMoney";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -42,11 +43,15 @@ export async function POST(req: NextRequest, { params }: Props) {
     ).lean();
     if (!updated) return mobileError("This booking has just changed. Refresh and try again.", 409, null, "NOT_CHANGEABLE");
 
+    // Refund what the terms give back (card and points). Never throws.
+    const settled = await settleCancelled(own.booking._id, check.fee_percent);
     // Emails both sides and tells the business (inbox and push). Never throws.
     await notifyBookingChange(String(own.booking._id), "cancelled", "user");
+    const after = (await Booking.findById(own.booking._id).lean()) ?? updated;
     return mobileOk({
-      booking: bookingPass(updated, own.lookups),
-      fee: { percent: check.fee_percent, amount: feeAmount, charged: false },
+      booking: bookingPass(after, own.lookups),
+      fee: { percent: check.fee_percent, amount: feeAmount, charged: paid && check.fee_percent > 0 },
+      refund: { amount: settled.refunded, points: settled.points_returned },
     });
   } catch (error: any) {
     return mobileError(error.message || "Internal Server Error", 500);

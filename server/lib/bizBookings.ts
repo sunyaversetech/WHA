@@ -73,7 +73,15 @@ export function bizBookingItem(b: any, l: BizLookups, tz: string, nextId: string
     is_request: !!b.is_request,
     source: b.source ?? "online",
     note: b.notes ?? null,
-    paid_in_app: b.payment_status === "paid",
+    paid_in_app: b.payment_status === "paid" || b.payment_status === "partially_refunded",
+    payment: {
+      status: b.payment_status,
+      // In the app: the price paid there (after the deal; points count, WHA pays for them).
+      paid_in_app: b.payment ? b.payment.pay_now ?? 0 : 0,
+      due_at_venue: b.payment ? b.payment.due_at_venue ?? 0 : b.total_price,
+      refunded: b.payment?.refunded_amount ?? 0,
+      deal: b.payment?.promo_code ? { code: b.payment.promo_code, discount: b.payment.promo_discount ?? 0 } : null,
+    },
     proposal: b.proposal?.start_time
       ? {
           start_time: new Date(b.proposal.start_time).toISOString(),

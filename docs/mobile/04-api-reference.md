@@ -649,6 +649,59 @@ one with the same team member can't be held (the current booking still counts).
 `BookingPass.proposal` is `{start_time, end_time, date_text, time_text, note}`
 when the business has suggested a new time, else null.
 
+### Paying for bookings in the app
+
+Each service chooses how customers pay with `payment_mode`: `venue` (the
+default, and the only way on the website), `app`, `app_or_venue`, or `deposit`
+(`deposit_percent`, default 20, paid in the app; the rest at the venue). Set
+them with the dashboard service routes (`POST /api/services`, `POST
+/api/services/single/:id`); bad values answer 400.
+
+1. Hold a time: `POST /api/bookings/lock`.
+2. `POST /api/mobile/v1/bookings/checkout` `{lock_id, service_id, start_time,
+   items?, employee_id?, method: "card" | "venue", use_points?, promo_code?}` →
+   201 `{checkout: {id, expires_at}, method ("card", or "free" when points
+   cover it), request, amounts: {total, promo_discount, deposit, pay_now,
+   points_used, points_value, amount_due, due_at_venue}, payment:
+   {client_secret, payment_intent_id, customer_id, ephemeral_key,
+   publishable_key} | null}`. `method: "venue"` answers 200 with
+   `checkout: null` and the amounts: book without a checkout.
+3. Present the payment sheet with `payment`; then book with `POST
+   /api/bookings` `{lock_id, service_id, start_time, checkout_id}`. The booking
+   answers with `payment_status` `paid`, or `authorized` for a request.
+
+The hold is kept for the 20 minutes the checkout lasts. A deal code must be one
+of the person's claimed codes for this business with a percentage off (409
+`PROMO_INVALID`, `PROMO_OTHER_BUSINESS`, `PROMO_USED`, `PROMO_EXPIRED`,
+`PROMO_NOT_APPLICABLE` for deals redeemed at the counter); it comes off the
+price before any deposit. Points cover as much as the balance allows but leave
+at least A$0.50 on the card when a card is needed. Starting checkout again for
+the same hold replaces the old one. Other refusals: 409 `METHOD_NOT_ALLOWED`,
+`AMOUNT_TOO_SMALL`, `POINTS_CHANGED`; 410 `LOCK_EXPIRED`; 503
+`PAYMENTS_UNAVAILABLE`. `POST /api/bookings` answers 402 `PAYMENT_REQUIRED`
+when the app books a service paid in the app without a checkout, 402
+`PAYMENT_NOT_COMPLETED` before the payment has gone through, 409
+`CHECKOUT_CLOSED` for a used or expired checkout. If booking fails after
+paying, the money and points go back straight away; a paid checkout never
+turned into a booking is refunded by the scheduled job once it expires.
+
+**Requests.** A business that approves bookings gets a card hold
+(`authorized`), charged when it accepts (in the app or on the website; 402
+`PAYMENT_FAILED` if the card can't be charged) and released when it declines or
+the request expires. Holds last 7 days at Stripe, so unanswered requests
+expire after 6 days at the latest.
+
+**Refunds** follow the terms: a customer's cancellation refunds the card and
+points minus the late fee (`fee.charged` is true when a fee was kept; `refund:
+{amount, points}`); a business's cancellation or decline refunds everything;
+a no-show keeps the no-show fee. Cancellations and status changes on the
+website settle the same way. The deal code becomes usable again after a full
+refund. Points earned on a cancelled booking are taken back. A refund Stripe
+refuses is recorded on the booking (`payment.refund_error`).
+
+`BookingPass.payment` and `BizBooking.payment` show how it was paid
+(`method`, `amount_paid`, `due_at_venue`, `deposit`, deal, points, refunds).
+
 ### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
 
 For the business's team. Times are in the business's time zone (from its map

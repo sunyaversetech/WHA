@@ -11,6 +11,7 @@ import { timeIsFree } from "@/server/lib/slotConflicts";
 import { notifyCustomerOfChange } from "@/server/lib/bookingNotices";
 import { notifyUser } from "@/server/lib/notify";
 import { notifyBookingChange } from "@/lib/booking-notifications";
+import { captureBooking, settleCancelled } from "@/server/lib/bookingMoney";
 import type { MemberRole } from "@/server/models/BusinessMember.model";
 
 // What a business does with one of its bookings. POST /:action with
@@ -75,6 +76,9 @@ export async function POST(req: NextRequest, { params }: Props) {
       case "accept": {
         if (b.status !== "pending") return conflict("Only a request can be accepted", "NOT_A_REQUEST");
         if (start <= now) return conflict("This request's time has passed", "ALREADY_STARTED");
+        // A card hold is charged now.
+        const charged = await captureBooking(b._id);
+        if (!charged.ok) return mobileError(charged.message, charged.status, null, charged.code);
         after = await update(["pending"], { status: "confirmed" }, { proposal: "" });
         if (!after) return conflict(changed, "NOT_CHANGEABLE");
         await notifyCustomerOfChange(String(b._id), "accepted");
@@ -85,6 +89,7 @@ export async function POST(req: NextRequest, { params }: Props) {
         const reason = reasonOf(body);
         after = await update(["pending"], { status: "cancelled", cancellation: { by: "business", at: now, reason, late: false, fee_percent: 0, fee_amount: 0 } }, { proposal: "" });
         if (!after) return conflict(changed, "NOT_CHANGEABLE");
+        await settleCancelled(b._id, 0);
         await notifyCustomerOfChange(String(b._id), "declined", reason);
         break;
       }
@@ -96,6 +101,8 @@ export async function POST(req: NextRequest, { params }: Props) {
           { proposal: "" },
         );
         if (!after) return conflict("This booking can't be cancelled now", "NOT_CHANGEABLE");
+        // A full refund when the business cancels (never throws).
+        extra = { refund: await settleCancelled(b._id, 0) };
         // Emails both sides and tells the customer in the app. Never throws.
         await notifyBookingChange(String(b._id), "cancelled", "business", reason);
         break;
@@ -161,8 +168,9 @@ export async function POST(req: NextRequest, { params }: Props) {
           { proposal: "" },
         );
         if (!after) return conflict(changed, "NOT_CHANGEABLE");
+        const settled = await settleCancelled(b._id, fee);
         if (hasAccount) await notifyCustomerOfChange(String(b._id), "no_show");
-        extra = { fee: { percent: fee, amount: after.cancellation.fee_amount, charged: false } };
+        extra = { fee: { percent: fee, amount: after.cancellation.fee_amount, charged: paid && fee > 0 }, refund: settled };
         break;
       }
       case "complete": {
@@ -195,7 +203,8 @@ export async function POST(req: NextRequest, { params }: Props) {
     }
 
     const tz = businessTz(business);
-    return mobileOk({ booking: bizBookingItem(after, await bizLookups([after]), tz), ...extra });
+    const fresh = (await Booking.findById(after._id).lean<any>()) ?? after;
+    return mobileOk({ booking: bizBookingItem(fresh, await bizLookups([fresh]), tz), ...extra });
   } catch (error: any) {
     return mobileError(error.message || "Internal Server Error", 500);
   }

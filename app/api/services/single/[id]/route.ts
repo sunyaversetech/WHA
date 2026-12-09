@@ -4,6 +4,7 @@ import { Service } from "@/server/models/Service.model";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
+import { paymentSettingsFrom } from "@/server/lib/bookingMoney";
 
 export async function GET(
   request: Request,
@@ -97,6 +98,12 @@ export async function POST(
       is_active,
     } = body;
 
+    // How customers pay in the app (only the app sends these).
+    const pay = paymentSettingsFrom(body);
+    if (!pay.ok) {
+      return NextResponse.json({ success: false, error: pay.error }, { status: 400 });
+    }
+
     // Verify ownership
     const existing: any = await Service.findOne({
       _id: id,
@@ -161,6 +168,7 @@ export async function POST(
           cancellation_policy,
           is_refundable,
           is_active,
+          ...pay.set,
           ...(assigned_employees !== undefined ? { assigned_employees } : {}),
         },
       },
