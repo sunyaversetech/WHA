@@ -126,7 +126,7 @@ const BusinessSchema = new Schema(
     booking_link: { type: String }, // used when booking_model is "listed"
     booking_rules: {
       min_notice_minutes: { type: Number, default: 120 },
-      book_ahead_days: { type: Number, default: 60 },
+      book_ahead_days: { type: Number, default: 60 }, // null: no limit
       slot_interval_minutes: { type: Number, default: 15 },
       auto_confirm: { type: Boolean, default: true },
       customers_pick_member: { type: Boolean, default: true },

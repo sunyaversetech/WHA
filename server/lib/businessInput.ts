@@ -233,7 +233,7 @@ export async function parsePatch(body: any, current: any, role: MemberRole): Pro
     if (!r || typeof r !== "object") return bad("booking_rules", "booking_rules must be an object");
     const checks: [string, (v: unknown) => boolean, string][] = [
       ["min_notice_minutes", (v) => isInt(v, 0, 10080), "0 to 10080 minutes"],
-      ["book_ahead_days", (v) => isInt(v, 1, 365), "1 to 365 days"],
+      ["book_ahead_days", (v) => v === null || isInt(v, 1, 365), "1 to 365 days, or null for no limit"],
       ["slot_interval_minutes", (v) => typeof v === "number" && SLOT_STEPS.includes(v), SLOT_STEPS.join(", ")],
       ["auto_confirm", (v) => typeof v === "boolean", "true or false"],
       ["customers_pick_member", (v) => typeof v === "boolean", "true or false"],

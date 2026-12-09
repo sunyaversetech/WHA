@@ -98,7 +98,10 @@ async function collectionExists(db, name) {
 }
 
 // Defaults for fields that exist only on Business. Mirrors the schema defaults
-// in server/models/Business.model.ts so lean() reads see complete documents.
+// in server/models/Business.model.ts so lean() reads see complete documents,
+// except the booking rules: a legacy business keeps the rules the website
+// always applied (no minimum notice, no limit ahead, 10-minute steps); see
+// LEGACY_BOOKING_RULES in server/lib/businessAccess.ts.
 function newBusinessDefaults(u, now) {
   return {
     createdAt: u.createdAt || now,
@@ -107,9 +110,9 @@ function newBusinessDefaults(u, now) {
     about: "",
     booking_model: "book",
     booking_rules: {
-      min_notice_minutes: 120,
-      book_ahead_days: 60,
-      slot_interval_minutes: 15,
+      min_notice_minutes: 0,
+      book_ahead_days: null,
+      slot_interval_minutes: 10,
       auto_confirm: true,
       customers_pick_member: true,
       walk_ins_welcome: true,

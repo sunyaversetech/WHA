@@ -142,6 +142,8 @@ export type ComputeSlotsOptions = {
   employee_id?: string;
   business_id?: string;
   duration_minutes?: number;
+  /** Minutes between start times; the business's slot step (default SLOT_STEP_MINUTES). */
+  step_minutes?: number;
 };
 
 /**
@@ -172,7 +174,7 @@ export async function computeAvailableSlotsForService(
   const end_of_day = new Date(start_of_day.getTime() + 24 * 60 * 60 * 1000);
   const now = new Date();
 
-  const step_minutes: number = SLOT_STEP_MINUTES;
+  const step_minutes: number = opts.step_minutes ?? SLOT_STEP_MINUTES;
   const step_ms = step_minutes * 60_000;
   const selected_duration: number = opts.duration_minutes ?? service.base_duration;
 

@@ -286,7 +286,7 @@ business. Envelope as above.
 | My businesses | GET | `/businesses` | signed in | — | `{businesses: BusinessSummary[]}` (same as `/me`) |
 | Add a business | POST | `/businesses` | signed in, verified email, not a guest or super-admin; at most 10 open businesses owned | `{name, mode:"venue"\|"mobile", address? (venue: required), city? (mobile: required), latitude?, longitude?, categories: string[1..5]}` | 201 `{business: BusinessDetail, checklist}`. Starts as `draft` (only members can see it). The person's first business becomes their `active_business_id`. Name is unique across Australia, ignoring case (409 `NAME_TAKEN`). |
 | One business | GET | `/businesses/:id` | any member | — | `{business: BusinessDetail, checklist}`. Staff get it without `abn` and `payouts`. Works while blocked (`blocked: true`). |
-| Edit details and settings | PATCH | `/businesses/:id` | owner, admin | Any of: `name, about, phone, email, website, instagram, abn, address, parking_note, city, base_city, latitude+longitude, categories, mode, booking_model ("book"\|"listed"), booking_link, booking_rules{min_notice_minutes 0–10080, book_ahead_days 1–365, slot_interval_minutes 5/10/15/20/30/60, auto_confirm, customers_pick_member, walk_ins_welcome}, cancellation_policy{free_until_hours 0–168, late_fee_percent 0–100, no_show_fee_percent 0–100, text}, service_area{travel_radius_km 1–200\|null, travel_fee{kind:"free"\|"flat"\|"per_km", amount}}, gst_registered, pause, payout_schedule (owner only: "daily"\|"weekly"\|"monthly")`. Unknown keys: 400 `UNKNOWN_FIELD`. | `{business, checklist}`. Errors carry `meta.field`. `abn` must pass the ABN check sum (`INVALID_ABN`). Renaming a draft also moves its URL slug; once public the slug stays. |
+| Edit details and settings | PATCH | `/businesses/:id` | owner, admin | Any of: `name, about, phone, email, website, instagram, abn, address, parking_note, city, base_city, latitude+longitude, categories, mode, booking_model ("book"\|"listed"), booking_link, booking_rules{min_notice_minutes 0–10080, book_ahead_days 1–365 or null (no limit), slot_interval_minutes 5/10/15/20/30/60, auto_confirm, customers_pick_member, walk_ins_welcome}, cancellation_policy{free_until_hours 0–168, late_fee_percent 0–100, no_show_fee_percent 0–100, text}, service_area{travel_radius_km 1–200\|null, travel_fee{kind:"free"\|"flat"\|"per_km", amount}}, gst_registered, pause, payout_schedule (owner only: "daily"\|"weekly"\|"monthly")`. Unknown keys: 400 `UNKNOWN_FIELD`. | `{business, checklist}`. Errors carry `meta.field`. `abn` must pass the ABN check sum (`INVALID_ABN`). Renaming a draft also moves its URL slug; once public the slug stays. |
 | Pause / resume bookings | PATCH | `/businesses/:id` | owner, admin | `pause: {kind:"today"\|"tomorrow"}` (that day, Sydney time, unless `from`/`to` sent), `{kind:"custom", from, to}`, `{kind:"indef"}` (until resumed), or `pause: null` to resume | as above |
 | Photos | PATCH | `/api/business/settings` (shared dashboard route) | owner, admin, with `X-Business-Id` | multipart: `existing_images` (JSON list of kept URLs) + `venue_image_0..9` files; `existing_portfolio` + `portfolio_image_0..19`; `image` (cover) | `{message, data}` (dashboard shape, not the mobile envelope) |
 | Request verification | POST | `/businesses/:id/submit` | owner, admin | — | `{business, checklist}`, status `in_review`. 409 `SETUP_INCOMPLETE` (with `meta.checklist`) until every required item is done; 409 `NOT_SUBMITTABLE` unless the status is `draft` or `rejected`. |
@@ -540,6 +540,25 @@ guest checkout, ticket holds, and business scanning/reports on top of it).
 | Verify a booking (QR/manual, presumably) | POST | `/api/bookings/verify` | 🔒 | ⚠️ UNVERIFIED — not traced this pass, inferred from naming parallel to event/deal verify. |
 | Calendar view | GET | `/api/calendar/bookings`, `/api/calendar/appointments` | 🔒 | `start_date, end_date, timezone` query params. |
 | ~~Hosted Stripe Checkout for bookings~~ | POST | `/api/checkout-session` | — | ⚠️ **Likely dead/legacy code** — computes price from a **hardcoded `basePrice = 50.0`** (`app/api/checkout-session/route.ts:32`, comment: "Replace with your service db price logic if dynamic") rather than the real service price. The live booking-creation path (`POST /api/bookings` above) does not call this route or go through Stripe at all — it creates the booking as `payment_status: "pending"` directly. Its paired webhook (`app/api/webhooks/stripe/route.ts`) still listens for `checkout.session.completed` and would create a *second*, differently-shaped `Booking` document if ever triggered. **Do not model mobile booking-payment on this route** — flagged as a blocker-priority question in `99-open-questions.md`/`12-mobile-gap-report.md`: is online payment for bookings intentionally deferred to in-person, or is this an incomplete feature? |
+
+**A business's booking rules** (from `PATCH /api/mobile/v1/businesses/:id`)
+apply to `available-slots`, its batch form and `lock`:
+
+- Only businesses the public can see, not blocked, take bookings. Otherwise
+  slots answer 404 `{code: "BUSINESS_UNAVAILABLE"}` and the batch gives that
+  service no times.
+- `booking_model: "listed"`: slots answer 409 `{code: "BOOKINGS_ELSEWHERE",
+  booking_link}` (show the link instead of a calendar).
+- Times sooner than `min_notice_minutes`, later than `book_ahead_days` from
+  now, or inside a pause are left out. `lock` refuses them with 409 `TOO_SOON`,
+  `TOO_FAR_AHEAD` or `BOOKINGS_PAUSED` (it allows 10 minutes' slack on the
+  notice, as the list may be a few minutes old).
+- Start times are `slot_interval_minutes` apart.
+- With `customers_pick_member: false`, a requested `employee_id` is ignored
+  and any free team member is used.
+
+Businesses carried over from legacy accounts start with the rules the website
+always applied: no minimum notice, no limit ahead, 10-minute steps.
 
 ---
 

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import { Service } from "@/server/models/Service.model";
 import { logger } from "@/lib/logger";
-import { computeAvailableSlotsForService } from "@/server/lib/availableSlots";
+import { bookableSlots, bookingPolicyFor } from "@/server/lib/bookingRules";
 
 const query_schema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
@@ -82,7 +82,22 @@ export async function GET(request: Request) {
       );
     }
 
-    const result = await computeAvailableSlotsForService(service, {
+    // The business's own rules: whether it takes bookings here, notice,
+    // how far ahead, pauses and its slot step.
+    const gate = await bookingPolicyFor(String(service.business_id));
+    if (!gate.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: gate.code,
+          message: gate.message,
+          ...(gate.code === "BOOKINGS_ELSEWHERE" ? { booking_link: gate.booking_link } : {}),
+        },
+        { status: gate.code === "BUSINESS_UNAVAILABLE" ? 404 : 409 },
+      );
+    }
+
+    const result = await bookableSlots(service, gate.policy, {
       date: params.date,
       timezone: params.timezone,
       employee_id: params.employee_id,

@@ -11,6 +11,7 @@ import Booking from "@/server/models/Booking.model";
 import { BookingLock } from "@/server/models/BookingLock.model";
 import { logger } from "@/lib/logger";
 import { authOptions } from "../../auth/[...nextauth]/route";
+import { HOLD_GRACE_MINUTES, REFUSAL_MESSAGES, bookingPolicyFor, slotRefusal } from "@/server/lib/bookingRules";
 
 const lock_schema = z.object({
   service_id: z.string().min(1),
@@ -151,6 +152,15 @@ export async function POST(request: Request) {
       const final_duration = service.base_duration * requested_multiplier;
       const requested_start = new Date(validated_data.start_time);
       requested_start.setUTCMilliseconds(0);
+
+      // The business's own rules: whether it takes bookings here, minimum
+      // notice, how far ahead and pauses. When customers don't pick the team
+      // member, any available member is held.
+      const gate = await bookingPolicyFor(String(service.business_id));
+      if (!gate.ok) throw new Error(gate.code);
+      const refusal = slotRefusal(gate.policy, requested_start, new Date(), HOLD_GRACE_MINUTES);
+      if (refusal) throw new Error(refusal);
+      if (!gate.policy.customers_pick_member) validated_data.employee_id = null;
 
       const local_date_str = get_local_date_string(
         requested_start,
@@ -512,9 +522,15 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     logger.error({ error, user_id }, "Lock transaction pipeline failed");
 
+    const rule_refusal = Object.hasOwn(REFUSAL_MESSAGES, message)
+      ? (message as keyof typeof REFUSAL_MESSAGES)
+      : null;
+
     const [status, client_message] =
       message === "SLOT_TAKEN"
         ? [409, "Requested quantity/time units are no longer available"]
+        : rule_refusal
+          ? [rule_refusal === "BUSINESS_UNAVAILABLE" ? 404 : 409, REFUSAL_MESSAGES[rule_refusal]]
         : message === "SERVICE_NOT_FOUND"
           ? [404, "Service not found"]
           : message === "SERVICE_UNAVAILABLE"

@@ -80,6 +80,18 @@ const isDuplicateKey = (err: any) => err?.code === 11000;
  * the migration ran. Never changes an existing Business. Returns the business,
  * or null when the id is not a legacy business account.
  */
+/**
+ * Booking rules of a business carried over from a legacy account: what the
+ * website always applied (no minimum notice, no limit ahead, 10-minute steps),
+ * so its bookings work as before until the owner changes them in the app.
+ * scripts/migrate-businesses.js writes the same values.
+ */
+export const LEGACY_BOOKING_RULES = {
+  "booking_rules.min_notice_minutes": 0,
+  "booking_rules.book_ahead_days": null,
+  "booking_rules.slot_interval_minutes": 10,
+};
+
 export async function ensureLegacyBusiness(userId: string): Promise<any | null> {
   if (!isObjectIdString(userId)) return null;
   const u: any = await User.findById(userId).lean();
@@ -105,6 +117,7 @@ export async function ensureLegacyBusiness(userId: string): Promise<any | null> 
           categories: u.business_category ? [u.business_category] : [],
           "verification.legacy": true,
           "verification.submitted_at": u.createdAt || now,
+          ...LEGACY_BOOKING_RULES,
           // Keep the account's age, as the migration does (lists sort by it).
           createdAt: u.createdAt || now,
           updatedAt: u.updatedAt || u.createdAt || now,
