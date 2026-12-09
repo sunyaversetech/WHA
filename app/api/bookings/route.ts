@@ -3,12 +3,12 @@ import { ZodError } from "zod";
 import mongoose from "mongoose";
 import { connectToDb } from "@/lib/db";
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth"; // or your auth solution
 import { Service } from "@/server/models/Service.model";
 import { Employee } from "@/server/models/Employee.model";
 import Booking from "@/server/models/Booking.model";
 import { BookingLock } from "@/server/models/BookingLock.model";
-import { authOptions } from "../auth/[...nextauth]/route";
+import { bookingCaller } from "@/server/lib/bookingCaller";
+import { notifyBookingMade, notifyRequestByEmail } from "@/server/lib/bookingNotices";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 import logger from "@/lib/logger";
 import type { PushMessage } from "@/server/lib/push";
@@ -34,18 +34,10 @@ function toClientError(error: unknown): { message: string; code: string } {
 }
 
 export async function POST(request: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json(
-      {
-        success: false,
-        code: "UNAUTHORIZED",
-        message: "You must be logged in",
-      },
-      { status: 401 },
-    );
-  }
-  const user_id = session.user.id;
+  // The website's session, or the app's bearer token.
+  const caller = await bookingCaller(request);
+  if (!caller.ok) return caller.response;
+  const user_id = caller.user_id;
 
   await connectToDb();
 
@@ -68,7 +60,7 @@ export async function POST(request: Request) {
     if (existing) {
       return NextResponse.json({
         success: true,
-        message: "Booking confirmed",
+        message: existing.status === "pending" ? "Booking requested" : "Booking confirmed",
         data: existing,
       });
     }
@@ -90,6 +82,8 @@ export async function POST(request: Request) {
   } | null = null;
   // Mirrors the in-app Notification; sent only once the transaction has committed.
   let businessPush: { businessId: string; message: PushMessage } | null = null;
+  // A business that approves bookings gets a request (status "pending").
+  let is_request = false;
 
   try {
     let new_booking: any;
@@ -288,6 +282,12 @@ export async function POST(request: Request) {
         }
       }
 
+      const rules: any = await Business.findById(service.business_id)
+        .select("booking_rules.auto_confirm")
+        .session(db_session)
+        .lean();
+      is_request = rules?.booking_rules?.auto_confirm === false;
+
       // 5. Build dynamic storage payload safely
       [new_booking] = await Booking.create(
         [
@@ -301,7 +301,8 @@ export async function POST(request: Request) {
             end_time: end_date,
             duration,
             total_price,
-            status: "confirmed",
+            status: is_request ? "pending" : "confirmed",
+            is_request,
             payment_status: "pending",
             idempotency_key: validated_data.idempotency_key ?? null,
           },
@@ -359,8 +360,8 @@ export async function POST(request: Request) {
       }
 
       const notice = {
-        title: "New appointment",
-        body: `${user?.name || "A customer"} booked ${service.title || service.name || "a service"} for ${start_date.toLocaleDateString("en-AU", { dateStyle: "medium" })}`,
+        title: is_request ? "New booking request" : "New appointment",
+        body: `${user?.name || "A customer"} ${is_request ? "asked to book" : "booked"} ${service.title || service.name || "a service"} for ${start_date.toLocaleDateString("en-AU", { dateStyle: "medium" })}`,
       };
       await Notification.create(
         [
@@ -392,7 +393,13 @@ export async function POST(request: Request) {
       await pushToBusinessTeam(push.businessId, push.message);
     }
 
-    if (emailContext) {
+    // The customer's inbox and phone (never throws).
+    await notifyBookingMade(String(new_booking._id));
+
+    if (emailContext && is_request) {
+      // A request isn't confirmed yet: plain "request sent" emails instead.
+      await notifyRequestByEmail(emailContext);
+    } else if (emailContext) {
       try {
         await sendServiceBookingEmails(emailContext);
       } catch (err) {
@@ -404,7 +411,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(
-      { success: true, message: "Booking confirmed", data: new_booking },
+      { success: true, message: is_request ? "Booking requested" : "Booking confirmed", data: new_booking },
       { status: 201 },
     );
   } catch (error: unknown) {

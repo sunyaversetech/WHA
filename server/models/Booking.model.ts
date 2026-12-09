@@ -82,6 +82,24 @@ const booking_schema = new mongoose.Schema(
       of: String,
     },
     is_reminder_sent: { type: Boolean, default: false },
+    // Made as a request to a business that approves bookings (status "pending"
+    // until it answers; expires unanswered at the start time).
+    is_request: { type: Boolean, default: false },
+    // Who cancelled and on what terms (bookings cancelled in the app).
+    cancellation: {
+      type: new mongoose.Schema(
+        {
+          by: { type: String, enum: ["customer", "business", "system"] },
+          at: { type: Date },
+          reason: { type: String, maxlength: 300 },
+          late: { type: Boolean, default: false },
+          fee_percent: { type: Number, default: 0 },
+          fee_amount: { type: Number, default: 0 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

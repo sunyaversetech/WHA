@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Booking from "@/server/models/Booking.model";
 import { connectToDb } from "@/lib/db";
 import { notifyBookingChange } from "@/lib/booking-notifications";
+import { notifyCustomerOfChange } from "@/server/lib/bookingNotices";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
@@ -67,6 +68,9 @@ export async function PATCH(request: Request) {
 
     if (newStatus === "cancelled" || newStatus === "rescheduled") {
       await notifyBookingChange(booking._id.toString(), newStatus, "business");
+    } else if (currentStatus === "pending" && newStatus === "confirmed") {
+      // A request accepted: the customer hears in the app.
+      await notifyCustomerOfChange(booking._id.toString(), "accepted");
     }
 
     return NextResponse.json({

@@ -6,6 +6,7 @@ import Notification from "@/server/models/Notification.model";
 import { sendBookingChangeEmails } from "@/lib/mail";
 import logger from "@/lib/logger";
 import { pushToBusinessTeam } from "@/server/lib/businessNotify";
+import { notifyCustomerOfChange } from "@/server/lib/bookingNotices";
 
 export async function notifyBookingChange(
   bookingId: string,
@@ -57,6 +58,9 @@ export async function notifyBookingChange(
         body,
         data: { type: "appointment", related_id: String(booking._id) },
       });
+    } else {
+      // The business changed it: the customer hears in the app too.
+      await notifyCustomerOfChange(String(booking._id), change === "cancelled" ? "cancelled" : "moved");
     }
   } catch (err) {
     logger.error(

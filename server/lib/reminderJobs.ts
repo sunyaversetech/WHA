@@ -8,6 +8,7 @@ import { EventRedemption } from "@/server/models/EventCodeRemtion.model";
 import { Review } from "@/server/models/Review.model";
 import AppNotification from "@/server/models/AppNotification.model";
 import { notifyUser } from "./notify";
+import { notifyCustomerOfChange } from "./bookingNotices";
 import { addDays, auTimeZone, eventWindow, fmtDay, fmtTime, localDate } from "./feedTime";
 
 // Notices sent on a schedule (POST /api/cron/notifications, every 15 minutes).
@@ -160,12 +161,32 @@ export async function reviewPrompts(now: Date): Promise<number> {
   return sent;
 }
 
+/** Requests the business never answered: cancelled at their start time, and the customer told. */
+export async function expireRequests(now: Date): Promise<number> {
+  const stale = await Booking.find({ status: "pending", is_request: true, start_time: { $lte: now } })
+    .select("_id")
+    .limit(BATCH)
+    .lean<any[]>();
+  let sent = 0;
+  for (const b of stale) {
+    const done = await Booking.updateOne(
+      { _id: b._id, status: "pending" },
+      { $set: { status: "cancelled", cancellation: { by: "system", at: now, reason: "The business didn't reply in time", late: false, fee_percent: 0, fee_amount: 0 } } },
+    );
+    if (!done.modifiedCount) continue;
+    await notifyCustomerOfChange(String(b._id), "expired");
+    sent++;
+  }
+  return sent;
+}
+
 export type JobResult = { job: string; sent: number; error?: string };
 
 export const NOTIFICATION_JOBS: Record<string, (now: Date) => Promise<number>> = {
   booking_reminders: bookingReminders,
   event_reminders: eventReminders,
   review_prompts: reviewPrompts,
+  expire_requests: expireRequests,
 };
 
 /** Run every job; one failing doesn't stop the others. */

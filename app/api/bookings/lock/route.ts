@@ -2,7 +2,6 @@
 import { z, ZodError } from "zod";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { connectToDb } from "@/lib/db";
 import { Service } from "@/server/models/Service.model";
 import { Employee } from "@/server/models/Employee.model";
@@ -10,7 +9,7 @@ import { EmployeeTimeOff } from "@/server/models/EmployeeTimeOff.model";
 import Booking from "@/server/models/Booking.model";
 import { BookingLock } from "@/server/models/BookingLock.model";
 import { logger } from "@/lib/logger";
-import { authOptions } from "../../auth/[...nextauth]/route";
+import { bookingCaller } from "@/server/lib/bookingCaller";
 import { HOLD_GRACE_MINUTES, REFUSAL_MESSAGES, bookingPolicyFor, slotRefusal } from "@/server/lib/bookingRules";
 
 const lock_schema = z.object({
@@ -87,19 +86,10 @@ function get_local_date_string(date: Date, timezone: string): string {
 }
 
 export async function POST(request: Request) {
-  // 1. Authentication Check
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json(
-      {
-        success: false,
-        code: "UNAUTHORIZED",
-        message: "You must be logged in",
-      },
-      { status: 401 },
-    );
-  }
-  const user_id = session.user.id;
+  // 1. Authentication Check (the website's session, or the app's bearer token)
+  const caller = await bookingCaller(request);
+  if (!caller.ok) return caller.response;
+  const user_id = caller.user_id;
 
   await connectToDb();
 

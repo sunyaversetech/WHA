@@ -592,8 +592,59 @@ what is due: "your booking is tomorrow" (live bookings starting within 24 hours
 that were made at least 12 hours ahead; marks the booking's
 `is_reminder_sent`), event reminders to ticket holders and registered guests,
 and review prompts 2 to 48 hours after a booking ends (unless the person has
-reviewed the business since). Run it every 15 minutes; repeats send nothing
-twice. 503 when `CRON_SECRET` is not set, 401 for a wrong secret.
+reviewed the business since). It also cancels booking requests the business
+never answered once their start time arrives, and tells the customer. Run it
+every 15 minutes; repeats send nothing twice. 503 when `CRON_SECRET` is not
+set, 401 for a wrong secret.
+
+### Bookings for customers (`/api/mobile/v1/bookings`)
+
+Booking a service uses the website's routes, which accept the app's bearer
+token: hold a time with `POST /api/bookings/lock` `{service_id, start_time,
+timezone, employee_id?}` → `{success, lock_id, employee_id}`, then book with
+`POST /api/bookings` `{lock_id, service_id, start_time, idempotency_key?}` →
+201 `{success, message, data: Booking}`. Their errors keep the website's shape
+`{success: false, code, message}`; a rejected bearer token gives `code`
+`TOKEN_INVALID`, `ACCOUNT_NOT_FOUND` or `ACCOUNT_BLOCKED`.
+
+A business whose `booking_rules.auto_confirm` is false gets a **request**:
+the booking is `status: "pending"`, `is_request: true`, the message is
+"Booking requested", and the time stays held while the business decides.
+Unanswered requests are cancelled at their start time. The customer gets an
+inbox notice and push for every outcome (`booking_confirmed`,
+`booking_requested`, `booking_declined`, `booking_moved`,
+`booking_cancelled`).
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| My bookings | GET | `/bookings` | `?when=upcoming` (live and not yet ended, soonest first; the default) or `past` (ended or cancelled, latest first), `?cursor=`, `?limit=` (1–50, default 20). `{items: BookingCard[]}`; `meta.next_cursor` |
+| One booking | GET | `/bookings/:id` | `{booking: BookingPass}`. 404 `BOOKING_NOT_FOUND` (also for someone else's) |
+| Cancel | POST | `/bookings/:id/cancel` | `{reason?}` (≤300). `{booking, fee: {percent, amount, charged}}` |
+| Move | POST | `/bookings/:id/reschedule` | `{lock_id}`: hold the new time first (same service). `{booking}`. The hold is used up. |
+
+`BookingCard` is `{id, ref ("WHA-1A2B3C"), status, status_label (Requested,
+Confirmed, Checked in, Completed, Cancelled, No-show, Refunded), service_name,
+business: {id, name, slug, image}, start_time, end_time, timezone, date,
+date_text ("Thursday, 3 December"), time_text ("9:00 – 11:00 am"), total,
+currency}`. `BookingPass` adds `{duration_minutes, duration_text,
+team_member: {id, name, job_title} | null, where: {label, sub, lat?, lng?},
+business_phone, items: [{name, sub, price}], payment_status, paid_in_app,
+notes, policy: {text, free_until, can_cancel, cancel_fee_percent, can_move},
+cancellation: {by, at, reason, late, fee_percent, fee_amount} | null}`.
+
+**Terms.** A business set up in the app has a cancellation policy: free until
+`free_until_hours` before the start, later cancellations cost
+`late_fee_percent`. A business carried over from the website keeps its
+per-service setting: free until N hours before, then no cancelling. A service
+marked "can't be cancelled" can't be cancelled anywhere. Moving is allowed only
+inside the free window. A request can always be withdrawn or moved before it
+starts. Nothing is charged for a booking that wasn't paid in the app: the fee
+is recorded with the cancellation (`fee.charged` is false). Refusals are 409
+with `code` `ALREADY_STARTED`, `CANCEL_NOT_ALLOWED`, `TOO_LATE_TO_CHANGE` or
+`NOT_CHANGEABLE`; the business's own refusals (`BOOKINGS_PAUSED`, `TOO_SOON`,
+`TOO_FAR_AHEAD`, `BUSINESS_UNAVAILABLE`) when the new time breaks its rules;
+410 `LOCK_EXPIRED` when the hold ran out. A new time that overlaps the current
+one with the same team member can't be held (the current booking still counts).
 
 ### Error codes
 
