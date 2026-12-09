@@ -116,6 +116,8 @@ const UserSchema = new Schema(
     // reference stays valid) but PII is wiped and login is blocked once this is set —
     // see getAuthUser.ts and each mobile auth route for the enforcement points.
     deletedAt: { type: Date, default: null },
+    // The person's Stripe customer, holding their saved cards (app).
+    stripe_customer_id: { type: String, default: undefined, select: false },
     // The app's push settings (server/lib/notify.ts). A missing key means its
     // default; "Offers and news" is marketing_opt_in above.
     notification_prefs: {

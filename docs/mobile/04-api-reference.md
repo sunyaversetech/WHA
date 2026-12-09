@@ -763,6 +763,19 @@ held for them), and `new_event_followed` (to followers, once per event, for
 events added in the last 48 hours by a live business). A waitlist or reminder
 is used up once its notice goes out.
 
+### Saved cards (`/api/mobile/v1/me/payment-methods`)
+
+Stripe keeps the cards on a Stripe customer made for the person the first
+time they add one; WHA stores only the customer id. 503
+`PAYMENTS_UNAVAILABLE` when Stripe isn't set up.
+
+| Purpose | Method | Path | Response (`data`) |
+|---|---|---|---|
+| My cards | GET | `/me/payment-methods` | `{cards: [{id, brand, last4, exp_month, exp_year, default, wallet}]}` |
+| Add a card | POST | `/me/payment-methods/setup` | 201 `{setup_intent_client_secret, customer_id, ephemeral_key, publishable_key}`: open the payment sheet in setup mode with these. 403 `GUEST_ACCOUNT` for guest accounts. |
+| Make default | POST | `/me/payment-methods/:id/default` | `{cards}` |
+| Remove | DELETE | `/me/payment-methods/:id` | `{cards}`; 404 `CARD_NOT_FOUND` (also for someone else's) |
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,
