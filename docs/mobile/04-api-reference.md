@@ -736,6 +736,33 @@ only the deal or event is shown, not the customer).
 The organiser's inbox also gets `tickets_sold` when tickets are bought (app or
 website).
 
+### Reminders, waitlists and following
+
+All need sign-in. The scheduled job (`POST /api/cron/notifications`) sends the
+notices.
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| My state on an event | GET | `/events/:id/me` | `{reminders: {on_sale, before}, waitlists: (option_id \| null)[], tickets: {presale, sale_date, on_sale}, organiser: {id, following, followers} \| null}` |
+| Remind me | POST | `/events/:id/remind` | `{kind: "on_sale" (default) \| "before"}`. `on_sale`: when tickets go on sale (409 `ALREADY_ON_SALE` if they are, or aren't sold in WHA); `before`: the day before. 409 `EVENT_STARTED`. `{reminder: {kind, on, sale_date}}` |
+| Reminder off | DELETE | `/events/:id/remind?kind=` | `{reminder: {kind, on: false}}` |
+| Ticket waitlist | POST | `/events/:id/waitlist` | `{option_id}` (leave out for a full registration). 409 `NOT_SOLD_OUT`; 404 `OPTION_NOT_FOUND`. `{waitlist: {option_id, on}}` |
+| Leave it | DELETE | `/events/:id/waitlist?option_id=` | |
+| Wait for a full time | POST | `/services/:id/waitlist` | `{start_time}` as the slot list gives it. 409 `SLOT_AVAILABLE` (book it), `TOO_MANY_WAITLISTS` (20 at once), the business's booking refusals. `{waitlist: {service_id, start_time, on}}` |
+| Stop waiting | DELETE | `/services/:id/waitlist?start_time=` | |
+| Everything I'm waiting on | GET | `/me/alerts` | `{events: [{kind, event: {id, title, image}, option: {id, name} \| null}], times: [{service: {id, name}, business_id, start_time}]}` |
+| Following | GET | `/following` | `{items: [{id, name, slug, image, city}]}` |
+| Follow state | GET | `/following/:businessId` | `{business_id, following, followers}`; 404 `BUSINESS_NOT_FOUND` when not live |
+| Follow | PUT | `/following/:businessId` | same response; safe to repeat |
+| Unfollow | DELETE | `/following/:businessId` | same response |
+
+Notices: `tickets_on_sale` (once, when any ticket type is released),
+`event_reminder` the day before (to ticket holders, registered guests and
+people who asked), `waitlist_open` (everyone waiting hears at once; nothing is
+held for them), and `new_event_followed` (to followers, once per event, for
+events added in the last 48 hours by a live business). A waitlist or reminder
+is used up once its notice goes out.
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,

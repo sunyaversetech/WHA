@@ -10,6 +10,7 @@ import AppNotification from "@/server/models/AppNotification.model";
 import { notifyUser } from "./notify";
 import { notifyCustomerOfChange } from "./bookingNotices";
 import { claimsEndingSoon } from "./deals";
+import { beforeAlertUsers, newEventAnnouncements, onSaleAlerts, slotWaitlistAlerts, ticketWaitlistAlerts } from "./eventAlerts";
 import { Redemption } from "@/server/models/CouponCodeRedemtion.model";
 import { addDays, auTimeZone, eventWindow, fmtDay, fmtTime, localDate } from "./feedTime";
 
@@ -106,11 +107,13 @@ export async function eventReminders(now: Date): Promise<number> {
     .filter((x) => x.w && x.w.start > now && x.w.start.getTime() <= now.getTime() + REMIND_AHEAD_HOURS * HOUR);
   let sent = 0;
   for (const { e, tz, w } of soon) {
-    const [buyers, guests] = await Promise.all([
+    const [buyers, guests, asked] = await Promise.all([
       EventTicketPurchase.distinct("user", { event: e._id }),
       EventRedemption.distinct("user", { event: e._id }),
+      beforeAlertUsers(e._id),
     ]);
-    const people = [...new Set([...buyers, ...guests].map(String))];
+    const holders = new Set([...buyers, ...guests].map(String));
+    const people = [...new Set([...holders, ...asked])];
     const keyOf = (u: string) => `event_reminder:${e._id}:${u}`;
     const done = await alreadySent(people.map(keyOf));
     const day = whenText(w!.start, now, tz);
@@ -119,7 +122,7 @@ export async function eventReminders(now: Date): Promise<number> {
       const ok = await notifyUser(u, {
         kind: "event_reminder",
         title: `${e.title} is ${day.word}`,
-        body: w!.allDay ? `${fmtDay(w!.date)}. Your tickets are in the app.` : `${day.line}. Your tickets are in the app.`,
+        body: `${w!.allDay ? fmtDay(w!.date) : day.line}.${holders.has(u) ? " Your tickets are in the app." : " You asked us to remind you."}`,
         href: `/event/${e._id}`,
         related_id: String(e._id),
         dedupe_key: keyOf(u),
@@ -218,6 +221,10 @@ export const NOTIFICATION_JOBS: Record<string, (now: Date) => Promise<number>> =
   review_prompts: reviewPrompts,
   expire_requests: expireRequests,
   deal_endings: dealEndingReminders,
+  tickets_on_sale: onSaleAlerts,
+  ticket_waitlists: ticketWaitlistAlerts,
+  slot_waitlists: slotWaitlistAlerts,
+  new_events_for_followers: newEventAnnouncements,
 };
 
 /** Run every job; one failing doesn't stop the others. */

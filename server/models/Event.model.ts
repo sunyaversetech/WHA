@@ -83,6 +83,8 @@ const EventSchema = new Schema({
   // — without an index this was a full collection scan on every page view.
   slug: { type: String, index: true },
   archived: { type: Boolean, default: false },
+  // When the organiser's followers were told about this event (app).
+  followers_notified_at: { type: Date, default: undefined },
 }, { timestamps: true });
 
 // 2dsphere index enables $geoNear aggregation for location-based queries.
