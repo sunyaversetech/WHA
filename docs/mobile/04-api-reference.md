@@ -407,6 +407,152 @@ in the `X-Business-Id` header, or the person's `active_business_id` when the
 header is absent. Owners and admins by default; refusals carry `error.code`
 `NOT_BUSINESS`, `NOT_MEMBER`, `ROLE_NOT_ALLOWED` or `ACCOUNT_BLOCKED`.
 
+### What's On (`/api/mobile/v1/whats-on`)
+
+The Explore feed. Public (no sign-in), envelope as above, built from live data
+near a place and cached for 60 seconds (Upstash Redis; built fresh when Redis
+is not set up). "Services" in the app are business listings: one card per
+business, linking to its page.
+
+| Purpose | Method | Path | Response (`data`) |
+|---|---|---|---|
+| The feed | GET | `/whats-on` | `{blocks: FeedBlock[], total, shown, curated, fallback}` |
+| One collection, every item | GET | `/whats-on/collections/:key` | `{collection: CollectionTile, items: Card[]}` (ranked collections number their items). 404 `COLLECTION_NOT_FOUND`. Same location parameters as the feed; filters are ignored. |
+| Categories | GET | `/categories` | `{categories: [{key, label}]}`: the 12 categories shared by events and businesses |
+
+**Parameters** (query string):
+
+| Name | Values | Default |
+|---|---|---|
+| `lat` + `lng`, or `city` | a point in Australia, or a city name (Canberra, Sydney, Melbourne, Brisbane, Newcastle, Adelaide, Perth, Hobart, Darwin, Gold Coast, Wollongong, Geelong). With a point, `city` may be sent too; it places items that have no map pin. | required: 400 `LOCATION_REQUIRED`, `UNKNOWN_CITY` (lists the cities in `meta.cities`), `LOCATION_OUTSIDE_AU`, `INVALID_LOCATION` |
+| `tz` | the viewer's IANA time zone, for "today", "this weekend" and day headings | the zone of the point |
+| `radius_km` | 1–200 | 50 |
+| `tab` | `all` (What's On), `events`, `services` | `all` |
+| `lens` | `today`, `weekend` (the coming Saturday and Sunday, or what is left of the current one), `any` (the next 180 days) | `any` |
+| `sort` | `rec`, `soon`, `near`, `rate` | `rec` |
+| `cats` | comma-separated category keys or labels | none |
+| `free` | `true`: free events only (no services) | `false` |
+| `in_app` | `true`: tickets or booking in WHA only | `false` |
+| `q` | search words (all must match; up to 80 characters) | none |
+
+Other bad values: 400 `INVALID_PARAM` or `UNKNOWN_CATEGORY`, with `meta.field`.
+`meta` carries `{location: {city, lat, lng}, timezone, radius_km, generated_at,
+cached, max_age_seconds}`. The point is rounded to about 1 km.
+
+**With no filters** (`tab=all`, `lens=any`, `sort=rec`, nothing else) the page
+is curated (`curated: true`), in this order, each block left out when empty:
+
+1. `featured`: up to 5 cards with `tag` ("Featured", "New on WHA", "Sponsored",
+   "App deal"), `tag_code` and `pitch`. Hand-picked placements come first; the
+   rest is filled from sponsored events and businesses (the web's sponsor flag),
+   businesses live for under 30 days, and businesses with a live deal.
+2. `collections`: tiles (`CollectionTile`), with item counts near the viewer.
+3. `rail` `weekend`: "This weekend".
+4. `top` for each ranked collection ("Top 10 places to eat"): the first 5,
+   numbered, with `count` and the `collection` key for "See all".
+5. `deals`: "Top deals", biggest discount first.
+6. `rail` `trending` (`ranked`): events most saved (×3) and booked this week.
+7. `rail` `new`: businesses that went live in the last 60 days.
+
+**With filters** (`curated: false`): events grouped into `day` blocks (key
+`day:YYYY-MM-DD`, title "Today"/"Tonight"/"Tomorrow"/a weekday/"Sat 12 Dec"),
+a services `rail` second (or a `day` block when on the Services tab or there
+are no events), and "Deals near you" third. Any `sort` but `rec` gives one
+`day` block in that order instead ("Highest rated": rated services first, then
+events). Lists are capped (60 events, 40 services); `total` counts every match
+and `shown` the ones included. When nothing matches, `fallback: true` and one
+"Popular near you" block holds the nearest picks.
+
+```ts
+type Signal = { kind: "live" | "hot" | "info"; code: string; text: string };
+type EventCard = {
+  kind: "event"; id: string; slug: string | null; title: string; image: string | null;
+  category: string; category_label: string; type: string;     // type: "Concert", "Comedy"
+  starts_at: string; ends_at: string; timezone: string;        // the venue's zone
+  local_date: string; local_time: string | null; end_date: string; all_day: boolean; time_text: string;
+  place: string | null; area: string | null; location_tba: boolean;
+  lat: number | null; lng: number | null; distance_km: number | null;   // null: no map pin, matched by city
+  ticketing: "paid" | "registration" | "external" | "free"; price_from: number | null; free: boolean;
+  in_app: boolean; ticket_link: string | null;                 // ticket_link for external tickets only
+  organiser: { id: string; name: string; slug: string | null } | null; sponsored: boolean;
+  stats: { going: number | null; tickets_left: number | null; saves_week: number; sold_week: number };
+  signal: Signal; signal2: { code: string; text: string } | null;
+};
+type ServiceCard = {
+  kind: "service"; id: string; slug: string | null; title: string; image: string | null;  // id: the business
+  category: string; category_label: string; categories: string[]; type: string; meta: string;
+  area: string | null; mode: "venue" | "mobile"; comes_to_you: boolean;
+  lat: number | null; lng: number | null; distance_km: number | null;
+  rating: number | null; reviews: number; price_from: number | null;
+  listed: boolean; booking_link: string | null; in_app: boolean; paused: boolean;
+  is_new: boolean; went_live_at: string | null; sponsored: boolean;
+  deal: { id: string; title: string; text: string; discount_percentage: number | null; ends_at: string } | null;
+  stats: { bookings_today: number; saves_week: number };
+  signal: Signal; signal2: { code: string; text: string } | null;
+};
+type DealCard = {
+  kind: "deal"; id: string; slug: string | null; title: string; image: string | null;
+  business: { id: string; name: string; slug: string | null; image: string | null };
+  area: string | null; distance_km: number | null; discount_percentage: number | null; price: number | null;
+  big: string; small: string;                 // "20%" "off"
+  valid_till: string; ends_text: string;      // "Ends in 5h", "Ends Sun", "12 left"
+  remaining: number;
+};
+type CollectionTile = { key: string; title: string; subtitle: string; image: string | null;
+  icon: string | null; color: string | null; ranked: boolean; count: number };
+type Card = EventCard | ServiceCard;
+type FeedBlock =
+  | { type: "featured"; key: string; title: string; items: (Card & { tag: string; tag_code: string; pitch: string })[] }
+  | { type: "collections"; key: string; title: string; sub: string; items: CollectionTile[] }
+  | { type: "rail"; key: string; title: string; sub: string; items: (Card & { rank?: number })[]; ranked?: boolean }
+  | { type: "day"; key: string; title: string; sub: string; items: Card[] }
+  | { type: "deals"; key: string; title: string; items: DealCard[] }
+  | { type: "top"; key: string; collection: string; eyebrow: string; title: string; count: number; items: (Card & { rank: number })[] };
+```
+
+**Signals** (`signal` first that applies; all from real activity):
+
+- Events: `happening_now`, `starts_soon` (within 3 hours), `sold_out`, `few_left`
+  (10 or fewer, when the organiser shows remaining tickets), `going` (5 or more),
+  `just_announced` (posted this week), `free_registration`, `free`,
+  `tickets_elsewhere`, `on_sale`. `signal2`: `on_until`, `saved_week` (3 or more
+  saves), `selling_fast` (10 or more tickets this week), `going`,
+  `free_registration`.
+- Services: listed businesses get `deal`, `top_rated` (3 or more reviews),
+  `saved_week` or `listing`, with `signal2` `listed` ("Books on their
+  website"). Others: `deal` (with "ends in Nh" inside 48 hours), `paused`,
+  `booked_today` (2 or more today), `new`, `top_rated`, `saved_week`,
+  `book_in_app`, `listing`; `signal2` `comes_to_you`, `price_from` or
+  `book_in_app`.
+
+Only public businesses appear (see Statuses above), never blocked or deleted
+ones, and no events of hidden organisers. Archived and finished events are left
+out. Event times come from each venue's own time zone (worked out from its map
+pin). Ratings count reviews stored under the business id or its old name slug.
+
+**Categories** (`key`: label): `music` Music & nightlife, `arts` Arts & culture,
+`food` Food & drink, `family` Family & kids, `sports` Sports & fitness,
+`festivals` Festivals & celebrations, `community` Community, `beauty` Beauty &
+wellness, `home` Home & cleaning, `lessons` Lessons & classes, `photography`
+Photography, `religious` Religious & spiritual. Events, businesses and the
+app's add-business list keep their own wording; the server maps each to one of
+these (`other` when nothing fits).
+
+**Managing the feed** (super-admin web session; not the mobile envelope):
+
+| Purpose | Method | Path | Body |
+|---|---|---|---|
+| Placements | GET, POST | `/api/super-admin/feed/placements` | `{tag: "featured"\|"new"\|"sponsored"\|"app_deal", kind: "event"\|"service", item_id, pitch? (≤80), cities? (empty: everywhere), starts_at?, ends_at?, position?, active?}` |
+| One placement | PATCH, DELETE | `/api/super-admin/feed/placements/:id` | any of the above |
+| Collections | GET, POST | `/api/super-admin/feed/collections` | `{key, title, subtitle?, image? (https), icon?, color?, kind: "rule"\|"manual", rule?: {kinds?, categories?, free_only?, in_app_only?, sort?: "soon"\|"rating"\|"near"\|"new"\|"popular"}, items?: [{kind, id, note?}] (manual), limit? (1–50, default 20), ranked?, cities?, position?, active?}` |
+| One collection | PATCH, DELETE | `/api/super-admin/feed/collections/:id` | any of the above (a new `rule` replaces the old one) |
+
+Errors are `{message, field}` with 400, 401, 404 or 409 (key taken). A
+placement aimed at a city shows there even when its item is further away; one
+without cities shows only to viewers in range of its item. `node
+scripts/seed-feed.js --apply` adds the six starting collections (eat, free,
+date, kids, music, treat) and leaves existing ones alone.
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,
