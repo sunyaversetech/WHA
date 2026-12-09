@@ -702,6 +702,22 @@ refuses is recorded on the booking (`payment.refund_error`).
 `BookingPass.payment` and `BizBooking.payment` show how it was paid
 (`method`, `amount_paid`, `due_at_venue`, `deposit`, deal, points, refunds).
 
+### Earnings and payouts
+
+Every Monday each business with a Stripe payout account (set up in the app)
+gets one Stripe Connect transfer for: bookings paid in the app that are over
+(their price after the deal, less refunds; points count, WHA pays for them),
+and ticket sales (`ticketTotal`, without the buyer's fees) for events that have
+ended, on the app or the website. WHA keeps 5% of each. Only sales from
+`PAYOUTS_START_DATE` count. A payout tells the business (`payout_sent`).
+
+`GET /api/mobile/v1/businesses/:id/earnings` (owners and admins) →
+`{payouts_set_up, payouts_on, fee_percent, note, week: {start, total, days:
+[{date, amount}], bookings_today}, next_payout: {date, amount}, pending,
+transactions: [{title, sub, amount, tone ("in", "out", "payout"), at}],
+payouts: [{id, week, amount, gross, fee, status, paid_at}]}`. `next_payout` is
+what's owed now (after the fee); `pending` is paid but not over yet.
+
 ### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
 
 For the business's team. Times are in the business's time zone (from its map

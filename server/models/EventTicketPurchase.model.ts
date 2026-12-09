@@ -34,6 +34,7 @@ export interface IEventTicketPurchase {
   paymentIntentId: string;
   status: "pending" | "verified";
   verifiedAt?: Date;
+  payout_id?: mongoose.Types.ObjectId;
 }
 
 const EventTicketLineItemSchema = new Schema<IEventTicketLineItem>(
@@ -82,6 +83,8 @@ const EventTicketPurchaseSchema = new Schema<IEventTicketPurchase>(
     paymentIntentId: { type: String, required: true, unique: true },
     status: { type: String, enum: ["pending", "verified"], default: "pending" },
     verifiedAt: { type: Date },
+    // The weekly payout that paid the organiser for this sale.
+    payout_id: { type: Schema.Types.ObjectId, ref: "Payout", default: undefined },
   },
   { timestamps: true },
 );

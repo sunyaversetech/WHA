@@ -136,6 +136,8 @@ const booking_schema = new mongoose.Schema(
       ),
       default: undefined,
     },
+    // The weekly payout that paid the business for this booking.
+    payout_id: { type: mongoose.Schema.Types.ObjectId, ref: "Payout", default: undefined },
     // Messages the business sent the customer from the app (count only).
     messages_sent: { type: Number, default: undefined },
     // Who cancelled and on what terms (bookings cancelled in the app).
