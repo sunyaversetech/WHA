@@ -469,3 +469,31 @@ export async function buildCollection(
     items: c.ranked ? cards.map((card, i) => ({ ...card, rank: i + 1 })) : cards,
   };
 }
+
+export type FeedListName = "events" | "services" | "sorted";
+
+/**
+ * Everything a filtered page lists, in the same order, for paging past its
+ * caps: `events` (day lists, soonest first), `services` (the services list or
+ * rail), or `sorted` (the single list when sort isn't rec).
+ */
+export async function buildFeedList(q: FeedQuery, list: FeedListName, offset: number, limit: number, now = new Date()) {
+  await connectToDb();
+  const pool = await nearPool(q, now);
+  const win = lensWindow(q.lens, now, q.tz);
+  const words = searchWords(q.q);
+  const evIn = (q.tab === "services" ? [] : pool.events.filter((e) => eventMatches(e, q, words)))
+    .filter((e) => eventInLens(e, win, now))
+    .sort(bySoonest);
+  const svIn = (q.tab === "events" ? [] : pool.services.filter((s) => serviceMatches(s, q, words)))
+    .filter((s) => serviceInLens(s, q.lens, win, now))
+    .sort(serviceRec);
+  let all: Card[];
+  if (list === "events") all = evIn.map((e) => e.card);
+  else if (list === "services") all = svIn.map((s) => s.card);
+  else if (q.sort === "near") all = [...evIn.map((e) => e.card), ...svIn.map((s) => s.card)].sort((a, b) => dist(a) - dist(b));
+  else if (q.sort === "rate") all = [...[...svIn].sort(byRating).map((s) => s.card), ...evIn.map((e) => e.card)];
+  else all = [...evIn.map((e) => e.card), ...svIn.map((s) => s.card)];
+  const items = all.slice(offset, offset + limit);
+  return { items, total: all.length, next_offset: offset + items.length < all.length ? offset + items.length : null };
+}

@@ -417,6 +417,7 @@ business, linking to its page.
 | Purpose | Method | Path | Response (`data`) |
 |---|---|---|---|
 | The feed | GET | `/whats-on` | `{blocks: FeedBlock[], total, shown, curated, fallback}` |
+| More of a list | GET | `/whats-on/more` | Pages past a filtered feed's caps (60 events, 40 services, 60 in a sorted list). Same parameters as the feed, plus `list` (`events` or `services` when sort is `rec`; `sorted` otherwise; defaults to the right one), `offset`, `limit` (1–50, default 20). `{items: Card[], total, next_offset}` in the feed's own order (null `next_offset` at the end). 400 `INVALID_PARAM` for the curated page (no filters), which has no lists to page. |
 | One collection, every item | GET | `/whats-on/collections/:key` | `{collection: CollectionTile, items: Card[]}` (ranked collections number their items). 404 `COLLECTION_NOT_FOUND`. Same location parameters as the feed; filters are ignored. |
 | Categories | GET | `/categories` | `{categories: [{key, label}]}`: the 12 categories shared by events and businesses |
 
