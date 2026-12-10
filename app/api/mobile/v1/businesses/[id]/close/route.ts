@@ -7,6 +7,7 @@ import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { requireMember } from "@/server/lib/mobileBusinessAuth";
 import { writeBusiness } from "@/server/lib/businessAccess";
 import { settleCancelled } from "@/server/lib/bookingMoney";
+import { cancelEvent } from "@/server/lib/eventOrganiser";
 import { notifyBookingChange } from "@/lib/booking-notifications";
 
 type Props = { params: Promise<{ id: string }> };
@@ -15,12 +16,12 @@ const ACTIVE_BOOKING = ["pending", "confirmed", "rescheduled", "arrived"];
 
 /**
  * Close a business (owner only). Its page comes off WHA and nobody can book;
- * its records are kept. Body: { confirm: true, cancel_bookings? }.
+ * its records are kept. Body: { confirm: true, cancel_bookings?, cancel_events? }.
  *
- * Upcoming bookings are cancelled and refunded in full (customers told) when
- * cancel_bookings is true; otherwise closing is refused with HAS_UPCOMING so
- * the app can ask first. Upcoming events with tickets sold always refuse:
- * ticket refunds aren't automatic, so the owner deals with those first.
+ * Upcoming bookings (cancel_bookings) and upcoming events with tickets or
+ * registrations (cancel_events) are cancelled and refunded in full, and
+ * customers told; without the flag, closing is refused with HAS_UPCOMING so
+ * the app can ask first.
  */
 export async function POST(req: NextRequest, { params }: Props) {
   try {
@@ -39,19 +40,37 @@ export async function POST(req: NextRequest, { params }: Props) {
       Booking.countDocuments({ business_id: id, start_time: { $gt: now }, status: { $in: ACTIVE_BOOKING } }),
       Event.countDocuments({
         user: id,
+        cancelled_at: null,
         "dateRange.to": { $gte: today },
         $or: [{ sold_quantity: { $gt: 0 } }, { registration_sold: { $gt: 0 } }, { "options.sold": { $gt: 0 } }],
       }),
     ]);
-    if (events || (bookings && body?.cancel_bookings !== true)) {
+    if ((events && body?.cancel_events !== true) || (bookings && body?.cancel_bookings !== true)) {
       return mobileError(
-        events
-          ? "Cancel or finish upcoming events with tickets sold before closing"
+        events && body?.cancel_events !== true
+          ? "This business has upcoming events with tickets sold. Close with cancel_events: true to cancel them and refund everyone."
           : "This business has upcoming bookings. Close with cancel_bookings: true to cancel and refund them.",
         409,
         { upcoming_bookings: bookings, upcoming_events_with_tickets: events },
         "HAS_UPCOMING",
       );
+    }
+
+    // Cancel upcoming events with tickets, refunding everyone; guests are told.
+    let eventsCancelled = 0;
+    const refundFailed: string[] = [];
+    if (events) {
+      const upcomingEvents = await Event.find({
+        user: id,
+        cancelled_at: null,
+        "dateRange.to": { $gte: today },
+        $or: [{ sold_quantity: { $gt: 0 } }, { registration_sold: { $gt: 0 } }, { "options.sold": { $gt: 0 } }],
+      }).lean<any[]>();
+      for (const e of upcomingEvents) {
+        const r = await cancelEvent(e, "The business has closed");
+        eventsCancelled++;
+        refundFailed.push(...r.refund_failed);
+      }
     }
 
     // Cancel and refund upcoming bookings; customers are told (never throws).
@@ -81,7 +100,7 @@ export async function POST(req: NextRequest, { params }: Props) {
     });
     // Nobody keeps acting for it by default.
     await User.updateMany({ active_business_id: id }, { $set: { active_business_id: null } });
-    return mobileOk({ closed: true, bookings_cancelled: cancelled });
+    return mobileOk({ closed: true, bookings_cancelled: cancelled, events_cancelled: eventsCancelled, refund_failed: refundFailed });
   } catch (error: any) {
     return mobileError(error.message || "Internal Server Error", 500);
   }
