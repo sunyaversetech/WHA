@@ -5,6 +5,22 @@ index migration, and the order to do it all in. Written after a **read-only**
 investigation of the actual production database (see the findings below) — nothing in
 that investigation modified production.
 
+## What's On and app features addendum (Phases 4 and 5)
+
+After deploying (env vars in §1: `CRON_SECRET`, `PAYOUTS_START_DATE`,
+`ANTHROPIC_API_KEY`):
+
+1. `npm install` (adds `@anthropic-ai/sdk`).
+2. Once, each with a dry run first (no flag), then `--apply`:
+   `node scripts/seed-feed.js` (the starting What's On collections) and
+   `node scripts/backfill-ratings.js` (fills each business's rating; it is kept
+   up to date afterwards).
+3. Schedule `POST /api/cron/notifications` every 15 minutes and
+   `POST /api/cron/payouts` every Monday morning, both with
+   `Authorization: Bearer <CRON_SECRET>`.
+
+New collections and indexes are created by the app on first use; no migration.
+
 ## Phase A + Phase 2 addendum (auth gaps, website fixes, ticket pricing endpoint)
 
 **No new env vars, no new indexes, no new deployment steps beyond Phase 1's.**

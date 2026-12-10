@@ -3,6 +3,7 @@ import { mobileError, mobileOk } from "@/server/lib/mobileResponse";
 import { parseFeedQuery } from "@/server/lib/whatsOnQuery";
 import { buildCollection } from "@/server/lib/whatsOn";
 import { cachedFeed, feedCacheKey, FEED_CACHE_SECONDS } from "@/server/lib/feedCache";
+import { markCards, viewerSaved } from "@/server/lib/feedSaved";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       generated_at: new Date().toISOString(),
     }));
     if (!value.result) return mobileError("Collection not found", 404, null, "COLLECTION_NOT_FOUND");
-    return mobileOk(value.result, {
+    // Each card says whether the signed-in viewer saved it.
+    const saved = await viewerSaved(req);
+    return mobileOk({ ...value.result, items: markCards(value.result.items, saved) }, {
       location: { city: q.city, lat: q.lat, lng: q.lng },
       timezone: q.tz,
       radius_km: q.radius_km,

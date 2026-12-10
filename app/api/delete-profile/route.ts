@@ -6,6 +6,7 @@ import User from "@/server/models/Auth.model";
 import Event from "@/server/models/Event.model";
 import { Deal } from "@/server/models/DealSchema.model";
 import { Review } from "@/server/models/Review.model";
+import { refreshBusinessRating } from "@/server/lib/businessRating";
 import { deleteLegacyBusinessOf } from "@/server/lib/businessAccess";
 
 export async function POST() {
@@ -22,7 +23,9 @@ export async function POST() {
   }
   await Event.deleteMany({ user: user._id });
   await Deal.deleteMany({ user: user._id });
+  const reviewed = await Review.distinct("business_id", { user: user._id });
   await Review.deleteMany({ user: user._id });
+  for (const key of reviewed) await refreshBusinessRating(key);
   await User.findByIdAndDelete(user._id);
   // A legacy business account's business and memberships go with it.
   await deleteLegacyBusinessOf(String(user._id));

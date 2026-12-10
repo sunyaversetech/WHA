@@ -437,7 +437,7 @@ business, linking to its page.
 
 Other bad values: 400 `INVALID_PARAM` or `UNKNOWN_CATEGORY`, with `meta.field`.
 `meta` carries `{location: {city, lat, lng}, timezone, radius_km, generated_at,
-cached, max_age_seconds}`. The point is rounded to about 1 km.
+cached, max_age_seconds}`. The point is rounded to about 1 km. Every card carries `saved` (true when the signed-in viewer saved it; send the bearer token to get it; signed out, always false). Collection items and Ask WHA picks carry it too.
 
 **With no filters** (`tab=all`, `lens=any`, `sort=rec`, nothing else) the page
 is curated (`curated: true`), in this order, each block left out when empty:

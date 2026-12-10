@@ -5,6 +5,7 @@ import { getAuthUserDetailed } from "@/server/lib/getAuthUser";
 import { checkAskLimit } from "@/server/lib/mobileRateLimit";
 import { parseFeedQuery } from "@/server/lib/whatsOnQuery";
 import { AskFiltersSchema, askWha } from "@/server/lib/askWha";
+import { viewerSaved } from "@/server/lib/feedSaved";
 
 // Ask WHA: POST { question, lat + lng or city, tz?, radius_km?, area?, context? }.
 // Sign-in optional. `context` is the `filters` of the previous answer, so a
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
       return mobileError("You're asking a lot! Try again in a few minutes.", 429, null, "RATE_LIMITED");
     }
     const result = await askWha(question, previous, parsed.query, area);
+    const saved = await viewerSaved(req);
+    result.picks = result.picks.map((p) => ({ ...p, card: { ...p.card, saved: saved.has(String(p.card.id)) } }));
     return mobileOk(result, { location: { city: parsed.query.city, lat: parsed.query.lat, lng: parsed.query.lng }, timezone: parsed.query.tz });
   } catch (error: any) {
     return mobileError(error.message || "Internal Server Error", 500);

@@ -3,6 +3,7 @@ import { mobileError, mobileOk } from "@/server/lib/mobileResponse";
 import { parseFeedQuery } from "@/server/lib/whatsOnQuery";
 import { buildWhatsOn } from "@/server/lib/whatsOn";
 import { cachedFeed, feedCacheKey, FEED_CACHE_SECONDS } from "@/server/lib/feedCache";
+import { markFeed, viewerSaved } from "@/server/lib/feedSaved";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,8 @@ export async function GET(req: NextRequest) {
       generated_at: new Date().toISOString(),
     }));
     const { generated_at, ...data } = value;
-    return mobileOk(data, {
+    // Each card says whether the signed-in viewer saved it.
+    return mobileOk(markFeed(data, await viewerSaved(req)), {
       location: { city: q.city, lat: q.lat, lng: q.lng },
       timezone: q.tz,
       radius_km: q.radius_km,
