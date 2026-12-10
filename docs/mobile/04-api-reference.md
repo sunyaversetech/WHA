@@ -577,7 +577,7 @@ related_id, href, notification_id}` (and `business_id` for a business's).
 
 Kinds for a person, with the setting that controls their push:
 `booking_confirmed`, `booking_requested`, `booking_declined`, `booking_moved`,
-`booking_cancelled`, `points_landed` (booking_updates); `booking_reminder`,
+`booking_cancelled`, `event_changed`, `points_landed` (booking_updates); `booking_reminder`,
 `event_reminder`, `tickets_on_sale`, `review_prompt`, `deal_ending`
 (reminders); `business_message`, `review_reply` (messages); `waitlist_open`,
 `new_event_followed`, `saved_update` (saved_updates); `weekly_picks`; `offer`
@@ -848,7 +848,28 @@ already checked in), `expired`, or `other` (it belongs to another business:
 only the deal or event is shown, not the customer).
 
 The organiser's inbox also gets `tickets_sold` when tickets are bought (app or
-website).
+website). Refunded orders and cancelled registrations scan as `refunded`, and
+the website's check-in refuses them too.
+
+### An organiser's events (`/api/mobile/v1/businesses/:id/events`)
+
+| Purpose | Method | Path | Request / response (`data`) |
+|---|---|---|---|
+| Events | GET | `/businesses/:id/events` | `?when=upcoming` (default) or `past` (over, cancelled or taken down). Any member. `{items: [{id, title, image, date, when ("Sat 12 Dec · 6:00 pm"), starts_at, ticketing, sales_paused, cancelled, archived, sold, capacity (null: unlimited), checked_in, revenue}]}`. Refunds don't count. |
+| Guest list | GET | `/businesses/:id/events/:eventId/guests` | Any member. `{event: {…stats}, guests: [{id, kind ("order", "registration"), name ("Priya S."), tickets ("GA × 2"), quantity, checked_in, status ("not_yet", "partly_in", "in", "refunded"), order, paid, can_refund}]}` |
+| Act on an event | POST | `/businesses/:id/events/:eventId/:action` | see below |
+
+| Action | Body | Who | What happens |
+|---|---|---|---|
+| `message` | `{text}` (≤300) | any member | every guest gets it in their inbox and on their phone (`business_message`); 20 per event (429 `TOO_MANY_MESSAGES`). `{sent}` |
+| `pause` / `resume` | — | owner, admin | stops or restarts new ticket sales and registrations, in the app and on the website; tickets sold stay valid. `{sales_paused}` |
+| `move` | `{date: YYYY-MM-DD, start_time?: HH:mm, end_time?: HH:mm}` | owner, admin | a new date (a multi-day event keeps its length); guests are told (`event_changed`) and reminded again before the new date. 400 when the new date isn't ahead. `{when, date, told}` |
+| `refund` | `{guest_id}` | owner, admin | one order refunded in full (fees included) or one registration cancelled; the places go back on sale, points from it are taken back, and the guest is told. 409 `CHECKED_IN`, `ALREADY_REFUNDED`; 502 `REFUND_FAILED` |
+| `cancel` | `{reason?}` | owner, admin | every order refunded in full, open registrations cancelled, the event taken off WHA, guests told with the reason. `{refunded, refund_failed (order ids), registrations_cancelled, told}` |
+
+409 `EVENT_CANCELLED` once cancelled; 409 `EVENT_OVER` to move, refund or
+cancel an event that's over. Refunds go back to the card that paid through
+Stripe (503 `PAYMENTS_UNAVAILABLE` without it).
 
 ### Reminders, waitlists and following
 

@@ -110,13 +110,14 @@ export async function eventReminders(now: Date): Promise<number> {
   let sent = 0;
   for (const { e, tz, w } of soon) {
     const [buyers, guests, asked] = await Promise.all([
-      EventTicketPurchase.distinct("user", { event: e._id }),
-      EventRedemption.distinct("user", { event: e._id }),
+      EventTicketPurchase.distinct("user", { event: e._id, status: { $ne: "refunded" } }),
+      EventRedemption.distinct("user", { event: e._id, status: { $ne: "cancelled" } }),
       beforeAlertUsers(e._id),
     ]);
     const holders = new Set([...buyers, ...guests].map(String));
     const people = [...new Set([...holders, ...asked])];
-    const keyOf = (u: string) => `event_reminder:${e._id}:${u}`;
+    // The date is in the key, so a moved event reminds again for its new date.
+    const keyOf = (u: string) => `event_reminder:${e._id}:${w!.date}:${u}`;
     const done = await alreadySent(people.map(keyOf));
     const day = whenText(w!.start, now, tz);
     for (const u of people) {

@@ -32,8 +32,11 @@ export interface IEventTicketPurchase {
   surcharge: number;
   totalAmount: number;
   paymentIntentId: string;
-  status: "pending" | "verified";
+  status: "pending" | "verified" | "refunded";
   verifiedAt?: Date;
+  refunded_at?: Date;
+  refund_amount?: number;
+  refund_error?: string;
   payout_id?: mongoose.Types.ObjectId;
 }
 
@@ -81,7 +84,11 @@ const EventTicketPurchaseSchema = new Schema<IEventTicketPurchase>(
     surcharge: { type: Number, required: true },
     totalAmount: { type: Number, required: true },
     paymentIntentId: { type: String, required: true, unique: true },
-    status: { type: String, enum: ["pending", "verified"], default: "pending" },
+    // "refunded": the organiser refunded the order (app); its tickets no longer work.
+    status: { type: String, enum: ["pending", "verified", "refunded"], default: "pending" },
+    refunded_at: { type: Date, default: undefined },
+    refund_amount: { type: Number, default: undefined },
+    refund_error: { type: String, default: undefined },
     verifiedAt: { type: Date },
     // The weekly payout that paid the organiser for this sale.
     payout_id: { type: Schema.Types.ObjectId, ref: "Payout", default: undefined },

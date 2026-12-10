@@ -125,7 +125,7 @@ export async function claimDeal(userId: string, dealId: string, now = new Date()
 export type ScanView = {
   kind: "deal" | "ticket" | "registration";
   /** The app's result: "deal" / "ticket" can be redeemed; "used" / "tused" already were; "other" belongs elsewhere. */
-  result: "deal" | "ticket" | "used" | "tused" | "other" | "expired";
+  result: "deal" | "ticket" | "used" | "tused" | "other" | "expired" | "refunded";
   ok: boolean;
   title: string;
   status: string | null;
@@ -205,6 +205,9 @@ async function view(found: Exclude<Found, null>, businessId: string, now: Date):
   }
   if (found.kind === "registration") {
     const rows: [string, string][] = [["Guest", shortName(user)], ["Ticket", "Registration"], ["Event", event?.title ?? "Event"]];
+    if (doc.status === "cancelled") {
+      return { kind: "registration", result: "refunded", ok: false, title: "Event ticket", status: "Cancelled", status_sub: "This registration was cancelled.", rows, action: null };
+    }
     if (doc.status === "verified") {
       return { kind: "registration", result: "tused", ok: false, title: "Event ticket", status: "Already checked in", status_sub: doc.verifiedAt ? `Scanned ${dayTime(new Date(doc.verifiedAt), tz)}` : null, rows, action: null };
     }
@@ -215,6 +218,9 @@ async function view(found: Exclude<Found, null>, businessId: string, now: Date):
   const items = (doc.items ?? []).map((i: any) => ({ name: i.optionName, n: i.uniqueKeys.filter((k: string) => keys.includes(k)).length })).filter((i: any) => i.n);
   const ticketText = (found.key ? (doc.items ?? []).filter((i: any) => i.uniqueKeys.includes(found.key)).map((i: any) => `${i.optionName} × 1`) : items.map((i: any) => `${i.name} × ${i.n}`)).join(", ");
   const rows: [string, string][] = [["Guest", shortName(user)], ["Ticket", ticketText || "—"], ["Event", event?.title ?? "Event"], ["Order", `#${doc.invoiceNumber}`]];
+  if (doc.status === "refunded") {
+    return { kind: "ticket", result: "refunded", ok: false, title: "Event ticket", status: "Refunded", status_sub: "This order was refunded, so its tickets don't work.", rows, action: null };
+  }
   const alreadyIn = found.key ? doc.verifiedKeys?.includes(found.key) : keys.length === 0;
   if (alreadyIn) {
     const stamp = found.key ? doc.verifiedTimestamps?.find((v: any) => v.key === found.key)?.verifiedAt : doc.verifiedAt;
@@ -245,7 +251,7 @@ export async function scanCode(code: string, businessId: string, personId: strin
     return { ok: true, view: await view({ kind: "deal", doc: done }, businessId, now), done: { status: "Deal redeemed", sub: "Apply the discount at the counter. It can't be used again." } };
   }
   if (found.kind === "registration") {
-    const done = await EventRedemption.findOneAndUpdate({ _id: found.doc._id, status: { $ne: "verified" } }, { $set: { status: "verified", verifiedAt: now } }, { returnDocument: "after" }).lean();
+    const done = await EventRedemption.findOneAndUpdate({ _id: found.doc._id, status: "pending" }, { $set: { status: "verified", verifiedAt: now } }, { returnDocument: "after" }).lean();
     const after = done ?? (await EventRedemption.findById(found.doc._id).lean());
     return { ok: true, view: await view({ kind: "registration", doc: after }, businessId, now), ...(done ? { done: { status: "Checked in", sub: "1 guest admitted just now" } } : {}) };
   }

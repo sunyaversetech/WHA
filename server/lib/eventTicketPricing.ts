@@ -87,6 +87,9 @@ export async function priceEventTickets(
 
     const event = await Event.findById(eventId);
     if (!event) throw new Error("Event not found");
+    // Set by the organiser in the app.
+    if (event.cancelled_at) throw new Error("This event has been cancelled");
+    if (event.sales_paused) throw new Error("Ticket sales for this event are paused");
     if (event.price_category !== "paid") {
       throw new Error("This event is not a paid event");
     }

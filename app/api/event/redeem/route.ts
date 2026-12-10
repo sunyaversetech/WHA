@@ -40,6 +40,14 @@ export async function POST(request: NextRequest) {
     // A paid event must never be registered for free — this route is only for
     // "registration" (free) events. price_category "paid"/"external" events go
     // through the Stripe checkout flow (event/ticket/*), never here.
+    // Set by the organiser in the app.
+    if (event.cancelled_at || event.sales_paused) {
+      return NextResponse.json(
+        { message: event.cancelled_at ? "This event has been cancelled." : "Registrations for this event are paused." },
+        { status: 400 },
+      );
+    }
+
     if (event.price_category !== "registration") {
       return NextResponse.json(
         { message: "This event requires payment and cannot be registered for free." },

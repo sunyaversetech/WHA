@@ -25,6 +25,10 @@ export async function POST(request: Request) {
         );
       }
 
+      if (redemption.status === "cancelled") {
+        return NextResponse.json({ message: "This registration was cancelled." }, { status: 400 });
+      }
+
       redemption.status = status;
       redemption.verifiedAt = status === "verified" ? new Date() : undefined;
       await redemption.save();
@@ -47,6 +51,10 @@ export async function POST(request: Request) {
         { message: "Unauthorized for this business." },
         { status: 403 },
       );
+    }
+
+    if (purchase.status === "refunded") {
+      return NextResponse.json({ message: "This ticket was refunded." }, { status: 400 });
     }
 
     // One-time backfill: any ticket in this order that was verified before

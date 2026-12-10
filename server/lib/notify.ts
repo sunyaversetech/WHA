@@ -34,6 +34,7 @@ export const NOTIFICATION_KINDS: Record<string, KindInfo> = {
   booking_declined: { icon: "calendar", pref: "booking_updates" },
   booking_moved: { icon: "reschedule", pref: "booking_updates" },
   booking_cancelled: { icon: "calendar", pref: "booking_updates" },
+  event_changed: { icon: "calendar", pref: "booking_updates" },
   booking_reminder: { icon: "calendar", pref: "reminders" },
   event_reminder: { icon: "ticket", pref: "reminders" },
   tickets_on_sale: { icon: "ticket", pref: "reminders" },

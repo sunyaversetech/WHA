@@ -7,7 +7,7 @@ export interface EventRedemptionSchema extends Document {
   user: mongoose.Types.ObjectId;
   business: mongoose.Types.ObjectId;
   uniqueKey: string;
-  status: "pending" | "verified";
+  status: "pending" | "verified" | "cancelled";
   verifiedAt?: Date;
 }
 
@@ -17,7 +17,8 @@ const EventRedemptionSchema = new Schema<EventRedemptionSchema>(
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
     business: { type: Schema.Types.ObjectId, ref: "Business", required: true },
     uniqueKey: { type: String, required: true, unique: true },
-    status: { type: String, enum: ["pending", "verified"], default: "pending" },
+    // "cancelled": the organiser cancelled the registration or the event (app).
+    status: { type: String, enum: ["pending", "verified", "cancelled"], default: "pending" },
     verifiedAt: { type: Date },
   },
   { timestamps: true },

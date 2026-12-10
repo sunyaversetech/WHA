@@ -68,7 +68,7 @@ export async function dueItems(businessId: string, now: Date, start: Date): Prom
     return w && w.end <= now;
   });
   const sales = ended.length
-    ? await EventTicketPurchase.find({ event: { $in: ended.map((e) => e._id) }, payout_id: null, createdAt: { $gte: start } })
+    ? await EventTicketPurchase.find({ event: { $in: ended.map((e) => e._id) }, status: { $ne: "refunded" }, payout_id: null, createdAt: { $gte: start } })
         .limit(5000)
         .lean<any[]>()
     : [];
@@ -214,7 +214,7 @@ export async function earningsView(business: any, now = new Date()) {
       .sort({ created_at: -1 })
       .limit(500)
       .lean<any[]>(),
-    EventTicketPurchase.find({ event: { $in: events.map((e) => e._id) } }).sort({ createdAt: -1 }).limit(500).lean<any[]>(),
+    EventTicketPurchase.find({ event: { $in: events.map((e) => e._id) }, status: { $ne: "refunded" } }).sort({ createdAt: -1 }).limit(500).lean<any[]>(),
     Payout.find({ business_id: id }).sort({ created_at: -1 }).limit(10).lean<any[]>(),
   ]);
   const services = new Map(

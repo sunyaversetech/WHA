@@ -121,7 +121,7 @@ export async function buildReport(business: any, tab: ReportTab, range: ReportRa
     Favorite.find({ item_type: "User", item_id: new mongoose.Types.ObjectId(id), createdAt: { $gte: all.from, $lt: all.to } }).select("createdAt").lean<any[]>(),
   ]);
   const [sales, claims, reviews, allReviews] = await Promise.all([
-    events.length ? EventTicketPurchase.find({ event: { $in: events.map((e) => e._id) }, createdAt: { $gte: all.from, $lt: all.to } }).lean<any[]>() : [],
+    events.length ? EventTicketPurchase.find({ event: { $in: events.map((e) => e._id) }, status: { $ne: "refunded" }, createdAt: { $gte: all.from, $lt: all.to } }).lean<any[]>() : [],
     dealsOf.length ? Redemption.find({ deal: { $in: dealsOf.map((d) => d._id) }, $or: [{ createdAt: { $gte: all.from, $lt: all.to } }, { verifiedAt: { $gte: all.from, $lt: all.to } }] }).lean<any[]>() : [],
     Review.find({ business_id: { $in: reviewKeys }, created_at: { $gte: all.from, $lt: all.to } }).lean<any[]>(),
     Review.find({ business_id: { $in: reviewKeys } }).select("rating").lean<any[]>(),

@@ -42,6 +42,10 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      if (redemption.status === "cancelled") {
+        return NextResponse.json({ message: "This registration was cancelled." }, { status: 400 });
+      }
+
       if (redemption.status === "verified") {
         return NextResponse.json(
           { message: "Ticket already used." },
@@ -98,6 +102,10 @@ export async function POST(request: NextRequest) {
     const uniqueKey: string =
       purchase.uniqueKeys.find((k: string) => keyRegex.test(k)) ||
       rawUniqueKey;
+
+    if (purchase.status === "refunded") {
+      return NextResponse.json({ message: "This ticket was refunded." }, { status: 400 });
+    }
 
     if (purchase.verifiedKeys.includes(uniqueKey)) {
       return NextResponse.json(

@@ -85,6 +85,12 @@ const EventSchema = new Schema({
   archived: { type: Boolean, default: false },
   // When the organiser's followers were told about this event (app).
   followers_notified_at: { type: Date, default: undefined },
+  // The organiser stopped new ticket sales (existing tickets stay valid).
+  sales_paused: { type: Boolean, default: undefined },
+  // Cancelled by the organiser in the app: everyone was refunded.
+  cancelled_at: { type: Date, default: undefined },
+  // Messages the organiser sent its guests from the app (count only).
+  guest_messages_sent: { type: Number, default: undefined },
 }, { timestamps: true });
 
 // 2dsphere index enables $geoNear aggregation for location-based queries.
