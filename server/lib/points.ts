@@ -181,3 +181,50 @@ export async function pointsLandedNotices(now: Date): Promise<number> {
   }
   return sent;
 }
+
+// ── Points on tickets (app checkout) ───────────────────────────────────────
+
+/** Link held points to the ticket payment they're for. */
+export async function attachTicketPoints(entryId: string, paymentIntentId: string) {
+  await PointsEntry.updateOne({ _id: entryId, kind: "spend", status: "held" }, { $set: { payment_intent_id: paymentIntentId } });
+}
+
+/** Free points held for a ticket payment that won't happen (only the given person's, when named). */
+export async function releaseTicketPoints(paymentIntentId: string | null, entryId?: string | null, userId?: string | null) {
+  if (!paymentIntentId && !entryId) return;
+  await PointsEntry.updateMany(
+    {
+      kind: "spend",
+      status: "held",
+      source_type: "ticket",
+      ...(paymentIntentId ? { payment_intent_id: paymentIntentId } : {}),
+      ...(entryId && mongoose.isValidObjectId(entryId) ? { _id: entryId } : {}),
+      ...(userId && mongoose.isValidObjectId(userId) ? { user_id: oid(userId) } : {}),
+    },
+    { $set: { status: "released" } },
+  );
+}
+
+/** The ticket payment went through: its points are spent. */
+export async function spendTicketPoints(paymentIntentId: string) {
+  await PointsEntry.updateMany({ kind: "spend", status: "held", source_type: "ticket", payment_intent_id: paymentIntentId }, { $set: { status: "spent" } });
+}
+
+/**
+ * Scheduled: points held for ticket payments over an hour ago. Paid ones are
+ * spent (the purchase is finished by the webhook if the app didn't); the rest
+ * come back.
+ */
+export async function settleStaleTicketPoints(now: Date, paymentStatus: (piId: string) => Promise<string | null>): Promise<number> {
+  const stale = await PointsEntry.find({ kind: "spend", status: "held", source_type: "ticket", created_at: { $lt: new Date(now.getTime() - 3_600_000) } })
+    .limit(200)
+    .lean<any[]>();
+  let n = 0;
+  for (const e of stale) {
+    const status = e.payment_intent_id ? await paymentStatus(e.payment_intent_id).catch(() => null) : "none";
+    if (status === null) continue;
+    await PointsEntry.updateOne({ _id: e._id, status: "held" }, { $set: { status: status === "succeeded" ? "spent" : "released" } });
+    n++;
+  }
+  return n;
+}

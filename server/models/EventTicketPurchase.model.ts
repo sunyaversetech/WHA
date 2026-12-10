@@ -35,6 +35,7 @@ export interface IEventTicketPurchase {
   status: "pending" | "verified" | "refunded";
   verifiedAt?: Date;
   refunded_at?: Date;
+  points_used?: number;
   refund_amount?: number;
   refund_error?: string;
   payout_id?: mongoose.Types.ObjectId;
@@ -87,6 +88,8 @@ const EventTicketPurchaseSchema = new Schema<IEventTicketPurchase>(
     // "refunded": the organiser refunded the order (app); its tickets no longer work.
     status: { type: String, enum: ["pending", "verified", "refunded"], default: "pending" },
     refunded_at: { type: Date, default: undefined },
+    // Reward points that paid part of it (app checkout; 1 point = 1 cent).
+    points_used: { type: Number, default: undefined },
     refund_amount: { type: Number, default: undefined },
     refund_error: { type: String, default: undefined },
     verifiedAt: { type: Date },

@@ -1,13 +1,13 @@
 import mongoose from "mongoose";
 import crypto from "crypto";
-import Stripe from "stripe";
 import { revalidateTag } from "next/cache";
 import Event from "@/server/models/Event.model";
 import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import { TicketHold } from "@/server/models/TicketHold.model";
 import { sendMultiTierEventTicketEmail } from "@/lib/mail";
 import { notifyBusiness } from "./notify";
-import { earnPoints, pointsForPaid } from "./points";
+import { earnPoints, pointsForPaid, spendTicketPoints } from "./points";
+import { getStripe } from "./stripeClient";
 import { auTimeZone, eventWindow } from "./feedTime";
 
 // Extracted verbatim from app/api/event/ticket/purchase/route.ts's POST handler
@@ -25,7 +25,9 @@ import { auTimeZone, eventWindow } from "./feedTime";
 // auto-login-cookie step — that's an HTTP-response concept with no webhook
 // equivalent, and stays in the route.
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+// The shared client: same key and API version as before (2024-06-20 is also
+// this Stripe library's own default), and tests can point it at a stand-in.
+const stripe = { get paymentIntents() { return getStripe().paymentIntents; } };
 const SERVICE_FEE_PER_TICKET = 2.0;
 const SURCHARGE_PERCENT = 0.025;
 
@@ -149,7 +151,12 @@ export async function finalizeEventTicketPurchase(
   const orderTotal = ticketTotal + serviceFee;
   const surcharge = orderTotal * SURCHARGE_PERCENT;
   const expectedAmount = Math.round((orderTotal + surcharge) * 100);
-  if (paymentIntent.amount !== expectedAmount) {
+  // Reward points (app checkout) paid part of it: 1 point = 1 cent.
+  const pointsUsed = Number(paymentIntent.metadata.pointsUsed || 0);
+  if (!Number.isInteger(pointsUsed) || pointsUsed < 0 || pointsUsed >= expectedAmount) {
+    return { ok: false, status: 400, error: "Payment amount mismatch" };
+  }
+  if (paymentIntent.amount !== expectedAmount - pointsUsed) {
     return { ok: false, status: 400, error: "Payment amount mismatch" };
   }
 
@@ -248,6 +255,7 @@ export async function finalizeEventTicketPurchase(
             serviceFee,
             surcharge,
             totalAmount: paymentIntent.amount / 100,
+            ...(pointsUsed ? { points_used: pointsUsed } : {}),
             paymentIntentId,
             status: "pending",
           },
@@ -318,7 +326,10 @@ export async function finalizeEventTicketPurchase(
     dedupe_key: `tickets_sold:${createdPurchase._id}`,
   });
 
-  // Points back on what the buyer paid, usable once the event is over (never throws).
+  // Points used on this order are now spent.
+  if (pointsUsed) await spendTicketPoints(paymentIntentId);
+
+  // Points back on what the buyer paid by card, usable once the event is over (never throws).
   const tz = auTimeZone(event.latitude, event.longitude) ?? "Australia/Sydney";
   await earnPoints(String(createdPurchase.user), {
     pts: pointsForPaid(Number(createdPurchase.totalAmount) || 0),

@@ -10,7 +10,8 @@ import AppNotification from "@/server/models/AppNotification.model";
 import { notifyUser } from "./notify";
 import { notifyCustomerOfChange } from "./bookingNotices";
 import { claimsEndingSoon } from "./deals";
-import { pointsLandedNotices } from "./points";
+import { pointsLandedNotices, settleStaleTicketPoints } from "./points";
+import { getStripe } from "./stripeClient";
 import { HOLD_DAYS, expireCheckouts, settleCancelled } from "./bookingMoney";
 import { beforeAlertUsers, newEventAnnouncements, onSaleAlerts, slotWaitlistAlerts, ticketWaitlistAlerts } from "./eventAlerts";
 import { Redemption } from "@/server/models/CouponCodeRedemtion.model";
@@ -236,6 +237,8 @@ export const NOTIFICATION_JOBS: Record<string, (now: Date) => Promise<number>> =
   new_events_for_followers: newEventAnnouncements,
   points_landed: pointsLandedNotices,
   expire_checkouts: expireCheckouts,
+  ticket_points: (now: Date) =>
+    settleStaleTicketPoints(now, async (pi) => (await getStripe().paymentIntents.retrieve(pi)).status),
 };
 
 /** Run every job; one failing doesn't stop the others. */

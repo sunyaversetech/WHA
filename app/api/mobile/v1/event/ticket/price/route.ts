@@ -24,10 +24,17 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => null);
-    const { eventId, items, promoCode, previousPaymentIntentId } = body ?? {};
+    const { eventId, items, promoCode, previousPaymentIntentId, use_points } = body ?? {};
 
     if (!eventId || !Array.isArray(items) || items.length === 0) {
       return mobileError("eventId and at least one item are required", 400);
+    }
+
+    if (use_points != null && typeof use_points !== "boolean") {
+      return mobileError("use_points must be true or false", 400, { field: "use_points" }, "VALIDATION_ERROR");
+    }
+    if (use_points && !authUser) {
+      return mobileError("Sign in to use your points", 401, null, "TOKEN_INVALID");
     }
 
     const pricing = await priceEventTickets(
@@ -37,6 +44,7 @@ export async function POST(req: NextRequest) {
       undefined,
       previousPaymentIntentId,
       authUser?.id ?? null,
+      use_points && authUser ? { userId: authUser.id, use: true } : undefined,
     );
 
     return mobileOk(pricing);

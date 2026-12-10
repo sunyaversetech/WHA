@@ -5,7 +5,7 @@ import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import { EventRedemption } from "@/server/models/EventCodeRemtion.model";
 import { getStripe } from "./stripeClient";
 import { notifyUser } from "./notify";
-import { voidEarned } from "./points";
+import { returnPoints, voidEarned } from "./points";
 import { addDays, auTimeZone, eventWindow, fmtDay, fmtTime } from "./feedTime";
 import logger from "@/lib/logger";
 
@@ -220,6 +220,8 @@ export async function refundOrder(purchaseId: unknown, reason: string): Promise<
     }
   }
   await voidEarned("ticket", String(p._id));
+  // Points that paid part of it come back.
+  if (p.points_used > 0) await returnPoints(String(p.user), p.points_used, String(p._id), "ticket refund");
   return { ok: true, amount: Number(p.totalAmount) || 0 };
 }
 
