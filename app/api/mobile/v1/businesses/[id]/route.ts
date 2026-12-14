@@ -4,7 +4,7 @@ import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { OWNER_ADMIN, requireMember } from "@/server/lib/mobileBusinessAuth";
 import { toBusinessDetail } from "@/server/lib/businessViews";
 import { computeChecklist, latestIdentity } from "@/server/lib/businessSetup";
-import { parsePatch } from "@/server/lib/businessInput";
+import { businessDuplicateError, parsePatch } from "@/server/lib/businessInput";
 import { writeBusiness } from "@/server/lib/businessAccess";
 import { stripeConfigured } from "@/server/lib/stripeClient";
 import { stripeFailure, updatePayoutSchedule } from "@/server/lib/businessStripe";
@@ -62,7 +62,11 @@ export async function PATCH(req: NextRequest, { params }: Props) {
     try {
       updated = await writeBusiness(id, parsed.set);
     } catch (err: any) {
-      if (err?.code === 11000) return mobileError("A business with this name already exists", 409, { field: "name" }, "NAME_TAKEN");
+      const dup = businessDuplicateError(err);
+      if (dup) {
+        if (dup.code !== "NAME_TAKEN") console.error("Business save hit a unique index:", err?.keyPattern ?? err?.message);
+        return mobileError(dup.message, dup.status, dup.field ? { field: dup.field } : null, dup.code);
+      }
       throw err;
     }
     if (!updated) return mobileError("Business not found", 404, null, "BUSINESS_NOT_FOUND");

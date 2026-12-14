@@ -6,7 +6,7 @@ import BusinessMember from "@/server/models/BusinessMember.model";
 import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { refuseUnlessCanHoldBusiness, requireSignedIn } from "@/server/lib/mobileBusinessAuth";
 import { listPersonBusinesses, toBusinessDetail } from "@/server/lib/businessViews";
-import { parseCreate } from "@/server/lib/businessInput";
+import { businessDuplicateError, parseCreate } from "@/server/lib/businessInput";
 import { computeChecklist } from "@/server/lib/businessSetup";
 
 /** Most businesses one person may own (open ones). */
@@ -59,7 +59,11 @@ export async function POST(req: NextRequest) {
         email: person.email,
       });
     } catch (err: any) {
-      if (err?.code === 11000) return mobileError("A business with this name already exists", 409, { field: "name" }, "NAME_TAKEN");
+      const dup = businessDuplicateError(err);
+      if (dup) {
+        if (dup.code !== "NAME_TAKEN") console.error("Business save hit a unique index:", err?.keyPattern ?? err?.message);
+        return mobileError(dup.message, dup.status, dup.field ? { field: dup.field } : null, dup.code);
+      }
       throw err;
     }
     try {

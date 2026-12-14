@@ -330,3 +330,22 @@ function parsePause(p: any): Parsed | InputError {
   if (to && to <= now) return bad("pause", "pause.to must be in the future");
   return { ok: true, set: { "pause.kind": p.kind, "pause.from": from, "pause.to": to } };
 }
+
+/**
+ * A duplicate-key error from saving a business, as the app's error: a clash
+ * on the name is NAME_TAKEN; any other unique index (for example an old one
+ * left in the database) is named, so it isn't mistaken for a taken name.
+ */
+export function businessDuplicateError(err: any): { status: number; code: string; message: string; field?: string } | null {
+  if (err?.code !== 11000) return null;
+  const keys = Object.keys(err.keyPattern ?? err.keyValue ?? {});
+  if (keys.includes("business_name") || /business_name/.test(String(err.message))) {
+    return { status: 409, code: "NAME_TAKEN", message: "A business with this name already exists", field: "name" };
+  }
+  const index = keys.length ? keys.join(", ") : String(err.message).match(/index: (\S+)/)?.[1] ?? "unknown";
+  return {
+    status: 500,
+    code: "DATABASE_INDEX_CONFLICT",
+    message: `The database refused this business because of a unique index on "${index}". If that index is left over from before (the old "owner" index), run scripts/migrate-businesses.js.`,
+  };
+}
