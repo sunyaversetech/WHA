@@ -18,6 +18,31 @@ const ratelimiter = new Ratelimit({
   prefix: "@booking-proxy-limiter",
 });
 
+// CORS for the app when it runs in a browser (Expo web, dev builds on the LAN).
+// CORS_ALLOWED_ORIGINS: comma-separated origins, or unset / "*" for any origin
+// (for now). Cookies are never allowed cross-origin (no Allow-Credentials), so
+// only bearer-token calls work from other origins; the website is unaffected.
+function allowedOrigin(origin: string | null): string | null {
+  if (!origin) return null;
+  const raw = (process.env.CORS_ALLOWED_ORIGINS ?? "*").trim();
+  if (raw === "" || raw === "*") return origin;
+  return raw.split(",").map((o) => o.trim()).includes(origin) ? origin : null;
+}
+
+function withCors(res: NextResponse, origin: string | null): NextResponse {
+  const allow = allowedOrigin(origin);
+  if (!allow) return res;
+  res.headers.set("Access-Control-Allow-Origin", allow);
+  res.headers.set("Vary", "Origin");
+  res.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.headers.set(
+    "Access-Control-Allow-Headers",
+    "Authorization, Content-Type, Accept, X-Business-Id, Idempotency-Key",
+  );
+  res.headers.set("Access-Control-Max-Age", "86400");
+  return res;
+}
+
 function getClientIp(request: NextRequest): string {
   return (
     request.headers.get("x-forwarded-for")?.split(",")[0] ||
@@ -27,6 +52,11 @@ function getClientIp(request: NextRequest): string {
 }
 
 export async function proxy(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  // Browser preflight: answer it here, before rate limiting or the route.
+  if (request.method === "OPTIONS" && request.nextUrl.pathname.startsWith("/api")) {
+    return withCors(new NextResponse(null, { status: 204 }), origin);
+  }
   if (request.nextUrl.pathname.startsWith("/api")) {
     if (
       !process.env.UPSTASH_REDIS_REST_URL ||
@@ -35,7 +65,7 @@ export async function proxy(request: NextRequest) {
       console.warn(
         "Upstash Redis environment variables are missing! Rate limiting skipped.",
       );
-      return NextResponse.next();
+      return withCors(NextResponse.next(), origin);
     }
 
     // Key by authenticated user id when the request carries a valid mobile bearer
@@ -66,17 +96,17 @@ export async function proxy(request: NextRequest) {
     const { success } = await ratelimiter.limit(rateLimitKey);
 
     if (!success) {
-      return new NextResponse(
+      return withCors(new NextResponse(
         JSON.stringify({
           success: false,
           error: "Too many requests. Please slow down.",
         }),
         { status: 429, headers: { "Content-Type": "application/json" } },
-      );
+      ), origin);
     }
   }
 
-  return NextResponse.next();
+  return withCors(NextResponse.next(), origin);
 }
 
 export const config = {
