@@ -14,9 +14,10 @@ export function appScheme(): string {
 }
 
 /**
- * Where app links start. Normally `<scheme>://`. Expo Go can't open the app's own
- * scheme, so in development MOBILE_APP_LINK_BASE can point links at it instead,
- * e.g. exp://192.168.1.65:8081 (the address Expo prints). Ignored in production.
+ * Where app links start. Normally `<scheme>://`. Expo Go and Expo web can't open
+ * the app's own scheme, so in development MOBILE_APP_LINK_BASE can point links at
+ * them instead: exp://192.168.1.65:8081 (Expo Go, the address Expo prints) or
+ * http://localhost:8081 (the app in a browser). Ignored in production.
  */
 export function appLinkBase(): string {
   const dev = process.env.NODE_ENV === "production" ? "" : (process.env.MOBILE_APP_LINK_BASE ?? "").trim();
@@ -24,6 +25,7 @@ export function appLinkBase(): string {
     const base = dev.replace(/\/+$/, "");
     return /\/--$/.test(base) ? `${base}/` : `${base}/--/`;
   }
+  if (/^https?:\/\/[^\s/]+\/?$/i.test(dev)) return `${dev.replace(/\/+$/, "")}/`;
   return `${appScheme()}://`;
 }
 
