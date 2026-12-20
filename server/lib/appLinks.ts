@@ -13,8 +13,22 @@ export function appScheme(): string {
   return /^[a-z][a-z0-9+.-]*$/i.test(configured) ? configured : "whamobile";
 }
 
+/**
+ * Where app links start. Normally `<scheme>://`. Expo Go can't open the app's own
+ * scheme, so in development MOBILE_APP_LINK_BASE can point links at it instead,
+ * e.g. exp://192.168.1.65:8081 (the address Expo prints). Ignored in production.
+ */
+export function appLinkBase(): string {
+  const dev = process.env.NODE_ENV === "production" ? "" : (process.env.MOBILE_APP_LINK_BASE ?? "").trim();
+  if (/^exps?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(dev)) {
+    const base = dev.replace(/\/+$/, "");
+    return /\/--$/.test(base) ? `${base}/` : `${base}/--/`;
+  }
+  return `${appScheme()}://`;
+}
+
 /** A redirect into the app, e.g. appRedirect("invite", {id}) → whamobile://invite?id=... */
 export function appRedirect(path: string, params: Record<string, string>): Response {
-  const target = `${appScheme()}://${path}?${new URLSearchParams(params)}`;
+  const target = `${appLinkBase()}${path}?${new URLSearchParams(params)}`;
   return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store" } });
 }
