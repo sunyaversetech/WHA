@@ -22,7 +22,13 @@ export async function POST(req: NextRequest) {
     const terms_for_the_deal = formData.get("terms_for_the_deal") as string;
     const category = formData.get("category") as string;
     const max_redemptions = formData.get("max_redemptions") as string;
-    const city = formData.get("city") as string;
+    // City is optional: without one the deal takes its business's city, so the
+    // city filter on the deals page still finds it.
+    const city =
+      ((formData.get("city") as string | null) ?? "").trim() ||
+      auth.business?.city ||
+      auth.business?.city_name ||
+      undefined;
     const file = formData.get("image") as File | null;
     const price = formData.get("price") as string;
     const discount_percentage = formData.get("discount_percentage") as string;
@@ -32,7 +38,6 @@ export async function POST(req: NextRequest) {
       !valid_till ||
       !description ||
       !terms_for_the_deal ||
-      !city ||
       !category ||
       !file ||
       !price ||
