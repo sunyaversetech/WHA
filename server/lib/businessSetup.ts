@@ -88,7 +88,7 @@ export function computeChecklist(b: any, identity: any | null): Checklist {
     { key: "contact", required: true, missing: contact, done: !contact.length },
     { key: "photos", required: true, missing: photos, done: !photos.length },
     { key: "payout", required: false, missing: payout, done: !payout.length },
-    { key: "id", required: true, missing: id, done: !id.length },
+    { key: "id", required: false, missing: id, done: !id.length },
   ];
   const required = items.filter((i) => i.required);
   const required_done = required.filter((i) => i.done).length;

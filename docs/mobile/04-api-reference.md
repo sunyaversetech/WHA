@@ -343,7 +343,7 @@ that were never verified (they were always public on the web).
 | `contact` | yes | phone, email and a valid ABN |
 | `photos` | yes | at least 3 photos and an `about` text |
 | `payout` | no | Stripe payouts onboarding finished (needed for paid bookings) |
-| `id` | yes | owner ID check submitted or passed (Stripe Identity) |
+| `id` | no | owner ID check submitted or passed (Stripe Identity). Optional: a business can be submitted without it. |
 
 Each item has `missing: string[]` (field names still needed). `can_submit` is
 true when every required item is done and the status allows submitting.
