@@ -23,6 +23,10 @@ export async function POST(req: NextRequest, { params }: Props) {
       return mobileError("Payouts are not available right now", 503, null, "STRIPE_NOT_CONFIGURED");
     }
 
+    // Stripe needs a contact email to open the account.
+    if (!access.business.payouts?.stripe_account_id && !access.business.email && !access.person.email) {
+      return mobileError("Add an email address to the business before setting up payouts", 409, null, "EMAIL_REQUIRED");
+    }
     const accountId = await ensureConnectAccount(access.business, access.person);
     const link = await getStripe().accountLinks.create({
       account: accountId,

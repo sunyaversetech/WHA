@@ -86,7 +86,11 @@ export async function POST(req: NextRequest, { params }: Props) {
       metadata: { business_id: id, user_id: person.id },
       return_url: stripeReturnUrl("identity", id, "done"),
     });
-    const key = await stripe.ephemeralKeys.create({ verification_session: session.id }, { apiVersion: STRIPE_API_VERSION });
+    // Only Stripe's native Identity SDK needs this key, and only accounts with that
+    // SDK switched on can make one. The app opens session.url, so carry on without it.
+    const key = await stripe.ephemeralKeys
+      .create({ verification_session: session.id }, { apiVersion: STRIPE_API_VERSION })
+      .catch(() => null);
     const record = await IdentityVerification.create({
       business_id: id,
       user_id: person.id,
@@ -101,7 +105,7 @@ export async function POST(req: NextRequest, { params }: Props) {
           id: session.id,
           url: session.url,
           client_secret: session.client_secret,
-          ephemeral_key_secret: key.secret ?? null,
+          ephemeral_key_secret: key?.secret ?? null,
         },
         reused: false,
         checklist: computeChecklist(business, record),

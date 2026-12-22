@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import Business from "@/server/models/Business.model";
 import IdentityVerification from "@/server/models/IdentityVerification.model";
-import { getStripe } from "./stripeClient";
+import { getStripe, stripeV2 } from "./stripeClient";
 import { writeBusiness } from "./businessAccess";
 import { sendPushToUser } from "./push";
 import { mobileError } from "./mobileResponse";
@@ -98,21 +98,38 @@ export const PAYOUT_SCHEDULES: Record<string, Stripe.AccountUpdateParams.Setting
   monthly: { interval: "monthly", monthly_anchor: 1 },
 };
 
-/** The business's Express account, created the first time. Returns its id. */
+/**
+ * The business's Express account, created the first time. Returns its id.
+ *
+ * Created through Accounts v2: Stripe no longer creates new Connect accounts
+ * through v1. Everything after creation (onboarding links, status, payout
+ * schedule, transfers, the Express dashboard) uses the v1 calls, which work on
+ * v2 accounts. WHA collects its fees; Stripe covers losses (negative balances),
+ * the only arrangement Stripe allows the platform today.
+ */
 export async function ensureConnectAccount(business: any, person: { email?: string | null }): Promise<string> {
   const existing = business.payouts?.stripe_account_id;
   if (existing) return existing;
   const stripe = getStripe();
   const id = String(business._id);
-  const account = await stripe.accounts.create({
-    type: "express",
-    country: "AU",
-    email: business.email || person.email || undefined,
-    business_profile: { name: business.business_name },
-    capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-    settings: { payouts: { schedule: PAYOUT_SCHEDULES[business.payouts?.schedule ?? "weekly"] } },
+  const email = business.email || person.email;
+  if (!email) throw new Error("An email address is needed to set up payouts");
+  const account = await stripeV2<{ id: string }>("POST", "/v2/core/accounts", {
+    display_name: business.business_name,
+    contact_email: email,
+    identity: { country: "AU" },
+    dashboard: "express",
+    defaults: { responsibilities: { fees_collector: "application", losses_collector: "stripe" } },
+    configuration: {
+      merchant: { capabilities: { card_payments: { requested: true } } },
+      recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } },
+    },
     metadata: { business_id: id },
   });
+  // v2 accounts start on a daily schedule; set the business's choice.
+  await updatePayoutSchedule(account.id, business.payouts?.schedule ?? "weekly").catch((err) =>
+    logger.warn({ err, account: account.id }, "Could not set payout schedule on new Connect account"),
+  );
   const claimed = await Business.findOneAndUpdate(
     { _id: id, "payouts.stripe_account_id": null },
     { $set: { "payouts.stripe_account_id": account.id } },
