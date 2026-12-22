@@ -6,6 +6,7 @@ import { OWNER_ADMIN, requireMember } from "@/server/lib/mobileBusinessAuth";
 import { computeChecklist, latestIdentity } from "@/server/lib/businessSetup";
 import { getStripe, STRIPE_API_VERSION, stripeConfigured } from "@/server/lib/stripeClient";
 import { identityView, refreshIdentity, stripeFailure, stripeReturnUrl } from "@/server/lib/businessStripe";
+import { appReturnTarget, requestOrigin } from "@/server/lib/appLinks";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -37,6 +38,8 @@ export async function POST(req: NextRequest, { params }: Props) {
     const access = await requireMember(req, id, { roles: ["owner"] });
     if (!access.ok) return access.response;
     const { business, person } = access;
+    // Optional { return_to }: where the app wants Stripe to send it back.
+    const returnTo = appReturnTarget((await req.json().catch(() => null))?.return_to);
 
     const latest = await refreshIdentity(await latestIdentity(id));
     if (latest?.status === "verified") {
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       options: { document: { allowed_types: ["driving_license", "passport", "id_card"] } },
       ...(person.email ? { provided_details: { email: person.email } } : {}),
       metadata: { business_id: id, user_id: person.id },
-      return_url: stripeReturnUrl("identity", id, "done"),
+      return_url: stripeReturnUrl("identity", id, "done", { origin: requestOrigin(req), to: returnTo }),
     });
     // Only Stripe's native Identity SDK needs this key, and only accounts with that
     // SDK switched on can make one. The app opens session.url, so carry on without it.

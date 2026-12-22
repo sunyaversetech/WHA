@@ -21,10 +21,19 @@ import logger from "@/lib/logger";
 
 export type StripeFlow = "identity" | "payouts";
 
-/** Where Stripe sends the person back: a WHA address that hands over to the app. */
-export function stripeReturnUrl(flow: StripeFlow, businessId: string, result: "done" | "refresh"): string {
-  const query = new URLSearchParams({ flow, business: businessId, result });
-  return `${apiOrigin()}/api/mobile/v1/stripe/return?${query}`;
+/**
+ * Where Stripe sends the person back: a WHA address that hands over to the app.
+ * `origin` is where the app reaches the API (see requestOrigin); `to` is the
+ * app's own return address, already checked with appReturnTarget.
+ */
+export function stripeReturnUrl(
+  flow: StripeFlow,
+  businessId: string,
+  result: "done" | "refresh",
+  opts: { origin?: string; to?: string | null } = {},
+): string {
+  const query = new URLSearchParams({ flow, business: businessId, result, ...(opts.to ? { to: opts.to } : {}) });
+  return `${opts.origin ?? apiOrigin()}/api/mobile/v1/stripe/return?${query}`;
 }
 
 /** A mobile error for a failed Stripe call (502), or a 500 for anything else. */
