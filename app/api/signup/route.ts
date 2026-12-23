@@ -1,5 +1,7 @@
 import { connectToDb } from "@/lib/db";
 import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
+import { ensureLegacyBusiness } from "@/server/lib/businessAccess";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import { uploadToS3 } from "@/server/lib/function";
@@ -88,7 +90,9 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
-      const existingBusiness = await User.findOne({ business_name });
+      const existingBusiness =
+        (await User.findOne({ business_name })) ||
+        (await Business.exists({ business_name }));
       if (existingBusiness) {
         return NextResponse.json(
           { message: "A business with this name already exists" },
@@ -132,6 +136,7 @@ export async function POST(req: NextRequest) {
         accpetalltermsandcondition,
         provider: "credentials",
       });
+      await ensureLegacyBusiness(newBusiness._id.toString());
 
       return NextResponse.json(
         {

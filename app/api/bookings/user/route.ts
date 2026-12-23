@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import Booking from "@/server/models/Booking.model";
-import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 import "@/server/models/Service.model";
 import "@/server/models/Employee.model";
 
@@ -24,7 +24,7 @@ export async function GET() {
       .lean();
 
     const businessIds = [...new Set(bookings.map((b: any) => b.business_id).filter(Boolean))];
-    const businesses = await User.find(
+    const businesses = await Business.find(
       { _id: { $in: businessIds } },
       "business_name image",
     ).lean();

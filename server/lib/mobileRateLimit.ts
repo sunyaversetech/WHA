@@ -50,7 +50,7 @@ export function getClientIp(req: Request): string {
  */
 export async function checkAuthAbuseLimit(
   req: Request,
-  bucket: "register" | "guest",
+  bucket: "register" | "guest" | "email-code",
 ): Promise<boolean> {
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
     return true;
@@ -73,5 +73,24 @@ export async function checkTicketPriceLimit(
   }
   const key = userId ? `user:${userId}` : `ip:${getClientIp(req)}`;
   const { success } = await ticketPriceLimiter.limit(key);
+  return success;
+}
+
+// Ask WHA: each question calls Claude twice, so keep one person (or network)
+// to a steady pace.
+const askLimiter = new Ratelimit({
+  redis: redisClient,
+  limiter: Ratelimit.slidingWindow(20, "10 m"),
+  analytics: true,
+  prefix: "@mobile-ask-limiter",
+});
+
+/** 20 questions per 10 minutes, by user id when signed in, else by IP. */
+export async function checkAskLimit(req: Request, userId?: string | null): Promise<boolean> {
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
+    return true;
+  }
+  const key = userId ? `user:${userId}` : `ip:${getClientIp(req)}`;
+  const { success } = await askLimiter.limit(key);
   return success;
 }

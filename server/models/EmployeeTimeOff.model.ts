@@ -14,6 +14,11 @@ const employee_time_off_schema = new mongoose.Schema(
     description: { type: String },
     approved: { type: Boolean, default: false },
     reason: { type: String },
+    // Time blocked from the app (type "Blocked"). One block for several team
+    // members is one row each, sharing block_group.
+    business_id: { type: String, default: undefined },
+    block_group: { type: String, default: undefined, index: { sparse: true } },
+    blocked_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: undefined },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

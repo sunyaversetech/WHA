@@ -1,4 +1,5 @@
 import { Schema, models, model } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 const EventSchema = new Schema({
   title: { type: String },
@@ -8,7 +9,8 @@ const EventSchema = new Schema({
     from: { type: String, index: true },
     to: { type: String, index: true },
   },
-  user: { type: Schema.Types.ObjectId, ref: "User" },
+  // The business running the event (Business._id; legacy businesses keep their old account id).
+  user: { type: Schema.Types.ObjectId, ref: "Business" },
   email: { type: String, required: false },
   phone_number: { type: String, required: false },
   website_link: { type: String, required: false },
@@ -81,6 +83,14 @@ const EventSchema = new Schema({
   // — without an index this was a full collection scan on every page view.
   slug: { type: String, index: true },
   archived: { type: Boolean, default: false },
+  // When the organiser's followers were told about this event (app).
+  followers_notified_at: { type: Date, default: undefined },
+  // The organiser stopped new ticket sales (existing tickets stay valid).
+  sales_paused: { type: Boolean, default: undefined },
+  // Cancelled by the organiser in the app: everyone was refunded.
+  cancelled_at: { type: Date, default: undefined },
+  // Messages the organiser sent its guests from the app (count only).
+  guest_messages_sent: { type: Number, default: undefined },
 }, { timestamps: true });
 
 // 2dsphere index enables $geoNear aggregation for location-based queries.

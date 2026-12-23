@@ -2,7 +2,8 @@ import type { MetadataRoute } from "next";
 import { connectToDb } from "@/lib/db";
 import Event from "@/server/models/Event.model";
 import { Deal } from "@/server/models/DealSchema.model";
-import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
+import { withPublicVisibility } from "@/server/lib/businessSetup";
 import { Blog } from "@/server/models/Blog.model";
 import { SITE_URL } from "@/lib/seo";
 import { getEventCalendarDate } from "@/lib/event-date";
@@ -52,8 +53,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     [events, deals, businesses, blogs] = await Promise.all([
       Event.find({ archived: { $ne: true } }, "slug updatedAt dateRange").lean(),
       Deal.find({ valid_till: { $gte: new Date() } }, "_id slug title updatedAt").lean(),
-      User.find(
-        { category: "business", isblocked: { $ne: true }, deletedAt: null },
+      Business.find(
+        withPublicVisibility({ category: "business", isblocked: { $ne: true }, deletedAt: null }),
         "business_name slug updatedAt",
       ).lean(),
       Blog.find({ status: "published" }, "slug updated_at").lean(),

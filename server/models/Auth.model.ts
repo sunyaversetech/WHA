@@ -3,10 +3,21 @@ import { Schema, model, models } from "mongoose";
 const UserSchema = new Schema(
   {
     name: { type: String },
+    // Set by the mobile sign-up form; `name` stays the full display name.
+    first_name: { type: String, trim: true },
+    last_name: { type: String, trim: true },
+    // "Send me what's happening near me each week" on mobile sign-up.
+    marketing_opt_in: { type: Boolean, default: false },
+    // "business" is legacy: businesses now live in the Business collection and
+    // a person reaches them through BusinessMember. Existing business accounts
+    // keep this value until the cleanup phase so web login is unchanged.
     category: {
       type: String,
       enum: ["user", "business", "super-admin"],
     },
+    // The business this person last acted for. The website has no business
+    // switcher, so web business sessions use this one.
+    active_business_id: { type: Schema.Types.ObjectId, ref: "Business", default: null },
     email: {
       type: String,
       unique: true,
@@ -105,6 +116,23 @@ const UserSchema = new Schema(
     // reference stays valid) but PII is wiped and login is blocked once this is set —
     // see getAuthUser.ts and each mobile auth route for the enforcement points.
     deletedAt: { type: Date, default: null },
+    // The person's Stripe customer, holding their saved cards (app).
+    stripe_customer_id: { type: String, default: undefined, select: false },
+    // The app's push settings (server/lib/notify.ts). A missing key means its
+    // default; "Offers and news" is marketing_opt_in above.
+    notification_prefs: {
+      type: new Schema(
+        {
+          booking_updates: { type: Boolean },
+          reminders: { type: Boolean },
+          messages: { type: Boolean },
+          saved_updates: { type: Boolean },
+          weekly_picks: { type: Boolean },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true },
 );

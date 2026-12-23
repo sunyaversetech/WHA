@@ -1,51 +1,15 @@
-import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
-import EmailVerification from "@/server/models/EmailVerification.model";
-import { sendSignupVerificationCode } from "@/lib/mail";
+import { sendSignupCode } from "@/server/lib/signupEmailCode";
 import { NextRequest, NextResponse } from "next/server";
-
-const CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 export async function POST(req: NextRequest) {
   try {
-    await connectToDb();
-
-    const { email: rawEmail } = await req.json();
-    const email = (rawEmail as string)?.trim().toLowerCase();
-
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json(
-        { message: "Please enter a valid email address" },
-        { status: 400 },
-      );
+    const { email } = await req.json();
+    const result = await sendSignupCode(email);
+    if (!result.ok) {
+      return NextResponse.json({ message: result.message }, { status: result.status });
     }
-
-    const existingAccount = await User.findOne({ email });
-    if (existingAccount) {
-      return NextResponse.json(
-        { message: "An account with this email already exists" },
-        { status: 400 },
-      );
-    }
-
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-
-    await EmailVerification.findOneAndUpdate(
-      { email },
-      {
-        email,
-        code,
-        verified: false,
-        attempts: 0,
-        expires_at: new Date(Date.now() + CODE_TTL_MS),
-      },
-      { upsert: true },
-    );
-
-    await sendSignupVerificationCode(email, code);
-
     return NextResponse.json({
-      message: "Verification code sent",
+      message: result.message,
       success: true,
     });
   } catch (error: any) {

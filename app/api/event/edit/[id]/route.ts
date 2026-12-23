@@ -1,6 +1,5 @@
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
 import { connectToDb } from "@/lib/db";
-import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
 import z from "zod";
 import Event from "@/server/models/Event.model";
@@ -109,14 +108,11 @@ type RouteContext = {
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
     await connectToDb();
-    const session = await getServerSession(authOptions);
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireBusinessUser(req, { allowSuperAdmin: true });
+    if (!auth.user) return auth.response;
 
     const { id: eventId } = await params;
-    const userId = (session.user as any).id;
+    const userId = auth.user.id;
 
     const formData = await req.formData();
 
@@ -140,7 +136,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
 
     const event = await Event.findById(eventId);
     const isOwner = event.user.toString() === userId;
-    const isSuperAdmin = session?.user?.category === "super-admin";
+    const isSuperAdmin = auth.user.category === "super-admin";
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
@@ -202,15 +198,16 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       endTime: "",
     };
 
-    // Editing only sends the fields the form actually manages — sold/used
-    // counters are maintained server-side by the purchase/redemption flows,
+    // Editing only sends the fields the form actually manages — sold/held/used
+    // counters are maintained server-side by the purchase/hold/redemption flows,
     // so they must be carried over from the existing document by _id or a
-    // full-array $set would silently reset them to their schema default.
+    // full-array $set would silently reset them to their schema default
+    // (resetting `held` would let active checkout holds be oversold).
     const mergedOptions = (validatedData.options || []).map((opt: any) => {
       const existing = opt._id
         ? (event.options || []).find((o: any) => o._id.toString() === opt._id)
         : null;
-      return { ...opt, sold: existing?.sold || 0 };
+      return { ...opt, sold: existing?.sold || 0, held: existing?.held || 0 };
     });
     const mergedPromoCodes = (validatedData.promo_codes || []).map(
       (promo: any) => {

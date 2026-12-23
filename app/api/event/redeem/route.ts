@@ -30,7 +30,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Invalid event id" }, { status: 400 });
     }
 
-    const event = await Event.findById(eventId).populate("user");
+    // Only the organiser's id is needed (stored on the event; no populate, so an
+    // organiser that is not a business record still works).
+    const event = await Event.findById(eventId);
     if (!event) {
       return NextResponse.json({ message: "Event not found" }, { status: 404 });
     }
@@ -38,6 +40,14 @@ export async function POST(request: NextRequest) {
     // A paid event must never be registered for free — this route is only for
     // "registration" (free) events. price_category "paid"/"external" events go
     // through the Stripe checkout flow (event/ticket/*), never here.
+    // Set by the organiser in the app.
+    if (event.cancelled_at || event.sales_paused) {
+      return NextResponse.json(
+        { message: event.cancelled_at ? "This event has been cancelled." : "Registrations for this event are paused." },
+        { status: 400 },
+      );
+    }
+
     if (event.price_category !== "registration") {
       return NextResponse.json(
         { message: "This event requires payment and cannot be registered for free." },
@@ -87,7 +97,7 @@ export async function POST(request: NextRequest) {
       event: eventId,
       user: authUser.id,
       userName: authUser.name,
-      business: event.user._id,
+      business: event.user,
       uniqueKey,
       status: "pending",
     });

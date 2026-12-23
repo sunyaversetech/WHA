@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 export interface IDeal {
   title: string;
@@ -12,7 +13,7 @@ export interface IDeal {
   max_redemptions: number;
   current_redemptions: number;
   category: string;
-  city: string;
+  city?: string;
   image: File | string;
   price: number;
   discount_percentage: number;
@@ -31,10 +32,11 @@ const DealSchema = new Schema<IDeal>(
       type: Date,
       required: true,
     },
-    user: { type: Schema.Types.ObjectId, ref: "User" },
+    // The business offering the deal (Business._id).
+    user: { type: Schema.Types.ObjectId, ref: "Business" },
     deals_for: { type: String },
     description: { type: String, required: true },
-    city: { type: String, required: true },
+    city: { type: String },
     terms_for_the_deal: { type: String, required: true },
     deal_code: { type: String },
     category: { type: String, required: true },

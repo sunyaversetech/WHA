@@ -1,10 +1,11 @@
 import mongoose from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 const operatingHoursSchema = new mongoose.Schema(
   {
     business_id: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Business",
       required: true,
       unique: true,
     },

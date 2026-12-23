@@ -1,12 +1,13 @@
 import mongoose from "mongoose";
 import { Schema } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 export interface EventRedemptionSchema extends Document {
   event: mongoose.Types.ObjectId;
   user: mongoose.Types.ObjectId;
   business: mongoose.Types.ObjectId;
   uniqueKey: string;
-  status: "pending" | "verified";
+  status: "pending" | "verified" | "cancelled";
   verifiedAt?: Date;
 }
 
@@ -14,9 +15,10 @@ const EventRedemptionSchema = new Schema<EventRedemptionSchema>(
   {
     event: { type: Schema.Types.ObjectId, ref: "Event", required: true },
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    business: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    business: { type: Schema.Types.ObjectId, ref: "Business", required: true },
     uniqueKey: { type: String, required: true, unique: true },
-    status: { type: String, enum: ["pending", "verified"], default: "pending" },
+    // "cancelled": the organiser cancelled the registration or the event (app).
+    status: { type: String, enum: ["pending", "verified", "cancelled"], default: "pending" },
     verifiedAt: { type: Date },
   },
   { timestamps: true },

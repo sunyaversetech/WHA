@@ -1,16 +1,13 @@
 import { connectToDb } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "../../auth/[...nextauth]/route";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
 import { EventRedemption } from "@/server/models/EventCodeRemtion.model";
 import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireBusinessUser(request, { messageKey: "message" });
+    if (!auth.user) return auth.response;
 
     await connectToDb();
     const { uniqueKey: rawUniqueKey, event } = await request.json();
@@ -31,7 +28,7 @@ export async function POST(request: NextRequest) {
     const redemption = await EventRedemption.findOne({ uniqueKey: keyRegex });
 
     if (redemption) {
-      if (redemption.business.toString() !== session.user.id) {
+      if (redemption.business.toString() !== auth.user.id) {
         return NextResponse.json(
           { message: "Unauthorized for this business." },
           { status: 403 },
@@ -43,6 +40,10 @@ export async function POST(request: NextRequest) {
           { message: "This ticket is not valid for this event." },
           { status: 400 },
         );
+      }
+
+      if (redemption.status === "cancelled") {
+        return NextResponse.json({ message: "This registration was cancelled." }, { status: 400 });
       }
 
       if (redemption.status === "verified") {
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (purchase.business.toString() !== session.user.id) {
+    if (purchase.business.toString() !== auth.user.id) {
       return NextResponse.json(
         { message: "Unauthorized for this business." },
         { status: 403 },
@@ -101,6 +102,10 @@ export async function POST(request: NextRequest) {
     const uniqueKey: string =
       purchase.uniqueKeys.find((k: string) => keyRegex.test(k)) ||
       rawUniqueKey;
+
+    if (purchase.status === "refunded") {
+      return NextResponse.json({ message: "This ticket was refunded." }, { status: 400 });
+    }
 
     if (purchase.verifiedKeys.includes(uniqueKey)) {
       return NextResponse.json(

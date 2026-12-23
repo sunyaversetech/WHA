@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "../../../auth/[...nextauth]/route";
 import Booking from "@/server/models/Booking.model";
 import { notifyBookingChange } from "@/lib/booking-notifications";
+import { settleAfterStatus } from "@/server/lib/bookingMoney";
 
 const CANCELLABLE = ["pending", "confirmed", "rescheduled"];
 const RESCHEDULABLE = ["pending", "confirmed", "rescheduled"];
@@ -38,6 +39,8 @@ export async function PATCH(
       }
       booking.status = "cancelled";
       await booking.save();
+      // Paid in the app: refund on the business's terms (never throws).
+      await settleAfterStatus(booking._id, "cancelled", "customer");
       await notifyBookingChange(booking._id.toString(), "cancelled", "user");
       return NextResponse.json({ data: booking });
     }

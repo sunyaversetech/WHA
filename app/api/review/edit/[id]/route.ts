@@ -1,5 +1,6 @@
 import { connectToDb } from "@/lib/db";
 import { Review } from "@/server/models/Review.model";
+import { refreshBusinessRating } from "@/server/lib/businessRating";
 import { getAuthUserDetailed, bearerRejectionResponse } from "@/server/lib/getAuthUser";
 import { NextRequest, NextResponse } from "next/server";
 import { reviewSchema } from "../../route";
@@ -46,6 +47,8 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       { $set: validatedData },
       { new: true, runValidators: true },
     );
+
+    await refreshBusinessRating(review.business_id);
 
     const business = await resolveBusinessBySlugOrId(review.business_id);
     if (business && updatedReview) {

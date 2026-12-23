@@ -1,11 +1,14 @@
 import mongoose from "mongoose";
 import crypto from "crypto";
-import Stripe from "stripe";
 import { revalidateTag } from "next/cache";
 import Event from "@/server/models/Event.model";
 import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import { TicketHold } from "@/server/models/TicketHold.model";
 import { sendMultiTierEventTicketEmail } from "@/lib/mail";
+import { notifyBusiness } from "./notify";
+import { earnPoints, pointsForPaid, spendTicketPoints } from "./points";
+import { getStripe } from "./stripeClient";
+import { auTimeZone, eventWindow } from "./feedTime";
 
 // Extracted verbatim from app/api/event/ticket/purchase/route.ts's POST handler
 // (the block from "retrieve the PaymentIntent" through "send the ticket email") so
@@ -22,7 +25,9 @@ import { sendMultiTierEventTicketEmail } from "@/lib/mail";
 // auto-login-cookie step — that's an HTTP-response concept with no webhook
 // equivalent, and stays in the route.
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+// The shared client: same key and API version as before (2024-06-20 is also
+// this Stripe library's own default), and tests can point it at a stand-in.
+const stripe = { get paymentIntents() { return getStripe().paymentIntents; } };
 const SERVICE_FEE_PER_TICKET = 2.0;
 const SURCHARGE_PERCENT = 0.025;
 
@@ -69,7 +74,9 @@ export async function finalizeEventTicketPurchase(
     };
   }
 
-  const event = await Event.findById(eventId).populate("user");
+  // Only the organiser's id is needed (stored on the event; no populate, so an
+  // organiser that is not a business record still works).
+  const event = await Event.findById(eventId);
   if (!event) {
     return { ok: false, status: 400, error: "Event not found" };
   }
@@ -144,7 +151,12 @@ export async function finalizeEventTicketPurchase(
   const orderTotal = ticketTotal + serviceFee;
   const surcharge = orderTotal * SURCHARGE_PERCENT;
   const expectedAmount = Math.round((orderTotal + surcharge) * 100);
-  if (paymentIntent.amount !== expectedAmount) {
+  // Reward points (app checkout) paid part of it: 1 point = 1 cent.
+  const pointsUsed = Number(paymentIntent.metadata.pointsUsed || 0);
+  if (!Number.isInteger(pointsUsed) || pointsUsed < 0 || pointsUsed >= expectedAmount) {
+    return { ok: false, status: 400, error: "Payment amount mismatch" };
+  }
+  if (paymentIntent.amount !== expectedAmount - pointsUsed) {
     return { ok: false, status: 400, error: "Payment amount mismatch" };
   }
 
@@ -234,7 +246,7 @@ export async function finalizeEventTicketPurchase(
           {
             event: eventId,
             user: buyer._id,
-            business: event.user._id,
+            business: event.user,
             items: itemsForPurchase,
             uniqueKeys: allKeys,
             promoCode: promoApplied ? promoCode : undefined,
@@ -243,6 +255,7 @@ export async function finalizeEventTicketPurchase(
             serviceFee,
             surcharge,
             totalAmount: paymentIntent.amount / 100,
+            ...(pointsUsed ? { points_used: pointsUsed } : {}),
             paymentIntentId,
             status: "pending",
           },
@@ -301,6 +314,31 @@ export async function finalizeEventTicketPurchase(
   // buyer (or anyone else viewing the event right after) wait out the
   // getSingleEventData cache's 60s window to see it.
   revalidateTag("events", { expire: 0 });
+
+  // The organiser's team hears about the sale in the app (never throws).
+  const count = createdPurchase.items.reduce((n: number, i: any) => n + (i.quantity || 0), 0);
+  await notifyBusiness(String(createdPurchase.business), {
+    kind: "tickets_sold",
+    title: `${count} ticket${count === 1 ? "" : "s"} sold`,
+    body: `${event.title}: ${createdPurchase.items.map((i: any) => `${i.optionName} × ${i.quantity}`).join(", ")}.`,
+    href: "/catalog?tab=Events",
+    related_id: String(event._id),
+    dedupe_key: `tickets_sold:${createdPurchase._id}`,
+  });
+
+  // Points used on this order are now spent.
+  if (pointsUsed) await spendTicketPoints(paymentIntentId);
+
+  // Points back on what the buyer paid by card, usable once the event is over (never throws).
+  const tz = auTimeZone(event.latitude, event.longitude) ?? "Australia/Sydney";
+  await earnPoints(String(createdPurchase.user), {
+    pts: pointsForPaid(Number(createdPurchase.totalAmount) || 0),
+    title: event.title,
+    sub: `${count} ticket${count === 1 ? "" : "s"}`,
+    source_type: "ticket",
+    source_id: String(createdPurchase._id),
+    lands_at: eventWindow(event, tz)?.end ?? new Date(),
+  });
 
   return { ok: true, purchase: createdPurchase, event };
 }

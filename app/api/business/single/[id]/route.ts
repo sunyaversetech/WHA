@@ -1,5 +1,6 @@
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
+import { withPublicVisibility } from "@/server/lib/businessSetup";
 import { Deal } from "@/server/models/DealSchema.model";
 import { Employee } from "@/server/models/Employee.model";
 import Event from "@/server/models/Event.model";
@@ -17,8 +18,9 @@ export async function GET(req: NextRequest, { params }: Props) {
     const { id } = await params;
 
     // Preferred path: the persisted slug (indexed) or a raw ObjectId.
-    let business = await User.findOne(
-      { category: "business", ...slugOrIdFilter(id) },
+    // Only businesses the public may see (drafts, rejected and closed are hidden).
+    let business = await Business.findOne(
+      withPublicVisibility({ category: "business", ...slugOrIdFilter(id) }),
       PUBLIC_BUSINESS_FIELDS,
     )
       .sort({ createdAt: -1 })
@@ -28,17 +30,24 @@ export async function GET(req: NextRequest, { params }: Props) {
     // gap in it) — falls back to the original fuzzy name match.
     if (!business) {
       const searchRegex = id.split("").join("\\s*");
-      business = await User.findOne(
-        {
+      business = await Business.findOne(
+        withPublicVisibility({
           business_name: {
             $regex: `^${searchRegex}$`,
             $options: "i",
           },
-        },
+        }),
         PUBLIC_BUSINESS_FIELDS,
       )
         .sort({ createdAt: -1 })
         .lean();
+    }
+
+    if (!business) {
+      return NextResponse.json(
+        { error: "Business not found" },
+        { status: 404 },
+      );
     }
 
     const event = await Event.find({
@@ -58,13 +67,6 @@ export async function GET(req: NextRequest, { params }: Props) {
         createdAt: -1,
       });
 
-    if (!business) {
-      return NextResponse.json(
-        { error: "Business not found" },
-        { status: 404 },
-      );
-    }
-
     const review = await Review.find({ business_id: business._id }).sort({
       createdAt: -1,
     });
@@ -72,7 +74,9 @@ export async function GET(req: NextRequest, { params }: Props) {
     const services = await Service.find({
       business_id: business._id,
     })
-      .populate("assigned_employees business_id")
+      .populate("assigned_employees")
+      // Only the business's public profile (this used to embed the whole record).
+      .populate("business_id", PUBLIC_BUSINESS_FIELDS)
       .sort({ createdAt: -1 })
       .lean();
     const employees = await Employee.find({ business_id: business._id });

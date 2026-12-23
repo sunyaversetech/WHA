@@ -50,6 +50,9 @@ export async function POST(req: Request) {
       await dbSession.withTransaction(async () => {
         const event = await Event.findById(eventId).session(dbSession);
         if (!event) throw new Error("EVENT_NOT_FOUND");
+        // Set by the organiser in the app.
+        if (event.cancelled_at) throw new Error("This event has been cancelled");
+        if (event.sales_paused) throw new Error("Ticket sales for this event are paused");
 
         // Same per-booking cap priceEventTickets/finalizeEventTicketPurchase
         // already enforce — without it here too, a client could skip pricing

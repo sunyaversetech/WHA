@@ -42,13 +42,22 @@ export async function GET(request: Request) {
       },
       {
         $lookup: {
-          from: "users",
+          from: "businesses",
           localField: "business_obj_id",
           foreignField: "_id",
           as: "business_details",
         },
       },
       { $unwind: "$business_details" },
+      // Only services of businesses the public may see.
+      {
+        $match: {
+          $or: [
+            { "business_details.status": "live" },
+            { "business_details.status": "in_review", "business_details.verification.legacy": true },
+          ],
+        },
+      },
 
       {
         $addFields: {

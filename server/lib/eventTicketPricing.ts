@@ -1,5 +1,5 @@
-import Stripe from "stripe";
 import crypto from "crypto";
+import mongoose from "mongoose";
 import { connectToDb } from "@/lib/db";
 import Event from "@/server/models/Event.model";
 import { TicketHold } from "@/server/models/TicketHold.model";
@@ -7,6 +7,8 @@ import {
   releaseExpiredHolds,
   releaseHoldByPaymentIntent,
 } from "@/server/lib/ticketHold";
+import { getStripe } from "@/server/lib/stripeClient";
+import { attachTicketPoints, holdPoints, pointsSummary, releaseTicketPoints } from "@/server/lib/points";
 
 // Extracted verbatim from app/actions/eventTicketStripe.tsx's getEventTicketPaymentIntent
 // Server Action, which now calls this instead of inlining its own copy — so the web
@@ -14,7 +16,9 @@ import {
 // route price a cart identically, with no duplicated business logic. Validation order
 // and error messages are unchanged from what was there before.
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+// The shared client: same key and API version as before (2024-06-20 is also
+// this Stripe library's own default), and tests can point it at a stand-in.
+const stripe = { get paymentIntents() { return getStripe().paymentIntents; } };
 
 const SERVICE_FEE_PER_TICKET = 2.0;
 const SURCHARGE_PERCENT = 0.025;
@@ -40,7 +44,15 @@ export type EventTicketPricing = {
   surcharge: number;
   totalToPay: number;
   promoApplied: boolean;
+  /** App only: reward points taking money off (100 = A$1); totalToPay is after them. */
+  pointsUsed?: number;
+  pointsValue?: number;
 };
+
+/** App only: pay part of the order with the signed-in buyer's reward points. */
+export type TicketPointsOption = { userId: string; use: boolean };
+
+const MIN_CHARGE_CENTS = 50;
 
 function generateInvoiceNumber() {
   const ts = Date.now().toString(36).toUpperCase();
@@ -55,6 +67,7 @@ export async function priceEventTickets(
   existingInvoiceNumber?: string,
   previousPaymentIntentId?: string,
   callerUserId?: string | null,
+  points?: TicketPointsOption,
 ): Promise<EventTicketPricing> {
   try {
     await connectToDb();
@@ -87,6 +100,9 @@ export async function priceEventTickets(
 
     const event = await Event.findById(eventId);
     if (!event) throw new Error("Event not found");
+    // Set by the organiser in the app.
+    if (event.cancelled_at) throw new Error("This event has been cancelled");
+    if (event.sales_paused) throw new Error("Ticket sales for this event are paused");
     if (event.price_category !== "paid") {
       throw new Error("This event is not a paid event");
     }
@@ -180,21 +196,49 @@ export async function priceEventTickets(
     const orderTotal = ticketTotal + serviceFee;
     const surcharge = orderTotal * SURCHARGE_PERCENT;
     const totalToPay = orderTotal + surcharge;
-    const amountInCents = Math.round(totalToPay * 100);
+    const fullCents = Math.round(totalToPay * 100);
     const invoiceNumber = existingInvoiceNumber || generateInvoiceNumber();
 
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: amountInCents,
-      currency: "aud",
-      metadata: {
-        eventId,
-        items: JSON.stringify(
-          items.map((i) => ({ optionId: i.optionId, quantity: i.quantity })),
-        ),
-        promoCode: normalizedPromo,
-        invoiceNumber,
-      },
-    });
+    // Points (app only; 1 point = 1 cent), leaving at least A$0.50 on the card.
+    // The previous attempt's points are freed first so they count again.
+    let pointsUsed = 0;
+    let pointsEntryId: string | null = null;
+    if (previousPaymentIntentId && points?.userId) await releaseTicketPoints(previousPaymentIntentId, null, points.userId);
+    if (points?.use && mongoose.isValidObjectId(points.userId)) {
+      const { balance } = await pointsSummary(points.userId);
+      pointsUsed = Math.max(0, Math.min(balance, fullCents - MIN_CHARGE_CENTS));
+      if (pointsUsed > 0) {
+        pointsEntryId = await holdPoints(points.userId, pointsUsed, {
+          title: `Used on ${event.title}`,
+          sub: "Tickets",
+          source_type: "ticket",
+          source_id: `${invoiceNumber}:${crypto.randomBytes(4).toString("hex")}`,
+        });
+        if (!pointsEntryId) throw new Error("Your points balance changed. Try again.");
+      }
+    }
+    const amountInCents = fullCents - pointsUsed;
+
+    let paymentIntent;
+    try {
+      paymentIntent = await stripe.paymentIntents.create({
+        amount: amountInCents,
+        currency: "aud",
+        metadata: {
+          eventId,
+          items: JSON.stringify(
+            items.map((i) => ({ optionId: i.optionId, quantity: i.quantity })),
+          ),
+          promoCode: normalizedPromo,
+          invoiceNumber,
+          ...(pointsUsed > 0 ? { pointsUsed: String(pointsUsed), pointsEntryId: pointsEntryId! } : {}),
+        },
+      });
+    } catch (err) {
+      if (pointsEntryId) await releaseTicketPoints(null, pointsEntryId);
+      throw err;
+    }
+    if (pointsEntryId) await attachTicketPoints(pointsEntryId, paymentIntent.id);
 
     // Only now that the new PaymentIntent genuinely exists: release the old
     // hold (freeing its reserved inventory) and cancel the old PaymentIntent in
@@ -219,8 +263,9 @@ export async function priceEventTickets(
       ticketTotal,
       serviceFee,
       surcharge,
-      totalToPay,
+      totalToPay: pointsUsed ? amountInCents / 100 : totalToPay,
       promoApplied,
+      ...(points?.use ? { pointsUsed, pointsValue: pointsUsed / 100 } : {}),
     };
   } catch (error: any) {
     throw new Error(error.message);

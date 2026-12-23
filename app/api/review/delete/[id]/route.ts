@@ -1,5 +1,6 @@
 import { connectToDb } from "@/lib/db";
 import { Review } from "@/server/models/Review.model";
+import { refreshBusinessRating } from "@/server/lib/businessRating";
 import { getAuthUserDetailed, bearerRejectionResponse } from "@/server/lib/getAuthUser";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     await Review.findByIdAndDelete(reviewId);
+    await refreshBusinessRating(review.business_id);
 
     return NextResponse.json({ message: "Review deleted successfully" });
   } catch (error: any) {

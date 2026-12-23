@@ -3,15 +3,21 @@ import { ZodError } from "zod";
 import mongoose from "mongoose";
 import { connectToDb } from "@/lib/db";
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth"; // or your auth solution
 import { Service } from "@/server/models/Service.model";
-import { Employee } from "@/server/models/Employee.model";
 import Booking from "@/server/models/Booking.model";
 import { BookingLock } from "@/server/models/BookingLock.model";
-import { authOptions } from "../auth/[...nextauth]/route";
+import { bookingCaller } from "@/server/lib/bookingCaller";
+import { priceBooking } from "@/server/lib/bookingPricing";
+import { afterPaidBooking, expireCheckout, mustPayInApp, verifyCheckout } from "@/server/lib/bookingMoney";
+import BookingCheckout from "@/server/models/BookingCheckout.model";
+import { notifyBookingMade, notifyRequestByEmail } from "@/server/lib/bookingNotices";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
 import logger from "@/lib/logger";
+import type { PushMessage } from "@/server/lib/push";
+import { pushToBusinessTeam } from "@/server/lib/businessNotify";
 import { sendServiceBookingEmails } from "@/lib/mail";
 import User from "@/server/models/Auth.model";
+import Business from "@/server/models/Business.model";
 import Notification from "@/server/models/Notification.model";
 
 function toClientError(error: unknown): { message: string; code: string } {
@@ -30,18 +36,10 @@ function toClientError(error: unknown): { message: string; code: string } {
 }
 
 export async function POST(request: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json(
-      {
-        success: false,
-        code: "UNAUTHORIZED",
-        message: "You must be logged in",
-      },
-      { status: 401 },
-    );
-  }
-  const user_id = session.user.id;
+  // The website's session, or the app's bearer token.
+  const caller = await bookingCaller(request);
+  if (!caller.ok) return caller.response;
+  const user_id = caller.user_id;
 
   await connectToDb();
 
@@ -64,11 +62,30 @@ export async function POST(request: Request) {
     if (existing) {
       return NextResponse.json({
         success: true,
-        message: "Booking confirmed",
+        message: existing.status === "pending" ? "Booking requested" : "Booking confirmed",
         data: existing,
       });
     }
   }
+
+  // Paid in the app (POST /api/mobile/v1/bookings/checkout): the payment
+  // must have gone through first. The website never sends a checkout.
+  let paid: Awaited<ReturnType<typeof verifyCheckout>> | null = null;
+  if (validated_data.checkout_id != null) {
+    paid = await verifyCheckout(validated_data.checkout_id, user_id, validated_data.lock_id);
+    if (!paid.ok) {
+      return NextResponse.json({ success: false, code: paid.code, message: paid.message }, { status: paid.status });
+    }
+  } else if (caller.viaBearer && mongoose.isValidObjectId(validated_data.service_id)) {
+    const svc = await Service.findById(validated_data.service_id).select("payment_mode").lean();
+    if (svc && mustPayInApp(svc)) {
+      return NextResponse.json(
+        { success: false, code: "PAYMENT_REQUIRED", message: "Pay for this booking first (checkout)" },
+        { status: 402 },
+      );
+    }
+  }
+  const payment = paid?.ok ? paid : null;
 
   const db_session = await mongoose.startSession();
 
@@ -84,6 +101,10 @@ export async function POST(request: Request) {
     bookingTime: string;
     bookingId: string;
   } | null = null;
+  // Mirrors the in-app Notification; sent only once the transaction has committed.
+  let businessPush: { businessId: string; message: PushMessage } | null = null;
+  // A business that approves bookings gets a request (status "pending").
+  let is_request = false;
 
   try {
     let new_booking: any;
@@ -112,64 +133,14 @@ export async function POST(request: Request) {
       if (!service) throw new Error("SERVICE_NOT_FOUND");
       if (!service.is_active) throw new Error("SERVICE_UNAVAILABLE");
 
-      // Extract raw item config parameters out of nested items payload
-      const item_context = validated_data.items?.find(
-        (i: any) => i.service_id === validated_data.service_id,
+      // Length, price and team member (shared with the app's checkout).
+      const { requested_quantity, duration, total_price, employee_id, end_date } = await priceBooking(
+        service,
+        lock,
+        validated_data,
+        start_date,
+        db_session,
       );
-
-      const requested_quantity =
-        service.service_type === "resource_based" ||
-        !service.assigned_employees ||
-        service.assigned_employees.length === 0
-          ? Number(item_context?.quantity || lock.inventory_quantity || 1)
-          : 0;
-
-      const requested_multiplier = Number(item_context?.multiplier || 1);
-      const is_not_fixed = service.duration_type === "not_fixed";
-
-      let duration = service.base_duration * requested_multiplier;
-      let total_price =
-        service.base_price * (requested_quantity || 1) * requested_multiplier;
-      let employee_id = null;
-
-      // 3. BRANCH LOGIC: EMPLOYEE MODEL VS INVENTORY MODEL
-      if (
-        service.service_type === "employee_based" &&
-        service.assigned_employees?.length > 0
-      ) {
-        employee_id =
-          lock.employee_id?.toString() ||
-          validated_data.employee_id ||
-          (service.allow_multiple_bookings
-            ? service.assigned_employees[0]?.toString()
-            : null);
-        if (!employee_id) throw new Error("EMPLOYEE_INVALID");
-
-        const employee =
-          await Employee.findById(employee_id).session(db_session);
-        if (employee) {
-          const override = employee.service_overrides?.find(
-            (o: any) => o.service_id.toString() === service._id.toString(),
-          );
-          if (override) {
-            // A custom duration override doesn't apply to a not_fixed
-            // service - there's no fixed length to override.
-            if (override.custom_duration && !is_not_fixed)
-              duration = override.custom_duration * requested_multiplier;
-            if (override.custom_price)
-              total_price = override.custom_price * requested_multiplier;
-          }
-        }
-      }
-
-      // "not_fixed" services were locked through the end of the day (see
-      // app/api/bookings/lock/route.ts) - reuse that same end_time here
-      // rather than re-deriving it, so the lock and the booking it confirms
-      // can never disagree on how long the booking actually blocks for.
-      const end_date = is_not_fixed
-        ? new Date(lock.end_time)
-        : new Date(start_date.getTime() + duration * 60_000);
-      duration = Math.round((end_date.getTime() - start_date.getTime()) / 60_000);
       const candidate_buffer = service.buffer_time || 0;
       const candidate_blocked_end = new Date(
         end_date.getTime() + candidate_buffer * 60_000,
@@ -282,6 +253,12 @@ export async function POST(request: Request) {
         }
       }
 
+      const rules: any = await Business.findById(service.business_id)
+        .select("booking_rules.auto_confirm")
+        .session(db_session)
+        .lean();
+      is_request = rules?.booking_rules?.auto_confirm === false;
+
       // 5. Build dynamic storage payload safely
       [new_booking] = await Booking.create(
         [
@@ -295,13 +272,26 @@ export async function POST(request: Request) {
             end_time: end_date,
             duration,
             total_price,
-            status: "confirmed",
-            payment_status: "pending",
+            status: is_request ? "pending" : "confirmed",
+            is_request,
+            payment_status: payment ? payment.payment_status : "pending",
+            ...(payment
+              ? { payment_intent_id: payment.checkout.payment_intent_id, payment: payment.payment }
+              : {}),
             idempotency_key: validated_data.idempotency_key ?? null,
           },
         ],
         { session: db_session },
       );
+
+      if (payment) {
+        const used = await BookingCheckout.updateOne(
+          { _id: payment.checkout._id, status: "open" },
+          { $set: { status: "used", booking_id: new_booking._id } },
+          { session: db_session },
+        );
+        if (!used.modifiedCount) throw new Error("CHECKOUT_CLOSED: This checkout has ended. Start again.");
+      }
 
       await BookingLock.findByIdAndDelete(validated_data.lock_id, {
         session: db_session,
@@ -328,7 +318,7 @@ export async function POST(request: Request) {
 
       const [user, business] = await Promise.all([
         User.findById(user_id).session(db_session),
-        User.findById(service.business_id).session(db_session),
+        Business.findById(service.business_id).session(db_session),
       ]);
 
       console.log(user);
@@ -352,23 +342,50 @@ export async function POST(request: Request) {
         };
       }
 
+      const notice = {
+        title: is_request ? "New booking request" : "New appointment",
+        body: `${user?.name || "A customer"} ${is_request ? "asked to book" : "booked"} ${service.title || service.name || "a service"} for ${start_date.toLocaleDateString("en-AU", { dateStyle: "medium" })}`,
+      };
       await Notification.create(
         [
           {
             business_id: service.business_id,
             type: "appointment",
-            title: "New appointment",
-            body: `${user?.name || "A customer"} booked ${service.title || service.name || "a service"} for ${start_date.toLocaleDateString("en-AU", { dateStyle: "medium" })}`,
+            title: notice.title,
+            body: notice.body,
             related_id: new_booking._id,
           },
         ],
         { session: db_session },
       );
+      businessPush = {
+        businessId: String(service.business_id),
+        message: {
+          ...notice,
+          data: { type: "appointment", related_id: String(new_booking._id) },
+        },
+      };
     });
     console.log(emailContext);
     logger.info({ booking_id: new_booking._id, user_id }, "Booking created");
 
-    if (emailContext) {
+    // Assigned inside the transaction callback, which TS can't see — re-type it.
+    const push = businessPush as { businessId: string; message: PushMessage } | null;
+    if (push) {
+      // Best effort, never throws. Reaches the business's owners and admins.
+      await pushToBusinessTeam(push.businessId, push.message);
+    }
+
+    // The deal code, points spent and points earned (never throws).
+    if (payment) await afterPaidBooking(new_booking.toObject ? new_booking.toObject() : new_booking, payment.checkout);
+
+    // The customer's inbox and phone (never throws).
+    await notifyBookingMade(String(new_booking._id));
+
+    if (emailContext && is_request) {
+      // A request isn't confirmed yet: plain "request sent" emails instead.
+      await notifyRequestByEmail(emailContext);
+    } else if (emailContext) {
       try {
         await sendServiceBookingEmails(emailContext);
       } catch (err) {
@@ -380,11 +397,13 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(
-      { success: true, message: "Booking confirmed", data: new_booking },
+      { success: true, message: is_request ? "Booking requested" : "Booking confirmed", data: new_booking },
       { status: 201 },
     );
   } catch (error: unknown) {
     logger.error({ error, user_id }, "Booking creation failed");
+    // Paid but not booked: give the money and points back now (never throws).
+    if (payment) await expireCheckout(payment.checkout, "booking_failed");
     const { code, message } = toClientError(error);
 
     const status =
@@ -396,19 +415,13 @@ export async function POST(request: Request) {
     await db_session.endSession();
   }
 }
-export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json(
-      {
-        success: false,
-        code: "UNAUTHORIZED",
-        message: "You must be logged in",
-      },
-      { status: 401 },
-    );
-  }
-  const user_id = session.user.id;
+export async function GET(request: Request) {
+  const auth = await requireBusinessUser(request, {
+    messageKey: "message",
+    webUnauthorized: { success: false, code: "UNAUTHORIZED", message: "You must be logged in" },
+  });
+  if (!auth.user) return auth.response;
+  const user_id = auth.user.id;
 
   await connectToDb();
 

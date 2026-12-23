@@ -5,6 +5,22 @@ index migration, and the order to do it all in. Written after a **read-only**
 investigation of the actual production database (see the findings below) — nothing in
 that investigation modified production.
 
+## What's On and app features addendum (Phases 4 and 5)
+
+After deploying (env vars in §1: `CRON_SECRET`, `PAYOUTS_START_DATE`,
+`ANTHROPIC_API_KEY`):
+
+1. `npm install` (adds `@anthropic-ai/sdk`).
+2. Once, each with a dry run first (no flag), then `--apply`:
+   `node scripts/seed-feed.js` (the starting What's On collections) and
+   `node scripts/backfill-ratings.js` (fills each business's rating; it is kept
+   up to date afterwards).
+3. Schedule `POST /api/cron/notifications` every 15 minutes and
+   `POST /api/cron/payouts` every Monday morning, both with
+   `Authorization: Bearer <CRON_SECRET>`.
+
+New collections and indexes are created by the app on first use; no migration.
+
 ## Phase A + Phase 2 addendum (auth gaps, website fixes, ticket pricing endpoint)
 
 **No new env vars, no new indexes, no new deployment steps beyond Phase 1's.**
@@ -71,6 +87,11 @@ into this doc). All are additive — nothing existing changes.
 | `GOOGLE_IOS_CLIENT_ID` | `/auth/social` (Google, iOS app) | From the Google Cloud Console OAuth client for the iOS app bundle id. Optional at deploy time in the sense that omitting it doesn't break the build — it just means iOS Google sign-in fails closed with a config error until set. |
 | `GOOGLE_ANDROID_CLIENT_ID` | `/auth/social` (Google, Android app) | Same, for the Android OAuth client. |
 | `APPLE_CLIENT_ID` | `/auth/social` (Apple) | The Services ID / bundle identifier `aud` value Apple ID tokens will carry. Same fail-closed behavior if unset — confirmed in testing (Apple sign-in currently 500s with a clear message since this isn't set anywhere yet). |
+| `PAYOUTS_START_DATE` | Weekly payouts (`/api/cron/payouts`) | `YYYY-MM-DD` (Sydney). Only bookings and ticket sales from this date are paid out through Stripe Connect; anything sold earlier is settled the way it was before, so set it to the day automatic payouts begin. Unset: payouts are off. Then call `POST /api/cron/payouts` every Monday morning with `Authorization: Bearer <CRON_SECRET>`. WHA's Stripe balance must hold enough available funds for the transfers; a failed transfer is retried on the next call. |
+| `ANTHROPIC_API_KEY` | Ask WHA (`/api/mobile/v1/ask`) | An API key from the Claude Console (console.anthropic.com) for the account that pays for Ask WHA. Each question makes two small Claude Haiku 5.5 calls (a fraction of a cent). Unset: Ask WHA still answers, using simple word rules instead of Claude. |
+| `CORS_ALLOWED_ORIGINS` | The app in a browser (Expo web) | Comma-separated origins allowed to call `/api/*` from a browser, e.g. `https://app.whaustralia.com`. Unset or `*`: any origin (the current setting, for development). Cookies are never sent cross-origin, so other origins can only make bearer-token calls; the website and the native app are unaffected either way. Set it before launch. |
+| `MOBILE_APP_LINK_BASE` | Development with Expo Go | Where email and Stripe links into the app point, `exp://192.168.1.65:8081` for Expo Go (the address Expo prints), or `http://localhost:8081` for the app in a browser. Neither can open the app's own `whamobile://` scheme. Ignored in production; leave it unset there. |
+| `CRON_SECRET` | Scheduled jobs (`/api/cron/*`) | A random value of at least 16 characters (e.g. `openssl rand -hex 32`). Without it the job routes answer 503 and nothing scheduled is sent. Then have a scheduler (the host's cron, GitHub Actions, or any uptime pinger that can send a header) call `POST /api/cron/notifications` every 15 minutes with `Authorization: Bearer <CRON_SECRET>`: booking and event reminders and review prompts. |
 
 `GOOGLE_CLIENT_ID` (already set, used by the web NextAuth Google provider) is also
 accepted as a valid audience for mobile Google sign-in, so mobile Google sign-in isn't

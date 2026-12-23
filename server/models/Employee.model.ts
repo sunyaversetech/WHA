@@ -1,8 +1,9 @@
 import mongoose, { model, models } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 const employee_schema = new mongoose.Schema(
   {
-    business_id: { type: String, required: true, index: true, ref: "User" },
+    business_id: { type: String, required: true, index: true, ref: "Business" },
 
     full_name: { type: String, required: true },
     last_name: { type: String },

@@ -1,4 +1,5 @@
 import mongoose, { model, models } from "mongoose";
+import "./Business.model"; // registers the "Business" ref target
 
 const availabilityDaySchema = new mongoose.Schema(
   {
@@ -30,7 +31,7 @@ const groupDaySchema = new mongoose.Schema(
 
 const service_schema = new mongoose.Schema(
   {
-    business_id: { type: String, required: true, index: true, ref: "User" },
+    business_id: { type: String, required: true, index: true, ref: "Business" },
 
     name: { type: String, required: true },
     description: { type: String },
@@ -95,6 +96,10 @@ const service_schema = new mongoose.Schema(
       default: "anytime",
     },
     is_refundable: { type: Boolean, default: true },
+    // How customers pay in the app: at the venue (default, and the only way
+    // on the website), in the app, either, or a deposit in the app.
+    payment_mode: { type: String, enum: ["venue", "app", "app_or_venue", "deposit"], default: undefined },
+    deposit_percent: { type: Number, min: 1, max: 100, default: undefined },
 
     is_active: { type: Boolean, default: true },
     metadata: { type: Map, of: String },

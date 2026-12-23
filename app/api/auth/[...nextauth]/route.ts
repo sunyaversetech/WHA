@@ -3,6 +3,8 @@ import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { connectToDb } from "@/lib/db";
 import User from "@/server/models/Auth.model";
+import BusinessMember from "@/server/models/BusinessMember.model";
+import { resolveActingBusiness } from "@/server/lib/businessAccess";
 import bcrypt from "bcryptjs";
 
 function buildUserObject(user: any) {
@@ -22,8 +24,16 @@ function buildUserObject(user: any) {
     phone_number: user.phone_number,
     business_type: user.business_type,
     verified: user.verified,
+    active_business_id: user.active_business_id ? String(user.active_business_id) : null,
   };
 }
+
+// Sessions run in one of two modes. "personal": the signed-in person.
+// "business": the person acting for a business; `id` is then the business id
+// (what the website has always used as "the business"), the person is
+// `person_id`, and the business fields come from the Business record. For a
+// legacy business account the two ids are the same.
+type SessionMode = "personal" | "business";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -49,7 +59,7 @@ export const authOptions: NextAuthOptions = {
         if (!user || !user.password) return null;
         const ok = await bcrypt.compare(credentials.password, user.password);
         if (!ok) return null;
-        return buildUserObject(user);
+        return { ...buildUserObject(user), mode: "personal" as SessionMode };
       },
     }),
 
@@ -65,12 +75,25 @@ export const authOptions: NextAuthOptions = {
         await connectToDb();
         const user = await User.findOne({
           email: credentials.email.toLowerCase(),
-          category: { $in: ["business", "super-admin"] },
+          category: { $in: ["business", "super-admin", "user"] },
         }).select("+password");
         if (!user || !user.password) return null;
         const ok = await bcrypt.compare(credentials.password, user.password);
         if (!ok) return null;
-        return buildUserObject(user);
+        // A person with a plain account can use the business login once they
+        // own or run a business (the mobile app's sign-up flow).
+        if (user.category === "user") {
+          const runsBusiness = await BusinessMember.exists({
+            user_id: user._id,
+            status: "active",
+            role: { $in: ["owner", "admin"] },
+          });
+          if (!runsBusiness) return null;
+        }
+        return {
+          ...buildUserObject(user),
+          mode: (user.category === "super-admin" ? "personal" : "business") as SessionMode,
+        };
       },
     }),
   ],
@@ -113,6 +136,9 @@ export const authOptions: NextAuthOptions = {
         (user as any).location = existing.location;
         (user as any).phone_number = existing.phone_number;
         (user as any).business_type = existing.business_type;
+        (user as any).active_business_id = existing.active_business_id
+          ? String(existing.active_business_id)
+          : null;
 
         if (!existing.emailVerified) {
           await User.findByIdAndUpdate(existing._id, {
@@ -130,7 +156,7 @@ export const authOptions: NextAuthOptions = {
       return baseUrl;
     },
 
-    async jwt({ token, user, trigger, session }) {
+    async jwt({ token, user }) {
       if (user) {
         token.mongodbId = user.id;
         token.googleId = (user as any).googleId ?? null;
@@ -145,11 +171,17 @@ export const authOptions: NextAuthOptions = {
         token.location = (user as any).location ?? "";
         token.phone_number = (user as any).phone_number ?? "";
         token.business_type = (user as any).business_type ?? null;
+        token.person_id = user.id;
+        token.active_business_id = (user as any).active_business_id ?? null;
+        token.mode =
+          (user as any).mode ??
+          ((user as any).category === "business" ? "business" : "personal");
+        token.business_id = null;
       }
 
-      if (trigger === "update" && session) {
-        return { ...token, ...session };
-      }
+      // `useSession().update()` only asks for a refresh (the website never passes
+      // data). Data sent with it is no longer merged into the token: that let a
+      // client rewrite its own email or id and so act as another account.
 
       // Re-hydrate from DB on token refresh (keeps profile changes live)
       if (!user && token.email) {
@@ -170,6 +202,43 @@ export const authOptions: NextAuthOptions = {
           token.location = dbUser.location ?? "";
           token.phone_number = dbUser.phone_number ?? "";
           token.business_type = dbUser.business_type ?? null;
+          token.person_id = dbUser._id.toString();
+          token.active_business_id = dbUser.active_business_id
+            ? dbUser.active_business_id.toString()
+            : null;
+          // Sessions issued before modes existed.
+          if (!token.mode) {
+            token.mode = dbUser.category === "business" ? "business" : "personal";
+          }
+        }
+      }
+
+      if (token.mode === "business" && token.category !== "super-admin") {
+        const acting = await resolveActingBusiness(
+          {
+            id: token.person_id as string,
+            category: token.category as string,
+            active_business_id: (token.active_business_id as string) ?? null,
+          },
+          (token.business_id as string) ?? null,
+        );
+        if (acting.ok) {
+          const b = acting.business;
+          token.business_id = b._id.toString();
+          token.mongodbId = b._id.toString();
+          token.category = "business";
+          token.business_name = b.business_name;
+          token.image = b.image;
+          token.city_name = b.city_name;
+          token.isblocked = !!(token.isblocked || b.isblocked);
+          token.verified = b.verified ?? false;
+          token.location = b.location ?? "";
+          token.phone_number = b.phone_number ?? "";
+          token.business_type = b.business_type ?? null;
+        } else {
+          // No business to act for any more (e.g. removed from the team).
+          token.mode = "personal";
+          token.business_id = null;
         }
       }
       return token;
@@ -190,6 +259,9 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).location = token.location;
         (session.user as any).phone_number = token.phone_number;
         (session.user as any).business_type = token.business_type;
+        (session.user as any).person_id = token.person_id;
+        (session.user as any).mode = token.mode;
+        (session.user as any).business_id = token.business_id ?? null;
       }
       return session;
     },

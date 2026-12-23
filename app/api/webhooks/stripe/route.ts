@@ -8,28 +8,48 @@ import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import { TicketHold } from "@/server/models/TicketHold.model";
 import User from "@/server/models/Auth.model";
 import { finalizeEventTicketPurchase } from "@/server/lib/eventTicketFinalize";
+import { webhookSecrets } from "@/server/lib/stripeClient";
+import { handleBusinessStripeEvent, isBusinessStripeEvent } from "@/server/lib/businessStripe";
 
 // Initialize Stripe with your verified version typing
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2024-06-20", // Matches your general modern structural workspace configurations
 });
 
-const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET!;
-
 export async function POST(req: Request) {
   const body = await req.text();
   const sig = req.headers.get("stripe-signature")!;
 
-  let event: Stripe.Event;
-
-  try {
-    event = stripe.webhooks.constructEvent(body, sig, endpointSecret);
-  } catch (err: any) {
-    console.error(`❌ Webhook Signature Verification Failed: ${err.message}`);
+  // Events about WHA's own account and events from connected (Connect)
+  // accounts are signed with different secrets; either one is accepted.
+  let event: Stripe.Event | null = null;
+  let verifyError: any = new Error("No webhook signing secret is configured");
+  for (const secret of webhookSecrets()) {
+    try {
+      event = stripe.webhooks.constructEvent(body, sig, secret);
+      break;
+    } catch (err: any) {
+      verifyError = err;
+    }
+  }
+  if (!event) {
+    console.error(`❌ Webhook Signature Verification Failed: ${verifyError.message}`);
     return NextResponse.json(
-      { error: `Webhook Verification Error: ${err.message}` },
+      { error: `Webhook Verification Error: ${verifyError.message}` },
       { status: 400 },
     );
+  }
+
+  // Business owner ID checks and payout accounts (server/lib/businessStripe.ts).
+  if (isBusinessStripeEvent(event.type)) {
+    try {
+      await connectToDb();
+      await handleBusinessStripeEvent(event);
+    } catch (err: any) {
+      console.error(`Webhook ${event.type} ${event.id} failed:`, err);
+      return NextResponse.json({ error: "Could not process event" }, { status: 500 });
+    }
+    return NextResponse.json({ received: true }, { status: 200 });
   }
 
   // Handle successful execution pipeline hooks

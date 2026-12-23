@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Trash2,
   ShieldAlert,
@@ -40,6 +41,12 @@ import { DeleteConfirmDialog } from "@/components/ui/DynamicDeleteButton";
 
 const BusinessTable = ({ data }: { data: UserBusinessType[] }) => {
   const queryClient = useQueryClient();
+  // ?highlight=<business id> (from a super-admin notification): show that row.
+  const highlight = useSearchParams().get("highlight");
+  useEffect(() => {
+    if (!highlight) return;
+    document.getElementById(`business-row-${highlight}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlight, data]);
   const { mutate: blockBusiness } = useBlockBusinessOrUser();
   const { mutate: verifyBusiness } = useVerifyBusiness();
   const { mutate: isSponsor } = useSponsorBusiness();
@@ -127,7 +134,11 @@ const BusinessTable = ({ data }: { data: UserBusinessType[] }) => {
           {data.map((item) => (
             <TableRow
               key={item._id}
-              className={item.isblocked ? "bg-destructive/5 opacity-80" : ""}>
+              id={`business-row-${item._id}`}
+              className={[
+                item.isblocked ? "bg-destructive/5 opacity-80" : "",
+                highlight === String(item._id) ? "bg-amber-50 ring-2 ring-inset ring-amber-400" : "",
+              ].join(" ")}>
               <TableCell>
                 <div className="flex items-center gap-3">
                   <Avatar className="h-10 w-10 border">

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import { Service } from "@/server/models/Service.model";
 import { logger } from "@/lib/logger";
-import { computeAvailableSlotsForService } from "@/server/lib/availableSlots";
+import { bookableSlots, bookingPolicyFor, type BookingGate } from "@/server/lib/bookingRules";
 
 // Powers the search-results page: each visible business card shows live
 // time-slot buttons for a couple of its services, so rather than one HTTP
@@ -74,6 +74,12 @@ export async function POST(request: Request) {
     const service_by_id = new Map(services.map((s: any) => [s._id.toString(), s]));
 
     const slots: Record<string, { available_slots: string[]; slot_remaining?: Record<string, number> }> = {};
+    // One rules lookup per business; a business that takes no bookings here gets no times.
+    const gates = new Map<string, Promise<BookingGate>>();
+    const gateFor = (businessId: string) => {
+      if (!gates.has(businessId)) gates.set(businessId, bookingPolicyFor(businessId));
+      return gates.get(businessId)!;
+    };
 
     await Promise.all(
       body.items.map(async (item) => {
@@ -82,7 +88,12 @@ export async function POST(request: Request) {
           slots[item.service_id] = { available_slots: [] };
           return;
         }
-        const result = await computeAvailableSlotsForService(service, {
+        const gate = await gateFor(String(service.business_id));
+        if (!gate.ok) {
+          slots[item.service_id] = { available_slots: [] };
+          return;
+        }
+        const result = await bookableSlots(service, gate.policy, {
           date: body.date,
           timezone: body.timezone,
           business_id: item.business_id,

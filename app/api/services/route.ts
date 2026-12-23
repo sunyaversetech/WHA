@@ -1,20 +1,18 @@
 import { connectToDb } from "@/lib/db";
 import { Employee } from "@/server/models/Employee.model";
 import { Service } from "@/server/models/Service.model";
-import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
-import { authOptions } from "../auth/[...nextauth]/route";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
+import { paymentSettingsFrom } from "@/server/lib/bookingMoney";
 
 export async function POST(request: Request) {
   try {
     await connectToDb();
 
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireBusinessUser(request);
+    if (!auth.user) return auth.response;
 
-    const business_id = (session.user as any).id;
+    const business_id = auth.user.id;
     const body = await request.json();
 
     const {
@@ -47,6 +45,12 @@ export async function POST(request: Request) {
 
     const cleanName = name?.trim();
 
+    // How customers pay in the app (only the app sends these).
+    const pay = paymentSettingsFrom(body);
+    if (!pay.ok) {
+      return NextResponse.json({ success: false, error: pay.error }, { status: 400 });
+    }
+
     const new_service = await Service.create({
       business_id,
       name: cleanName,
@@ -78,6 +82,7 @@ export async function POST(request: Request) {
       advance_booking_days: advance_booking_days ?? 30,
       cancellation_policy: cancellation_policy ?? "anytime",
       is_refundable: is_refundable !== undefined ? is_refundable : true,
+      ...pay.set,
     });
 
     if (assigned_employees?.length > 0) {
@@ -110,15 +115,13 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await connectToDb();
-    const session = await getServerSession(authOptions);
-
-    if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireBusinessUser(request);
+    if (!auth.user) return auth.response;
     const services = await Service.find({
-      business_id: (session.user as any).id,
+      business_id: auth.user.id,
     })
       .populate("assigned_employees")
       .lean();
