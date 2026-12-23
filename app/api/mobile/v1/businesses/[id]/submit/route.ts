@@ -5,6 +5,7 @@ import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { OWNER_ADMIN, requireMember } from "@/server/lib/mobileBusinessAuth";
 import { toBusinessDetail } from "@/server/lib/businessViews";
 import { computeChecklist, latestIdentity } from "@/server/lib/businessSetup";
+import { notifyVerificationRequested } from "@/server/lib/adminNotify";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest, { params }: Props) {
       { new: true },
     ).lean();
     if (!updated) return mobileError("This business has already been submitted", 409, null, "NOT_SUBMITTABLE");
+    // Tell the super admins (the bell in the super-admin panel).
+    await notifyVerificationRequested(updated as any, access.business.status === "rejected");
     return mobileOk({
       business: toBusinessDetail(updated, access.role),
       checklist: computeChecklist(updated, await latestIdentity(id)),

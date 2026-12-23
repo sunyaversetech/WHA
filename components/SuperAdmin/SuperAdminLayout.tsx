@@ -3,6 +3,7 @@ import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import SuperAdminSidebar from "./Sidebar";
+import NotificationBell from "./NotificationBell";
 
 const SuperAdminLayoutContent = ({
   children,
@@ -21,6 +22,7 @@ const SuperAdminLayoutContent = ({
 
   return (
     <>
+      {session?.user?.category === "super-admin" ? <NotificationBell /> : null}
       <div className="hidden md:flex h-screen ml-0 overflow-hidden bg-background ">
         <SuperAdminSidebar />
 
