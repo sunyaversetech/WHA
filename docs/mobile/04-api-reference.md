@@ -927,6 +927,37 @@ time they add one; WHA stores only the customer id. 503
 | Make default | POST | `/me/payment-methods/:id/default` | `{cards}` |
 | Remove | DELETE | `/me/payment-methods/:id` | `{cards}`; 404 `CARD_NOT_FOUND` (also for someone else's) |
 
+### Privacy & security (`/api/mobile/v1/me/security`, passkeys, data download)
+
+The app's Privacy & security page. All bearer, except the four `/auth/*` rows.
+
+| Purpose | Method | Path | Request | Response (`data`) |
+|---|---|---|---|---|
+| Summary | GET | `/me/security` | — | `{email, has_password, two_step, passkeys: [{id, name, created_at, last_used_at, synced}], passkeys_available}`. `has_password` is false for a Google/Apple account that hasn't set one. |
+| Change password | POST | `/me/password` | `{current_password, new_password, deviceId?, platform?}` (no `current_password` when `has_password` is false) | `{accessToken, refreshToken, expiresIn, created}`. Every refresh token is revoked and this device gets a new pair. 400 `WRONG_PASSWORD`, `WEAK_PASSWORD` (under 8 characters), `SAME_PASSWORD`. The person is emailed. |
+| Two-step off | PATCH | `/me/security` | `{two_step: false, password}` | the summary, `pending: null` |
+| Two-step on, step 1 | PATCH | `/me/security` | `{two_step: true, password}` | the summary with `pending: {challenge_id, email}`: a 6-digit code was emailed. 400 `WRONG_PASSWORD`, `NO_PASSWORD`; 502 `EMAIL_FAILED`. |
+| Two-step on, step 2 | PATCH | `/me/security` | `{two_step: true, challenge_id, code}` | the summary (`two_step: true`). 400 `CODE_INCORRECT`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS`. |
+| Log in with two-step on | POST | `/auth/login` | as before | `{two_step_required: true, challenge_id, email}` and **no tokens**; `email` is partly hidden. |
+| Finish that log in | POST | `/auth/two-step` | `{challenge_id, code, deviceId?, platform?}` | the normal log in answer. Codes last 10 minutes, five tries each. |
+| New code | POST | `/auth/two-step/resend` | `{challenge_id}` | `{challenge_id, email}`; 429 `TOO_MANY_CODES` after four sends. |
+| Add a passkey, step 1 | POST | `/me/passkeys/options` | — | `{challenge_id, options}`: `options` is WebAuthn creation options (JSON) for the phone's passkey prompt. 503 `PASSKEYS_UNAVAILABLE`, 400 `TOO_MANY_PASSKEYS` (ten). |
+| Add a passkey, step 2 | POST | `/me/passkeys` | `{challenge_id, response, name?}` (`response`: what the prompt returned) | 201, the summary. 400 `PASSKEY_EXPIRED`, `PASSKEY_INVALID`; 409 `PASSKEY_EXISTS`. |
+| Remove a passkey | DELETE | `/me/passkeys/:id` | — | the summary; 404 `PASSKEY_NOT_FOUND` |
+| Passkey log in, step 1 | POST | `/auth/passkey/options` | — | `{challenge_id, options}` (WebAuthn request options; no account named, the phone offers the passkeys it holds) |
+| Passkey log in, step 2 | POST | `/auth/passkey` | `{challenge_id, response, deviceId?, platform?}` | the normal log in answer. 401 `PASSKEY_UNKNOWN` (removed from the account). No two-step code is asked for. |
+| Download my data | POST | `/me/data-export` | — | `{sent: true, email}`: a JSON file of the person's account, bookings, tickets, registrations, reviews, saved items, follows, deals, points, alerts and waitlists is emailed to them. 429 `EXPORT_TOO_SOON` within an hour (`meta.retry_in_minutes`); 403 `GUEST_ACCOUNT`. |
+
+Two-step verification covers **password log in in the app only**. The website's
+log in (NextAuth) does not ask for the code yet, and neither does Google/Apple
+sign-in or a passkey. Resetting a forgotten password still ends in `/auth/login`,
+so it asks for the code too.
+
+Passkeys need the domain to name the app: `/.well-known/apple-app-site-association`
+and `/.well-known/assetlinks.json` are served from `APPLE_TEAM_ID` and
+`ANDROID_APP_CERT_SHA256` (see DEPLOY.md). Until one is set, `passkeys_available`
+is false and the passkey routes answer 503.
+
 ### Error codes
 
 Every `error` object may carry an optional `code` alongside `message` — a stable,
