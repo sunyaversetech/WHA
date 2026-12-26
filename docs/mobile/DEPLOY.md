@@ -7,10 +7,11 @@ that investigation modified production.
 
 ## What's On and app features addendum (Phases 4 and 5)
 
-After deploying (env vars in §1: `CRON_SECRET`, `PAYOUTS_START_DATE`,
-`ANTHROPIC_API_KEY`):
+After deploying (env vars in §1: `CRON_SECRET`, `PAYOUTS_START_DATE`):
 
-1. `npm install` (adds `@anthropic-ai/sdk`).
+1. `npm install` (adds `chrono-node`; Ask WHA no longer uses `@anthropic-ai/sdk`),
+   then once per database `node --env-file=.env scripts/setup-atlas-search.mjs`
+   for Ask WHA's word search.
 2. Once, each with a dry run first (no flag), then `--apply`:
    `node scripts/seed-feed.js` (the starting What's On collections) and
    `node scripts/backfill-ratings.js` (fills each business's rating; it is kept
@@ -88,7 +89,7 @@ into this doc). All are additive — nothing existing changes.
 | `GOOGLE_ANDROID_CLIENT_ID` | `/auth/social` (Google, Android app) | Same, for the Android OAuth client. |
 | `APPLE_CLIENT_ID` | `/auth/social` (Apple) | The Services ID / bundle identifier `aud` value Apple ID tokens will carry. Same fail-closed behavior if unset — confirmed in testing (Apple sign-in currently 500s with a clear message since this isn't set anywhere yet). |
 | `PAYOUTS_START_DATE` | Weekly payouts (`/api/cron/payouts`) | `YYYY-MM-DD` (Sydney). Only bookings and ticket sales from this date are paid out through Stripe Connect; anything sold earlier is settled the way it was before, so set it to the day automatic payouts begin. Unset: payouts are off. Then call `POST /api/cron/payouts` every Monday morning with `Authorization: Bearer <CRON_SECRET>`. WHA's Stripe balance must hold enough available funds for the transfers; a failed transfer is retried on the next call. |
-| `ANTHROPIC_API_KEY` | Ask WHA (`/api/mobile/v1/ask`) | An API key from the Claude Console (console.anthropic.com) for the account that pays for Ask WHA. Each question makes two small Claude Haiku 5.5 calls (a fraction of a cent). Unset: Ask WHA still answers, using simple word rules instead of Claude. |
+| *(none: one-time setup)* | Ask WHA (`/api/mobile/v1/ask`, `/search/suggest`) | Ask WHA no longer calls a language model, so `ANTHROPIC_API_KEY` is unused and can be removed. Its word search uses MongoDB Atlas Search: run `node --env-file=.env scripts/setup-atlas-search.mjs` once against each database (it seeds `search_synonyms` and creates `events_search`, `businesses_search` and `services_search`; `--check` reports their state). The free tier allows exactly these three indexes. Until it's run, Ask WHA still answers with plain word matching. |
 | `CORS_ALLOWED_ORIGINS` | The app in a browser (Expo web) | Comma-separated origins allowed to call `/api/*` from a browser, e.g. `https://app.whaustralia.com`. Unset or `*`: any origin (the current setting, for development). Cookies are never sent cross-origin, so other origins can only make bearer-token calls; the website and the native app are unaffected either way. Set it before launch. |
 | `MOBILE_APP_LINK_BASE` | Development with Expo Go | Where email and Stripe links into the app point, `exp://192.168.1.65:8081` for Expo Go (the address Expo prints), or `http://localhost:8081` for the app in a browser. Neither can open the app's own `whamobile://` scheme. Ignored in production; leave it unset there. |
 | `APPLE_TEAM_ID` | Passkeys on iPhone | The Apple developer team ID that signs the iOS app (10 characters, from the Apple Developer account's Membership page). Served in `/.well-known/apple-app-site-association` as `<team>.com.whaustralia.app`, which is what lets the app make passkeys for the domain. |

@@ -7,10 +7,11 @@ import { parseFeedQuery } from "@/server/lib/whatsOnQuery";
 import { AskFiltersSchema, askWha } from "@/server/lib/askWha";
 import { viewerSaved } from "@/server/lib/feedSaved";
 
-// Ask WHA: POST { question, lat + lng or city, tz?, radius_km?, area?, context? }.
+// Ask WHA: POST { question, lat + lng or city, tz?, radius_km?, area?, context?, filters? }.
 // Sign-in optional. `context` is the `filters` of the previous answer, so a
-// follow-up ("under $50", "free ones") narrows it. 429 RATE_LIMITED when asked
-// too often.
+// follow-up ("under $50", "free ones") narrows it. `filters` searches with
+// exactly those filters instead of reading the question (the app sends an
+// answer's filters back with one taken off). 429 RATE_LIMITED when asked too often.
 
 export const maxDuration = 60;
 
@@ -38,6 +39,12 @@ export async function POST(req: NextRequest) {
       if (!ctx.success) return mobileError("context must be the filters of an earlier answer", 400, { field: "context" }, "VALIDATION_ERROR");
       previous = ctx.data;
     }
+    let exact = null;
+    if (body.filters != null) {
+      const given = AskFiltersSchema.safeParse(body.filters);
+      if (!given.success) return mobileError("filters must be the filters of an earlier answer", 400, { field: "filters" }, "VALIDATION_ERROR");
+      exact = given.data;
+    }
     const area =
       typeof body.area === "string" && body.area.trim() && body.area.trim().length <= 40
         ? body.area.trim()
@@ -49,7 +56,7 @@ export async function POST(req: NextRequest) {
     if (!(await checkAskLimit(req, auth?.user?.id ?? null))) {
       return mobileError("You're asking a lot! Try again in a few minutes.", 429, null, "RATE_LIMITED");
     }
-    const result = await askWha(question, previous, parsed.query, area);
+    const result = await askWha(question, previous, parsed.query, area, new Date(), exact);
     const saved = await viewerSaved(req);
     result.picks = result.picks.map((p) => ({ ...p, card: { ...p.card, saved: saved.has(String(p.card.id)) } }));
     return mobileOk(result, { location: { city: parsed.query.city, lat: parsed.query.lat, lng: parsed.query.lng }, timezone: parsed.query.tz });

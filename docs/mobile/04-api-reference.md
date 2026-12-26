@@ -743,26 +743,51 @@ app and ticket sales.
 ### Ask WHA (`/api/mobile/v1/ask`)
 
 `POST /ask` `{question (2–300 characters), lat + lng or city, tz?, radius_km?,
-area? (the suburb to name, e.g. "Kaleen"), context?}` — sign-in optional. For
-a follow-up ("under $50", "free ones"), send the previous answer's `filters` as
-`context`. Location errors are the feed's (`LOCATION_REQUIRED`, …); 429
+area? (the suburb to name, e.g. "Kaleen"), context?, filters?}` — sign-in
+optional. For a follow-up ("under $50", "free ones"), send the previous
+answer's `filters` as `context`. To search again with a filter taken off, send
+the changed filters as `filters`: they are used as they are and the question
+isn't read. Location errors are the feed's (`LOCATION_REQUIRED`, …); 429
 `RATE_LIMITED` past 20 questions in 10 minutes (per account, or per network
 when signed out; needs Upstash).
 
 → `{question, understood, steps: [4 progress lines], filters, picks: [{card,
-why}], summary, follow_ups (up to 3), relaxed, ai}`. `card` is a What's On
-card (event, service or deal). `relaxed` is true when nothing matched exactly
-and the search was loosened (search words dropped, then the day; last of all,
-popular picks nearby). `ai` says whether Claude answered.
+why}], summary, follow_ups (up to 3), relaxed}`. `card` is a What's On card
+(event, service or deal). `relaxed` is true when nothing matched exactly and
+the search was loosened (search words dropped, then the day; last of all,
+popular picks nearby).
 
-How it works: Claude Haiku 5.5 turns the question into feed filters (tab, day,
-categories, free, in-app, deals, top price, sort, up to two search words),
-held to a schema so a question can only become filters. The What's On feed is
-searched with them, and a second Haiku call picks up to five of the results
-with a sentence each, from the listings' own facts (picks naming anything
-else are dropped). Both calls use low effort. Without `ANTHROPIC_API_KEY`, or
-when Claude is unavailable or declines, simple word rules stand in, so Ask WHA
-always answers.
+`filters`: `{understood, tab, lens: today|weekend|any, dates: {from, to,
+label} | null (local dates, both included; set for days the lens can't say,
+like "tomorrow" or "next week"), categories, free_only, in_app_only,
+deals_only, max_price, sort: rec|soon|near|rate|cheap, keywords}`.
+
+How it works, with no language model (`server/lib/askParse.ts`,
+`listingSearch.ts`, `askWha.ts`):
+
+1. Rules read the question. chrono-node finds the day ("tomorrow", "next
+   Friday", "12 Jan", "in March") in the person's time zone; set words give
+   free, deals, a top price ("under $30") and the sort ("closest", "cheapest",
+   "best"); the words left, minus filler, are the search words. A word that
+   names a category ("kids", "barber", "yoga") also picks it. A question with
+   search words starts a new search; one with none changes the `context`.
+2. The search words go to MongoDB Atlas Search over events, businesses and
+   services: typo tolerance, word endings, synonyms and relevance.
+3. The feed is searched near the person with the filters; a listing matches
+   when Atlas Search found it or it is in a picked category. Best word matches
+   come first. `why` is built from the listing's own facts.
+
+Atlas Search needs its three indexes and the synonym list: run
+`node --env-file=.env scripts/setup-atlas-search.mjs` once per database
+(definitions in `ATLAS_SEARCH_INDEX.json`; the free tier's limit is three
+indexes). Without them (a local MongoDB, or before setup) plain word matching
+stands in: every search word that doesn't name a category must appear in the
+listing.
+
+`GET /search/suggest?q=…&tz=…` → `{suggestions: [{text, kind: "event" |
+"service"}]}`: up to six names of upcoming events and live businesses that
+start like what's typed (Atlas Search autocomplete; a prefix lookup without
+it). Under two characters gives none.
 
 ### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
 
