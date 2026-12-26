@@ -55,36 +55,46 @@ export async function searchListings(keywords: string[]): Promise<ListingHits | 
   const query = keywords.join(" ").trim();
   if (!query) return { events: [], services: [] };
   const score = { $meta: "searchScore" };
-  try {
-    const [events, businesses, services] = await Promise.all([
+  // Each collection by itself: one missing index must not take the others' matches with it.
+  let failed = 0;
+  const run = (search: Promise<Scored[]>) =>
+    search.catch((err) => {
+      failed += 1;
+      logger.warn({ err: String(err) }, "Atlas Search failed for a collection");
+      return [] as Scored[];
+    });
+  const [events, businesses, services] = await Promise.all([
+    run(
       Event.aggregate<Scored>([
         ...wordSearch(SEARCH_INDEX.events, query, ["title", "category", "category_name"], ["description", "venue", "location", "host_name", "community_name"], [
           { equals: { path: "archived", value: true } },
         ]),
         { $project: { score } },
-      ]),
+      ]).exec(),
+    ),
+    run(
       Business.aggregate<Scored>([
         ...wordSearch(SEARCH_INDEX.businesses, query, ["business_name", "categories", "business_category"], ["about", "city", "city_name", "location"]),
         { $project: { score } },
-      ]),
+      ]).exec(),
+    ),
+    run(
       Service.aggregate<Scored>([
         ...wordSearch(SEARCH_INDEX.services, query, ["name", "category"], ["description"]),
         { $match: { is_active: { $ne: false } } },
         { $project: { score, business_id: 1 } },
-      ]),
-    ]);
-    // A business scores by its best match: its page or one of its services.
-    const best = new Map<string, number>();
-    for (const b of businesses) best.set(String(b._id), b.score);
-    for (const s of services) if (s.business_id) best.set(s.business_id, Math.max(best.get(s.business_id) ?? 0, s.score));
-    return {
-      events: events.map((e: Scored) => String(e._id)),
-      services: [...best].sort((a, b) => b[1] - a[1]).slice(0, MAX_HITS).map(([id]) => id),
-    };
-  } catch (err) {
-    logger.warn({ err: String(err) }, "Atlas Search unavailable: falling back to word matching");
-    return null;
-  }
+      ]).exec(),
+    ),
+  ]);
+  if (failed === 3) return null;
+  // A business scores by its best match: its page or one of its services.
+  const best = new Map<string, number>();
+  for (const b of businesses) best.set(String(b._id), b.score);
+  for (const s of services) if (s.business_id) best.set(s.business_id, Math.max(best.get(s.business_id) ?? 0, s.score));
+  return {
+    events: events.map((e: Scored) => String(e._id)),
+    services: [...best].sort((a, b) => b[1] - a[1]).slice(0, MAX_HITS).map(([id]) => id),
+  };
 }
 
 export type Suggestion = { text: string; kind: "event" | "service" };

@@ -13,7 +13,7 @@
     { "mappingType": "equivalent", "synonyms": ["music", "concert", "gig", "band", "live music", "dj"] },
     { "mappingType": "equivalent", "synonyms": ["food", "dining", "restaurant", "eat", "dinner", "lunch", "cafe"] },
     { "mappingType": "equivalent", "synonyms": ["outdoor", "outdoors", "nature", "park", "hike", "hiking", "bushwalk"] },
-    { "mappingType": "equivalent", "synonyms": ["free", "no cost", "complimentary"] },
+    { "mappingType": "equivalent", "synonyms": ["free", "complimentary", "gratis"] },
     { "mappingType": "equivalent", "synonyms": ["barber", "haircut", "hairdresser", "hair salon"] },
     { "mappingType": "equivalent", "synonyms": ["cleaner", "cleaning", "housekeeping"] },
     { "mappingType": "equivalent", "synonyms": ["pujari", "priest", "pandit", "puja"] },
