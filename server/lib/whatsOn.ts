@@ -1,7 +1,7 @@
 import { connectToDb } from "@/lib/db";
 import FeedCollection from "@/server/models/FeedCollection.model";
 import FeedPlacement, { type PlacementTag } from "@/server/models/FeedPlacement.model";
-import { dayTitle, fmtDay, lensWindow, localDate, type Lens } from "./feedTime";
+import { addDays, dayStart, dayTitle, fmtDay, lensWindow, localDate, type Lens } from "./feedTime";
 import {
   buildPool,
   buildPoolForIds,
@@ -97,17 +97,29 @@ function searchWords(q: string): string[] {
 
 const textMatch = (text: string, words: string[]) => words.every((w) => text.includes(w));
 
-function eventMatches(e: PoolEvent, q: FeedQuery, words: string[]): boolean {
-  if (q.cats.length && !q.cats.includes(e.cats[0])) return false;
+/** Word-search matches by id, with their place in the results (0 is best). */
+type Hits = { events: Map<string, number>; services: Map<string, number> } | null;
+const hitsOf = (q: FeedQuery): Hits =>
+  q.hits ? { events: new Map(q.hits.events.map((id, i) => [id, i])), services: new Map(q.hits.services.map((id, i) => [id, i])) } : null;
+/** Word-search matches first, in their order; the rest keep the order they had. */
+const hitsFirst = <T extends { card: { id: string } }>(list: T[], rank: Map<string, number> | undefined): T[] =>
+  rank ? [...list].sort((a, b) => (rank.get(a.card.id) ?? 1e9) - (rank.get(b.card.id) ?? 1e9)) : list;
+
+function eventMatches(e: PoolEvent, q: FeedQuery, words: string[], hits: Hits): boolean {
   if (q.free && !e.card.free) return false;
   if (q.in_app && !e.card.in_app) return false;
+  const inCats = q.cats.includes(e.cats[0]);
+  if (hits) return hits.events.has(e.card.id) || inCats;
+  if (q.cats.length && !inCats) return false;
   return textMatch(e.text, words);
 }
 
-function serviceMatches(s: PoolService, q: FeedQuery, words: string[]): boolean {
+function serviceMatches(s: PoolService, q: FeedQuery, words: string[], hits: Hits): boolean {
   if (q.free) return false; // "Free events only"
-  if (q.cats.length && !s.cats.some((c) => q.cats.includes(c))) return false;
   if (q.in_app && !s.card.in_app) return false;
+  const inCats = s.cats.some((c) => q.cats.includes(c));
+  if (hits) return hits.services.has(s.card.id) || inCats;
+  if (q.cats.length && !inCats) return false;
   return textMatch(s.text, words);
 }
 
@@ -374,12 +386,16 @@ async function curatedPage(q: FeedQuery, pool: Pool, now: Date): Promise<WhatsOn
 }
 
 function filteredPage(q: FeedQuery, pool: Pool, now: Date): WhatsOn {
-  const win = lensWindow(q.lens, now, q.tz);
+  // Named dates (Ask WHA) take the lens's place; services are then judged as for a weekend: open on the first day.
+  const win = q.dates ? { from: dayStart(q.dates.from, q.tz), to: dayStart(addDays(q.dates.to, 1), q.tz) } : lensWindow(q.lens, now, q.tz);
+  const lens: Lens = q.dates ? "weekend" : q.lens;
   const words = searchWords(q.q);
-  const evPool = q.tab === "services" ? [] : pool.events.filter((e) => eventMatches(e, q, words));
-  const svPool = q.tab === "events" ? [] : pool.services.filter((s) => serviceMatches(s, q, words));
-  const evIn = evPool.filter((e) => eventInLens(e, win, now)).sort(bySoonest);
-  const svIn = svPool.filter((s) => serviceInLens(s, q.lens, win, now)).sort(serviceRec);
+  const hits = hitsOf(q);
+  const evPool = q.tab === "services" ? [] : pool.events.filter((e) => eventMatches(e, q, words, hits));
+  const svPool = q.tab === "events" ? [] : pool.services.filter((s) => serviceMatches(s, q, words, hits));
+  // With word-search matches, the best of them must survive the cut-offs below.
+  const evIn = hitsFirst(evPool.filter((e) => eventInLens(e, win, now)).sort(bySoonest), hits?.events);
+  const svIn = hitsFirst(svPool.filter((s) => serviceInLens(s, lens, win, now)).sort(serviceRec), hits?.services);
   const total = evIn.length + svIn.length;
   const blocks: FeedBlock[] = [];
   let shown = 0;
@@ -482,10 +498,10 @@ export async function buildFeedList(q: FeedQuery, list: FeedListName, offset: nu
   const pool = await nearPool(q, now);
   const win = lensWindow(q.lens, now, q.tz);
   const words = searchWords(q.q);
-  const evIn = (q.tab === "services" ? [] : pool.events.filter((e) => eventMatches(e, q, words)))
+  const evIn = (q.tab === "services" ? [] : pool.events.filter((e) => eventMatches(e, q, words, null)))
     .filter((e) => eventInLens(e, win, now))
     .sort(bySoonest);
-  const svIn = (q.tab === "events" ? [] : pool.services.filter((s) => serviceMatches(s, q, words)))
+  const svIn = (q.tab === "events" ? [] : pool.services.filter((s) => serviceMatches(s, q, words, null)))
     .filter((s) => serviceInLens(s, q.lens, win, now))
     .sort(serviceRec);
   let all: Card[];

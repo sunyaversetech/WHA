@@ -21,6 +21,13 @@ export type FeedQuery = {
   free: boolean;
   in_app: boolean;
   q: string;
+  /** Ask WHA: exact local dates (both included) in place of the lens. */
+  dates?: { from: string; to: string };
+  /**
+   * Ask WHA: listings a word search matched, best first. An item passes when
+   * it is one of these, or is in one of `cats`; `q` is not used.
+   */
+  hits?: { events: string[]; services: string[] };
 };
 
 export const DEFAULT_RADIUS_KM = 50;
@@ -140,5 +147,5 @@ export function parseFeedQuery(sp: URLSearchParams): { query: FeedQuery } | { er
 
 /** True when nothing narrows the feed: the curated What's On page. */
 export function isCurated(q: FeedQuery): boolean {
-  return q.tab === "all" && q.sort === "rec" && q.lens === "any" && !q.cats.length && !q.free && !q.in_app && !q.q;
+  return q.tab === "all" && q.sort === "rec" && q.lens === "any" && !q.cats.length && !q.free && !q.in_app && !q.q && !q.dates && !q.hits;
 }

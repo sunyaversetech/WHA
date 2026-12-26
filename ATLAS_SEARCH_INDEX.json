@@ -1,0 +1,91 @@
+{
+  "_readme": [
+    "MongoDB Atlas Search setup for Ask WHA (word search and suggestions).",
+    "Easiest: run `node --env-file=.env scripts/setup-atlas-search.mjs`, which seeds the synonyms and creates the three indexes.",
+    "By hand, in Atlas: 1) insert the `synonyms` documents below into a collection named `search_synonyms` in the app's database;",
+    "2) Atlas › your cluster › Atlas Search › Create Search Index › JSON Editor; pick the collection, type the index name, paste that index's `definition`. Do it for all three.",
+    "The free tier allows three search indexes on a cluster, which is exactly these three.",
+    "The synonyms collection must exist before the indexes are created, and must be in the same database."
+  ],
+  "synonyms_collection": "search_synonyms",
+  "synonyms": [
+    { "mappingType": "equivalent", "synonyms": ["kids", "children", "child", "family", "families", "toddler", "school holidays"] },
+    { "mappingType": "equivalent", "synonyms": ["music", "concert", "gig", "band", "live music", "dj"] },
+    { "mappingType": "equivalent", "synonyms": ["food", "dining", "restaurant", "eat", "dinner", "lunch", "cafe"] },
+    { "mappingType": "equivalent", "synonyms": ["outdoor", "outdoors", "nature", "park", "hike", "hiking", "bushwalk"] },
+    { "mappingType": "equivalent", "synonyms": ["free", "complimentary", "gratis"] },
+    { "mappingType": "equivalent", "synonyms": ["barber", "haircut", "hair cut", "hairdresser", "hair salon"] },
+    { "mappingType": "equivalent", "synonyms": ["cleaner", "cleaning", "housekeeping"] },
+    { "mappingType": "equivalent", "synonyms": ["pujari", "priest", "pandit", "puja"] },
+    { "mappingType": "equivalent", "synonyms": ["photographer", "photography", "photoshoot", "photos"] },
+    { "mappingType": "equivalent", "synonyms": ["fitness", "gym", "workout", "exercise"] },
+    { "mappingType": "equivalent", "synonyms": ["class", "lesson", "course", "workshop", "tutoring"] },
+    { "mappingType": "equivalent", "synonyms": ["festival", "celebration", "mela", "fair"] },
+    { "mappingType": "equivalent", "synonyms": ["massage", "spa", "wellness"] },
+    { "mappingType": "equivalent", "synonyms": ["party", "nightlife", "club night"] },
+    { "mappingType": "equivalent", "synonyms": ["movie", "film", "cinema", "screening"] }
+  ],
+  "indexes": [
+    {
+      "collection": "events",
+      "name": "events_search",
+      "definition": {
+        "mappings": {
+          "dynamic": false,
+          "fields": {
+            "title": [
+              { "type": "string", "analyzer": "lucene.english" },
+              { "type": "autocomplete", "tokenization": "edgeGram", "minGrams": 2, "maxGrams": 15, "foldDiacritics": true }
+            ],
+            "description": { "type": "string", "analyzer": "lucene.english" },
+            "category": { "type": "string", "analyzer": "lucene.english" },
+            "category_name": { "type": "string", "analyzer": "lucene.english" },
+            "venue": { "type": "string", "analyzer": "lucene.english" },
+            "location": { "type": "string", "analyzer": "lucene.english" },
+            "host_name": { "type": "string", "analyzer": "lucene.english" },
+            "community_name": { "type": "string", "analyzer": "lucene.english" },
+            "archived": { "type": "boolean" }
+          }
+        },
+        "synonyms": [{ "name": "wha_synonyms", "analyzer": "lucene.english", "source": { "collection": "search_synonyms" } }]
+      }
+    },
+    {
+      "collection": "businesses",
+      "name": "businesses_search",
+      "definition": {
+        "mappings": {
+          "dynamic": false,
+          "fields": {
+            "business_name": [
+              { "type": "string", "analyzer": "lucene.english" },
+              { "type": "autocomplete", "tokenization": "edgeGram", "minGrams": 2, "maxGrams": 15, "foldDiacritics": true }
+            ],
+            "categories": { "type": "string", "analyzer": "lucene.english" },
+            "business_category": { "type": "string", "analyzer": "lucene.english" },
+            "about": { "type": "string", "analyzer": "lucene.english" },
+            "city": { "type": "string", "analyzer": "lucene.english" },
+            "city_name": { "type": "string", "analyzer": "lucene.english" },
+            "location": { "type": "string", "analyzer": "lucene.english" }
+          }
+        },
+        "synonyms": [{ "name": "wha_synonyms", "analyzer": "lucene.english", "source": { "collection": "search_synonyms" } }]
+      }
+    },
+    {
+      "collection": "services",
+      "name": "services_search",
+      "definition": {
+        "mappings": {
+          "dynamic": false,
+          "fields": {
+            "name": { "type": "string", "analyzer": "lucene.english" },
+            "category": { "type": "string", "analyzer": "lucene.english" },
+            "description": { "type": "string", "analyzer": "lucene.english" }
+          }
+        },
+        "synonyms": [{ "name": "wha_synonyms", "analyzer": "lucene.english", "source": { "collection": "search_synonyms" } }]
+      }
+    }
+  ]
+}
