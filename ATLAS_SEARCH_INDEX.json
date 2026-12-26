@@ -14,7 +14,7 @@
     { "mappingType": "equivalent", "synonyms": ["food", "dining", "restaurant", "eat", "dinner", "lunch", "cafe"] },
     { "mappingType": "equivalent", "synonyms": ["outdoor", "outdoors", "nature", "park", "hike", "hiking", "bushwalk"] },
     { "mappingType": "equivalent", "synonyms": ["free", "complimentary", "gratis"] },
-    { "mappingType": "equivalent", "synonyms": ["barber", "haircut", "hairdresser", "hair salon"] },
+    { "mappingType": "equivalent", "synonyms": ["barber", "haircut", "hair cut", "hairdresser", "hair salon"] },
     { "mappingType": "equivalent", "synonyms": ["cleaner", "cleaning", "housekeeping"] },
     { "mappingType": "equivalent", "synonyms": ["pujari", "priest", "pandit", "puja"] },
     { "mappingType": "equivalent", "synonyms": ["photographer", "photography", "photoshoot", "photos"] },
