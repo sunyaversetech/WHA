@@ -248,12 +248,12 @@ export function usePauseBookings() {
   });
 }
 
-export function useReport(tab: string, range: string) {
+export function useReport(tab: string, range: string, enabled = true) {
   const id = useBizId();
   return useQuery({
     queryKey: [KEY, "report", id, tab, range],
     queryFn: () => mobile<Report>(`${base(id!)}/reports?tab=${encodeURIComponent(tab)}&range=${range}`),
-    enabled: !!id,
+    enabled: !!id && enabled,
     retry: false,
     staleTime: 60_000,
   });

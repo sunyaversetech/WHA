@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import {
   useBizBooking,
   useBookingAction,
 } from "./api";
+import { useNow } from "./hooks";
 import { bookingStatus, dayLabel, initials, money } from "./format";
 import {
   Btn,
@@ -39,16 +40,6 @@ export function BookingDrawer(props: { bookingId: string | null; initial?: BizBo
   if (!props.bookingId) return null;
   // A new booking starts with fresh drawer state.
   return <BookingDrawerInner key={props.bookingId} {...props} bookingId={props.bookingId} />;
-}
-
-/** The current time, refreshed every 30 seconds. */
-function useNow() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
 }
 
 function BookingDrawerInner({
