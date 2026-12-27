@@ -51,6 +51,15 @@ function TopSearch() {
 function ConsoleChrome({ children, name }: { children: React.ReactNode; name: string }) {
   const [navOpen, setNavOpen] = useState(false);
   const { list } = useAdminBusinesses();
+
+  // The console scrolls inside its own panes; stop the page behind it scrolling.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
   const waiting = list.filter((b) => businessStatus(b) === "in_review").length;
   const badges = { verify: waiting };
 

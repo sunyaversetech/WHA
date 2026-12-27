@@ -28,11 +28,10 @@ const TABS: { key: Tab; label: string; match: (b: AdminBusiness) => boolean }[] 
   { key: "sponsored", label: "Sponsored", match: (b) => !!b.isSponsor },
 ];
 
-const SuperAdminBusiness = () => {
-  const params = useSearchParams();
+function BusinessesScreen({ initialQ }: { initialQ: string }) {
   const { list, isPending, isError, refetch } = useAdminBusinesses();
   const [tab, setTab] = useState<Tab>("all");
-  const [q, setQ] = useState(params.get("q") ?? "");
+  const [q, setQ] = useState(initialQ);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const counts = useMemo(
@@ -98,6 +97,12 @@ const SuperAdminBusiness = () => {
       <BusinessDrawer key={openId ?? "none"} business={open} onClose={() => setOpenId(null)} />
     </>
   );
+}
+
+// ?q= comes from the top-bar search; a new search starts the screen afresh.
+const SuperAdminBusiness = () => {
+  const q = useSearchParams().get("q") ?? "";
+  return <BusinessesScreen key={q} initialQ={q} />;
 };
 
 export default SuperAdminBusiness;
