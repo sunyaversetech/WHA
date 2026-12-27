@@ -263,11 +263,15 @@ export default function SiteHeader() {
           href="/"
           aria-label="What’s Happening Australia home"
           className="flex shrink-0 items-center gap-2.5 text-wha-navy hover:text-wha-navy">
+          {/* A ready-sized 4 KB file served as is: the logo skips the image
+              optimiser, so a slow or stuck optimisation can never leave the
+              top bar blank or keep the page (and its tab) loading. */}
           <Image
-            src="/wha/logo.png"
+            src="/wha/logo-mark.png"
             alt=""
             width={68}
             height={36}
+            unoptimized
             priority
             className="h-8 w-auto md:h-9"
           />

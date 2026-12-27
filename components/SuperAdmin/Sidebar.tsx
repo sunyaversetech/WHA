@@ -29,7 +29,7 @@ const SuperAdminSidebar = ({
         <span
           aria-hidden="true"
           className="flex h-[34px] w-[46px] shrink-0 items-center justify-center rounded-[10px] bg-white">
-          <Image src="/wha/logo.png" alt="" width={36} height={19} className="h-[19px] w-auto" />
+          <Image src="/wha/logo-mark.png" alt="" width={36} height={19} unoptimized className="h-[19px] w-auto" />
         </span>
         <span className="flex flex-col leading-tight">
           <span className="font-display text-[15px] font-bold">WHA Admin</span>
