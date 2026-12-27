@@ -1,15 +1,16 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import DealsPageClient from "@/components/Deal/DealsPageClient";
-import { buildMetadata, SITE_NAME } from "@/lib/seo";
+import JsonLd from "@/components/SEO/JsonLd";
+import { breadcrumbJsonLd, buildMetadata, itemListJsonLd, SITE_NAME } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
 import { dealsQueryKey } from "@/lib/queries/deals-query";
 import { getDealsListData } from "@/server/lib/getDealsListData";
 import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
-  title: `Deals | ${SITE_NAME}`,
+  title: `Local Deals & Discounts in Australia | ${SITE_NAME}`,
   description:
-    "Find the best deals and offers from Nepali-owned businesses across Australia.",
+    "Current deals and discounts from local businesses across Australia — food, beauty, services and more. Redeem offers near you on What's Happening Australia.",
   path: "/deals",
 });
 
@@ -37,8 +38,16 @@ export default async function DealsPage({
   const data = await getDealsListData(params);
   queryClient.setQueryData(dealsQueryKey(params), toPlainObject(data));
 
+  const listItems = (Array.isArray(data?.data) ? data.data : [])
+    .filter((d: any) => d?.slug)
+    .map((d: any) => ({ name: d.title, path: `/deals/${d.slug}` }));
+
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Deals", path: "/deals" }])} />
+      {listItems.length > 0 && (
+        <JsonLd data={itemListJsonLd({ name: "Current deals", path: "/deals", items: listItems })} />
+      )}
       <DealsPageClient />
     </HydrationBoundary>
   );

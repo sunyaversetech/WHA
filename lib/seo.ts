@@ -251,3 +251,23 @@ export function truncateText(text: string | undefined | null, max: number) {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
+
+// City landing intent ("things to do in Canberra"). Only the cities the
+// site's city picker actually supports (CITY_COORDS) count, so a filter
+// URL like /events?city=canberra can safely be self-canonical while junk
+// values fall back to the unfiltered page.
+const SEO_CITIES: Record<string, string> = {
+  sydney: "Sydney",
+  melbourne: "Melbourne",
+  brisbane: "Brisbane",
+  perth: "Perth",
+  adelaide: "Adelaide",
+  canberra: "Canberra",
+  hobart: "Hobart",
+  darwin: "Darwin",
+};
+
+export function seoCity(param?: string | null): { slug: string; name: string } | null {
+  const slug = (param || "").toLowerCase().trim();
+  return SEO_CITIES[slug] ? { slug, name: SEO_CITIES[slug] } : null;
+}
