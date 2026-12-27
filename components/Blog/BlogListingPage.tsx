@@ -216,9 +216,10 @@ function OverlayTile({ post }: { post: BlogType }) {
   );
 }
 
-function SearchTile() {
+// Spans whatever the overlay tiles leave of the last row (12, 9 or 6).
+function SearchTile({ span = 6 }: { span?: number }) {
   return (
-    <article className={styles.tile} style={{ gridColumn: "span 6", gridRow: "span 2" }}>
+    <article className={styles.tile} style={{ gridColumn: `span ${span}`, gridRow: "span 2" }}>
       <Link href="/search" className="absolute inset-0 flex flex-col gap-3 bg-white p-[30px] text-left text-wha-navy hover:text-wha-navy">
         <span className={`${LABEL} flex items-center gap-2 text-wha-blue-dark`}>
           <span className="flex text-wha-blue">
@@ -387,7 +388,7 @@ export default function BlogListingPage({
             <WhatsOnTile />
             {slots[4] && <OverlayTile post={slots[4]} />}
             {slots[5] && <OverlayTile post={slots[5]} />}
-            <SearchTile />
+            <SearchTile span={12 - 3 * [slots[4], slots[5]].filter(Boolean).length} />
           </div>
           </div>
         ) : (

@@ -145,7 +145,7 @@ export default async function Page({ params }: Props) {
   };
 
   const crumbs = [{ name: "Stories", path: "/blog" }];
-  if (blog.category) crumbs.push({ name: blog.category, path: `/blog?category=${encodeURIComponent(blog.category)}` });
+  if (blog.category) crumbs.push({ name: blog.category, path: `/blog?${new URLSearchParams({ category: blog.category })}` });
   crumbs.push({ name: blog.title, path });
 
   return (

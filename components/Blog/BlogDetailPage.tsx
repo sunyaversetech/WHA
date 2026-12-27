@@ -50,7 +50,7 @@ export default function BlogDetailPage({
           </Link>
           {blog.category && (
             <Link
-              href={`/blog?category=${encodeURIComponent(blog.category)}`}
+              href={`/blog?${new URLSearchParams({ category: blog.category })}`}
               className="inline-flex h-[38px] items-center rounded-full px-2 capitalize text-wha-muted hover:text-wha-navy">
               {blog.category}
             </Link>
