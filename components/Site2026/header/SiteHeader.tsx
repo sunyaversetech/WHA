@@ -2,6 +2,7 @@
 
 import "../site2026.css";
 import { Suspense, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -262,11 +263,14 @@ export default function SiteHeader() {
           href="/"
           aria-label="What’s Happening Australia home"
           className="flex shrink-0 items-center gap-2.5 text-wha-navy hover:text-wha-navy">
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-wha-navy font-display text-[19px] font-extrabold text-white">
-            W
-          </span>
+          <Image
+            src="/wha/logo.png"
+            alt=""
+            width={68}
+            height={36}
+            priority
+            className="h-8 w-auto md:h-9"
+          />
           <span className="hidden font-display text-lg font-extrabold tracking-[-0.02em] xl:inline">
             What’s Happening
           </span>

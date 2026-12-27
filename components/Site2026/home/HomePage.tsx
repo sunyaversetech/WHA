@@ -191,9 +191,9 @@ export default function HomePage({ city, events, businesses }: Props) {
               Events worth leaving the house for, and local people worth booking. Find it, book it and go, all in
               one place.
             </p>
-            <div className="s26-word s26-w5 flex max-w-[600px] flex-col gap-3">
+            <div className="s26-word s26-w5 flex max-w-[600px] flex-col gap-5">
               <AskHeroButton />
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-3">
                 <Link
                   href={withCity("/search", city, { tab: "events" })}
                   className="s26-lift flex h-11 items-center rounded-full border-[1.5px] border-white/35 px-[18px] font-bold text-white hover:text-white">

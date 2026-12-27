@@ -224,9 +224,13 @@ export default function ForBusinessesPage() {
                 <h3 className="m-0 flex-1 font-display text-[19px] font-bold md:text-[22px]">{f.q}</h3>
                 <span
                   aria-hidden="true"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wha-navy text-xl text-white">
-                  <span className="group-open:hidden">+</span>
-                  <span className="hidden group-open:inline">−</span>
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wha-navy text-white">
+                  {/* Drawn, not typed: a + or − glyph sits off-centre
+                      because of the font's line height. */}
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M3 8h10" />
+                    <path d="M8 3v10" className="group-open:hidden" />
+                  </svg>
                 </span>
               </summary>
               <p className="m-0 mb-6 max-w-[760px] text-base leading-[1.7] text-wha-ink-2">{f.a}</p>
