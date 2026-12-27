@@ -338,17 +338,17 @@ export default function BizShell({ children }: { children: React.ReactNode }) {
         <main className="min-w-0 flex-1 px-4 py-5 lg:px-7 lg:py-6">
           {paused && biz?.pause ? (
             <div className="mb-5">
-            <Notice
-              tone="amber"
-              action={
-                canPause ? (
-                  <Btn size="sm" onClick={doResume} disabled={resume.isPending}>
-                    Resume
-                  </Btn>
-                ) : undefined
-              }>
-              Bookings are paused {pauseText(biz.pause)}. Clients can see your page but can’t book.
-            </Notice>
+              <Notice
+                tone="amber"
+                action={
+                  canPause ? (
+                    <Btn size="sm" onClick={doResume} disabled={resume.isPending}>
+                      Resume
+                    </Btn>
+                  ) : undefined
+                }>
+                Bookings are paused {pauseText(biz.pause)}. Clients can see your page but can’t book.
+              </Notice>
             </div>
           ) : null}
           {children}
