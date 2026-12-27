@@ -10,7 +10,7 @@ import { HeartIcon } from "../icons";
 // The heart on a card. Uses the site's existing favourites API (same calls
 // as the old cards); signed-out visitors get the sign-in dialog.
 
-type Kind = "Event" | "User";
+type Kind = "Event" | "User" | "Deal";
 
 export default function SaveButton({
   id,
@@ -29,8 +29,9 @@ export default function SaveButton({
   const { mutate, isPending } = useCreateFavroite();
   const { data: favs } = useGetUserFavroite();
 
+  const lists = (favs?.data ?? {}) as any;
   const list: { _id?: string }[] =
-    kind === "Event" ? (favs?.data?.events ?? []) : ((favs?.data as any)?.business ?? []);
+    (kind === "Event" ? lists.events : kind === "Deal" ? lists.deals : lists.business) ?? [];
   const saved = list.some((i) => String(i?._id ?? "") === String(id));
 
   const toggle = (e: React.MouseEvent) => {

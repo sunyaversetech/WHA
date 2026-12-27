@@ -14,7 +14,7 @@ export type PosterCardProps = {
   sub2?: string;
   price?: string;
   badge?: string | null;
-  save?: { id: string; kind: "Event" | "User" };
+  save?: { id: string; kind: "Event" | "User" | "Deal" };
   /** Heading level for the title inside a list (defaults to h3). */
   as?: "h2" | "h3";
   sizes?: string;

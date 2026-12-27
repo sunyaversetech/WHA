@@ -1,5 +1,5 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import BusinessesClientPage from "@/components/Business/BusinessPage";
+import ExplorePage from "@/components/Site2026/explore/ExplorePage";
 import { buildMetadata } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
 import { businessQueryKey } from "@/lib/queries/business-query";
@@ -29,9 +29,9 @@ export default async function BusinessesPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  // Same prefetch as app/page.tsx — identical client component, identical
-  // data needs. See its comment for why both businesses and events are
-  // prefetched regardless of which tab is active.
+  // Explore (2026 design) shows events and services together by default,
+  // so both lists are prefetched; the React Query keys match the client
+  // hooks in components/Site2026/explore/data.ts.
   const sp = await searchParams;
   const businessParams = {
     category: one(sp.category),
@@ -69,7 +69,7 @@ export default async function BusinessesPage({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <BusinessesClientPage />
+      <ExplorePage mode="search" />
     </HydrationBoundary>
   );
 }

@@ -1,5 +1,5 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import DealsPageClient from "@/components/Deal/DealsPageClient";
+import ExplorePage from "@/components/Site2026/explore/ExplorePage";
 import { buildMetadata, SITE_NAME } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
 import { dealsQueryKey } from "@/lib/queries/deals-query";
@@ -39,7 +39,7 @@ export default async function DealsPage({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <DealsPageClient />
+      <ExplorePage mode="deals" />
     </HydrationBoundary>
   );
 }

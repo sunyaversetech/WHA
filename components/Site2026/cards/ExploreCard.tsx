@@ -15,9 +15,11 @@ export type ExploreCardProps = {
   category?: string;
   eyebrow?: string;
   place?: string;
+  /** Show the map-pin icon before `place` (events and deals; off for ratings). */
+  pin?: boolean;
   price?: string;
   badge?: string | null;
-  save?: { id: string; kind: "Event" | "User" };
+  save?: { id: string; kind: "Event" | "User" | "Deal" };
   priority?: boolean;
 };
 
@@ -29,6 +31,7 @@ export default function ExploreCard({
   category,
   eyebrow,
   place,
+  pin = true,
   price,
   badge,
   save,
@@ -73,7 +76,7 @@ export default function ExploreCard({
           </h3>
           {place && (
             <span className="flex items-center gap-1.5 text-sm text-wha-muted">
-              <PinIcon className="shrink-0" />
+              {pin && <PinIcon className="shrink-0" />}
               <span className="truncate">{place}</span>
             </span>
           )}
