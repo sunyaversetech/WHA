@@ -130,6 +130,12 @@ function DetailsForm({ me, email }: { me: AccountMe; email: string }) {
     (Object.keys(dirtyFields) as (keyof Details)[]).forEach((k) => {
       body[k] = values[k];
     });
+    // The server rebuilds the full name from both parts, so send both
+    // whenever either changes (older accounts may have no first/last saved).
+    if (dirtyFields.first_name || dirtyFields.last_name) {
+      body.first_name = values.first_name;
+      body.last_name = values.last_name;
+    }
     if (Object.keys(body).length === 0) return;
     save.mutate(body, {
       onSuccess: (data) => {
@@ -244,7 +250,7 @@ function AddressForm({ location }: { location: string }) {
         form.reset({ location: values.location });
         toast.success("Address saved");
       },
-      onError: (error: any) => toast.error(error?.message || "Couldn't save your address"),
+      onError: () => toast.error("Couldn't save your address. Please try again."),
     });
   };
 
@@ -279,9 +285,9 @@ function DeleteAccount() {
       { id: session?.user?.id ?? "" },
       {
         onSuccess: () => signOut({ callbackUrl: "/" }),
-        onError: (error: any) => {
+        onError: () => {
           setBusy(false);
-          toast.error(error?.response?.data?.message || "Couldn't delete your account");
+          toast.error("Couldn't delete your account. Please try again.");
         },
       },
     );
