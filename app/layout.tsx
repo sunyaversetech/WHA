@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import NextTopLoader from "nextjs-toploader";
 
 import { Bricolage_Grotesque, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
-import { SITE_URL, SITE_NAME } from "@/lib/seo";
+import { SITE_URL, siteGraphJsonLd } from "@/lib/seo";
 import JsonLd from "@/components/SEO/JsonLd";
 import "./globals.css";
 import SessionWrapper from "@/components/Auth/SessionWrapper";
@@ -58,25 +58,6 @@ export const metadata: Metadata = {
   },
 };
 
-const ORGANIZATION_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: SITE_NAME,
-  url: SITE_URL,
-  logo: `${SITE_URL}/wha/logo2.png`,
-  sameAs: [
-    "https://www.instagram.com/whatshappening_australia",
-    "https://www.facebook.com/whatshappeningaustralia",
-  ],
-};
-
-const WEBSITE_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: SITE_NAME,
-  url: SITE_URL,
-};
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -88,8 +69,7 @@ export default function RootLayout({
         data-ui="page-root"
         className={`${jakarta.variable} ${bricolage.variable} ${jetbrains.variable} ${jakarta.className} antialiased bg-background overflow-y-scroll overflow-x-hidden`}>
         <NextTopLoader color="var(--primary)" showSpinner={false} height={3} />
-        <JsonLd data={ORGANIZATION_JSON_LD} />
-        <JsonLd data={WEBSITE_JSON_LD} />
+        <JsonLd data={siteGraphJsonLd()} />
         <ReactQueryContext>
           <CityFilterProvider>
             <SessionWrapper>
