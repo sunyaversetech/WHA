@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -253,6 +253,41 @@ function NewScheduleDisplay({
   );
 }
 
+/* ── Tabs ─────────────────────────────────────────────────────
+   The open tab lives in the URL hash (#reviews, #location…) so a tab can be
+   linked to and survives a reload. Reading it through useSyncExternalStore
+   keeps the server render (no hash) and the first client render in step:
+   both start on Services. */
+type BizTab = "services" | "team" | "reviews" | "photos" | "about" | "location";
+
+// Old in-page anchors map onto the tab that now holds that content.
+const HASH_TO_TAB: Record<string, BizTab> = {
+  services: "services",
+  events: "services",
+  deals: "services",
+  team: "team",
+  reviews: "reviews",
+  photos: "photos",
+  portfolio: "photos",
+  about: "about",
+  location: "location",
+};
+
+function subscribeHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+const readHash = () => window.location.hash.slice(1);
+const serverHash = () => "";
+
+function selectTab(tab: BizTab) {
+  const url = `${window.location.pathname}${window.location.search}#${tab}`;
+  // replaceState doesn't jump the page to the section; announce the change
+  // ourselves so the hash store picks it up.
+  window.history.replaceState(window.history.state, "", url);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
 function TeamCircle({ emp }: { emp: any }) {
   return (
     <div
@@ -328,6 +363,7 @@ export default function BusinessPage() {
   const [portfolioImagesExpanded, setPortfolioImagesExpanded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
+  const hash = useSyncExternalStore(subscribeHash, readHash, serverHash);
   const allImages = useMemo(() => {
     const imgs = data?.data?.venue_images ?? [];
     return imgs.length > 0 ? imgs : [data?.data?.image || "/placeholder.svg"];
@@ -428,6 +464,18 @@ export default function BusinessPage() {
 
   const ratingNum = avgRating ? Number(avgRating.toFixed(1)) : null;
 
+  // Team and Photos only appear when there is something to show.
+  const tabShown: Record<BizTab, boolean> = {
+    services: true,
+    team: teamMembers.length > 0,
+    reviews: true,
+    photos: venueImages.length > 0 || portfolioImages.length > 0,
+    about: true,
+    location: true,
+  };
+  const hashTab = HASH_TO_TAB[hash];
+  const activeTab: BizTab = hashTab && tabShown[hashTab] ? hashTab : "services";
+
   const MainContent = () => (
     <div>
       {/* {community.length > 0 && (
@@ -472,6 +520,16 @@ export default function BusinessPage() {
         </>
       )} */}
 
+      {/* Every panel stays in the HTML (inactive ones are only hidden), so
+          search engines and answer engines still read reviews, hours and
+          location; only the open tab is shown. */}
+      <div
+        role="tabpanel"
+        id="biz-panel-services"
+        aria-labelledby="biz-tab-services"
+        tabIndex={0}
+        hidden={activeTab !== "services"}
+        className="focus-visible:outline-none">
       <section id="services" className="scroll-mt-[120px]">
         <SecTitle>
           Services
@@ -538,10 +596,15 @@ export default function BusinessPage() {
         </>
       )}
 
-      {/* TEAM */}
-      {teamMembers.length > 0 && (
-        <>
-          <Divider />
+      </div>
+      {tabShown.team && (
+      <div
+        role="tabpanel"
+        id="biz-panel-team"
+        aria-labelledby="biz-tab-team"
+        tabIndex={0}
+        hidden={activeTab !== "team"}
+        className="focus-visible:outline-none">
           <section id="team" className="scroll-mt-[120px]">
             <SecTitle>Team</SecTitle>
             <div
@@ -557,11 +620,16 @@ export default function BusinessPage() {
               ))}
             </div>
           </section>
-        </>
-      )}
 
-      {/* REVIEWS */}
-      <Divider />
+      </div>
+      )}
+      <div
+        role="tabpanel"
+        id="biz-panel-reviews"
+        aria-labelledby="biz-tab-reviews"
+        tabIndex={0}
+        hidden={activeTab !== "reviews"}
+        className="focus-visible:outline-none">
       <section id="reviews" className="scroll-mt-[120px]">
         <BusinessReviewSection
           reviews={reviews?.data || []}
@@ -569,10 +637,17 @@ export default function BusinessPage() {
         />
       </section>
 
-      {/* VENUE PHOTOS */}
+      </div>
+      {tabShown.photos && (
+      <div
+        role="tabpanel"
+        id="biz-panel-photos"
+        aria-labelledby="biz-tab-photos"
+        tabIndex={0}
+        hidden={activeTab !== "photos"}
+        className="focus-visible:outline-none">
       {venueImages.length > 0 && (
         <>
-          <Divider />
           <section id="photos" className="scroll-mt-[120px]">
             <SecTitle>Venue photos</SecTitle>
             <div
@@ -635,7 +710,7 @@ export default function BusinessPage() {
       {/* PORTFOLIO */}
       {portfolioImages.length > 0 && (
         <>
-          <Divider />
+          {venueImages.length > 0 && <Divider />}
           <section id="portfolio" className="scroll-mt-[120px]">
             <SecTitle>Portfolio</SecTitle>
             <div
@@ -695,8 +770,15 @@ export default function BusinessPage() {
         </>
       )}
 
-      {/* OPENING TIMES + ADDITIONAL INFO */}
-      <Divider />
+      </div>
+      )}
+      <div
+        role="tabpanel"
+        id="biz-panel-about"
+        aria-labelledby="biz-tab-about"
+        tabIndex={0}
+        hidden={activeTab !== "about"}
+        className="focus-visible:outline-none">
       <section id="about" className="scroll-mt-[120px]">
         <div
           style={{
@@ -758,11 +840,20 @@ export default function BusinessPage() {
         </div>
       </section>
 
-      {/* LOCATION */}
-      <Divider />
+      </div>
+      <div
+        role="tabpanel"
+        id="biz-panel-location"
+        aria-labelledby="biz-tab-location"
+        tabIndex={0}
+        hidden={activeTab !== "location"}
+        className="focus-visible:outline-none">
       <section id="location" className="scroll-mt-[120px]" style={{ paddingBottom: 40 }}>
         <SecTitle>Location</SecTitle>
+        {/* Leaflet can't size itself inside a hidden panel, so the map only
+            mounts while this tab is open. */}
         {hasGeo ? (
+          activeTab === "location" && (
           <div style={{ borderRadius: 16, overflow: "hidden", height: 280 }}>
             <MapComponent
               latitude={biz.latitude}
@@ -770,6 +861,7 @@ export default function BusinessPage() {
               business={biz}
             />
           </div>
+          )
         ) : (
           <div
             style={{
@@ -819,6 +911,7 @@ export default function BusinessPage() {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 
@@ -953,19 +1046,30 @@ export default function BusinessPage() {
   /* ══════════════════════════════════════════════════════════
      RENDER
   ══════════════════════════════════════════════════════════ */
-  // In-page section links (the design's pill bar). Every section stays
-  // rendered, so these are anchors rather than tabs that hide content.
-  const sectionLinks = [
-    { id: "services", label: "Services", show: true },
-    { id: "events", label: "Events", show: events.length > 0 },
-    { id: "deals", label: "Deals", show: deals.length > 0 },
-    { id: "team", label: "Team", show: teamMembers.length > 0 },
-    { id: "reviews", label: "Reviews", show: true },
-    { id: "photos", label: "Photos", show: venueImages.length > 0 },
-    { id: "portfolio", label: "Portfolio", show: portfolioImages.length > 0 },
-    { id: "about", label: "About", show: true },
-    { id: "location", label: "Location", show: true },
-  ].filter((l) => l.show);
+  const tabs = (
+    [
+      { id: "services", label: "Services" },
+      { id: "team", label: "Team" },
+      { id: "reviews", label: "Reviews" },
+      { id: "photos", label: "Photos" },
+      { id: "about", label: "About" },
+      { id: "location", label: "Location" },
+    ] as { id: BizTab; label: string }[]
+  ).filter((t) => tabShown[t.id]);
+
+  // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
+  const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const i = tabs.findIndex((t) => t.id === activeTab);
+    let next = -1;
+    if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = tabs.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    selectTab(tabs[next].id);
+    document.getElementById(`biz-tab-${tabs[next].id}`)?.focus();
+  };
 
   const small = allImages.slice(1, 5);
   const hiddenCount = allImages.length - 1 - small.length;
@@ -1117,19 +1221,44 @@ export default function BusinessPage() {
           </div>
         </div>
 
-        {/* ── Section pills ── */}
-        <nav
-          aria-label="Business sections"
+        {/* ── Tabs ── */}
+        <div
+          role="tablist"
+          aria-label={`${name} sections`}
           className="s26-noscroll flex max-w-full gap-1.5 self-start overflow-x-auto rounded-[30px] border border-[#E8EDF5] bg-white p-1.5">
-          {sectionLinks.map((l) => (
-            <a
-              key={l.id}
-              href={`#${l.id}`}
-              className="flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-bold text-wha-navy hover:bg-wha-ice hover:text-wha-navy">
-              {l.label}
-            </a>
-          ))}
-        </nav>
+          {tabs.map((t) => {
+            const selected = t.id === activeTab;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`biz-tab-${t.id}`}
+                aria-selected={selected}
+                aria-controls={`biz-panel-${t.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectTab(t.id)}
+                onKeyDown={onTabKey}
+                className={cn(
+                  "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wha-blue",
+                  selected
+                    ? "bg-wha-navy text-white"
+                    : "text-wha-navy hover:bg-wha-ice",
+                )}>
+                {t.label}
+                {t.id === "reviews" && totalReviews > 0 && (
+                  <span
+                    className={cn(
+                      "text-xs font-semibold",
+                      selected ? "text-white/70" : "text-wha-muted",
+                    )}>
+                    {totalReviews}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* ══════════ MAIN CONTENT ══════════
