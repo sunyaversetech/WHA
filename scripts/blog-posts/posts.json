@@ -1,0 +1,99 @@
+[
+  {
+    "slug": "things-to-do-in-canberra-this-weekend",
+    "file": "things-to-do-in-canberra-this-weekend.html",
+    "title": "How to Find Things to Do in Canberra This Weekend",
+    "excerpt": "Where to see what's on in Canberra this weekend, the free national institutions worth visiting, which markets run on Saturday and Sunday, the big annual festivals, and a simple plan for a great weekend.",
+    "category": "Things to do",
+    "tags": ["Canberra", "things to do", "weekend", "markets", "free events", "ACT"],
+    "seo_description": "What's on in Canberra this weekend: free museums and galleries, Saturday and Sunday markets, big annual festivals and a simple plan for a great weekend.",
+    "seo_keywords": [
+      "things to do in Canberra this weekend",
+      "what's on in Canberra",
+      "Canberra weekend markets",
+      "free things to do in Canberra",
+      "Canberra events",
+      "Canberra festivals"
+    ],
+    "coverImage": "/og-image.png",
+    "coverImageIsPlaceholder": true
+  },
+  {
+    "slug": "free-and-cheap-things-to-do-in-australian-cities",
+    "file": "free-and-cheap-things-to-do-in-australian-cities.html",
+    "title": "Free and Cheap Things to Do in Australian Cities",
+    "excerpt": "Free galleries, botanic gardens, coastal walks, free trams and buses, parkrun and community festivals: a city-by-city guide to great days out in Australia that cost little or nothing.",
+    "category": "Things to do",
+    "tags": ["free things to do", "budget", "Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide"],
+    "seo_description": "Free and cheap things to do in Sydney, Melbourne, Brisbane, Canberra, Perth and Adelaide: free galleries, gardens, walks, transport and community events.",
+    "seo_keywords": [
+      "free things to do in Australia",
+      "cheap things to do this weekend",
+      "free things to do in Sydney",
+      "free things to do in Melbourne",
+      "free things to do in Brisbane",
+      "free galleries Australia",
+      "Melbourne Free Tram Zone"
+    ],
+    "coverImage": "/og-image.png",
+    "coverImageIsPlaceholder": true
+  },
+  {
+    "slug": "how-local-businesses-get-more-bookings-online",
+    "file": "how-local-businesses-get-more-bookings-online.html",
+    "title": "How Local Businesses in Australia Can Get More Bookings Online",
+    "excerpt": "A practical checklist for Australian salons, barbers, trades, health practitioners and event organisers: get found, turn your listing into bookings, cut no-shows, handle fees properly and use events and deals to win new customers.",
+    "category": "For businesses",
+    "tags": ["small business", "online bookings", "local business", "no-shows", "reviews", "WHA for businesses"],
+    "seo_description": "How Australian local businesses can get more online bookings: be found, list prices and availability, cut no-shows, get reviews and use events and deals.",
+    "seo_keywords": [
+      "get more bookings online",
+      "online booking for small business Australia",
+      "local business marketing Australia",
+      "reduce no-shows",
+      "Google Business Profile booking link",
+      "booking platform Australia"
+    ],
+    "coverImage": "/og-image.png",
+    "coverImageIsPlaceholder": true
+  },
+  {
+    "slug": "cultural-festivals-community-events-australia",
+    "file": "cultural-festivals-community-events-australia.html",
+    "title": "Cultural Festivals and Community Events in Australia: A Month-by-Month Guide",
+    "excerpt": "From Lunar New Year and Harmony Week to NAIDOC Week, Dashain, Tihar and Diwali: when Australia's cultural festivals and community events happen through the year, and how to find them near you.",
+    "category": "Festivals & culture",
+    "tags": ["festivals", "cultural events", "community events", "Diwali", "Dashain", "Tihar", "NAIDOC Week", "Lunar New Year"],
+    "seo_description": "A month-by-month guide to cultural festivals in Australia: Lunar New Year, Harmony Week, Holi, Nepali New Year, NAIDOC Week, Dashain, Tihar and Diwali.",
+    "seo_keywords": [
+      "cultural festivals in Australia",
+      "community events near me",
+      "multicultural festivals Australia",
+      "Diwali events Australia",
+      "Dashain and Tihar in Australia",
+      "NAIDOC Week events",
+      "festivals calendar Australia"
+    ],
+    "coverImage": "/og-image.png",
+    "coverImageIsPlaceholder": true
+  },
+  {
+    "slug": "family-friendly-weekend-activities-australia",
+    "file": "family-friendly-weekend-activities-australia.html",
+    "title": "Family-Friendly Weekend Activities in Australian Cities",
+    "excerpt": "Free museums and gardens, ticketed favourites worth booking ahead, junior parkrun, beach safety, rainy-day ideas and age-by-age tips for planning a family weekend in Australia's cities.",
+    "category": "Things to do",
+    "tags": ["family", "kids", "weekend", "free things to do", "school holidays"],
+    "seo_description": "Family-friendly weekend activities in Australian cities: free museums and gardens, junior parkrun, beaches, rainy-day ideas and tips for every age.",
+    "seo_keywords": [
+      "family friendly activities this weekend",
+      "things to do with kids",
+      "free things to do with kids Sydney",
+      "kids activities Canberra",
+      "family days out Australia",
+      "junior parkrun"
+    ],
+    "coverImage": "/og-image.png",
+    "coverImageIsPlaceholder": true
+  }
+]
