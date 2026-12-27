@@ -1,3 +1,15 @@
-import ProfilePage from "@/components/Profile/ProfilePage";
+import AccountShell from "@/components/Account/AccountShell";
+import AccountProfile from "@/components/Account/AccountProfile";
 
-export default ProfilePage;
+export const metadata = {
+  title: "Profile",
+  description: "Your name, photo, mobile and address.",
+};
+
+export default function ProfilePage() {
+  return (
+    <AccountShell>
+      <AccountProfile />
+    </AccountShell>
+  );
+}
