@@ -24,6 +24,8 @@ const EXCLUDED_EVENT_SLUGS = new Set(["houseparty"]);
 const STATIC_ROUTES = [
   { url: "", changeFrequency: "daily", priority: 1 },
   { url: "/events", changeFrequency: "hourly", priority: 0.9 },
+  // Business landing page (built in the 2026 redesign).
+  { url: "/for-businesses", changeFrequency: "monthly", priority: 0.7 },
   { url: "/privacy-policy", changeFrequency: "yearly", priority: 0.2 },
   { url: "/terms-and-conditions", changeFrequency: "yearly", priority: 0.2 },
   { url: "/terms-of-service", changeFrequency: "yearly", priority: 0.2 },
@@ -32,6 +34,13 @@ const STATIC_ROUTES = [
 // Sydney-local "today" as YYYY-MM-DD, matching the format dateRange.from/to
 // is stored in going forward (see lib/event-date.ts) — a plain string
 // comparison against that format sorts correctly without reparsing dates.
+// Absolute http(s) image URLs only — sitemap <image:loc> must be a full URL.
+function imagesOf(url: unknown): { images?: string[] } {
+  if (typeof url !== "string") return {};
+  if (url.startsWith("/")) return { images: [`${SITE_URL}${url}`] };
+  return /^https?:\/\//.test(url) ? { images: [url] } : {};
+}
+
 function todaySydney(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
 }
@@ -51,13 +60,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     await connectToDb();
     [events, deals, businesses, blogs] = await Promise.all([
-      Event.find({ archived: { $ne: true } }, "slug updatedAt dateRange").lean(),
-      Deal.find({ valid_till: { $gte: new Date() } }, "_id slug title updatedAt").lean(),
+      Event.find({ archived: { $ne: true } }, "slug updatedAt dateRange image").lean(),
+      Deal.find({ valid_till: { $gte: new Date() } }, "_id slug title updatedAt image").lean(),
       Business.find(
         withPublicVisibility({ category: "business", isblocked: { $ne: true }, deletedAt: null }),
-        "business_name slug updatedAt",
+        "business_name slug updatedAt image",
       ).lean(),
-      Blog.find({ status: "published" }, "slug updated_at").lean(),
+      Blog.find({ status: "published" }, "slug updated_at publishedAt coverImage").lean(),
     ]);
   } catch (err) {
     console.error("sitemap: DB fetch failed, falling back to static routes only", err);
@@ -79,6 +88,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: e.updatedAt,
     changeFrequency: "weekly",
     priority: 0.7,
+    ...imagesOf(e.image),
   }));
 
   const dealEntries: MetadataRoute.Sitemap = deals.map((d: any) => ({
@@ -86,6 +96,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: d.updatedAt,
     changeFrequency: "weekly",
     priority: 0.7,
+    ...imagesOf(d.image),
   }));
 
   const businessEntries: MetadataRoute.Sitemap = businesses
@@ -95,15 +106,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: b.updatedAt,
       changeFrequency: "weekly",
       priority: 0.6,
+      ...imagesOf(b.image),
     }));
 
   const blogEntries: MetadataRoute.Sitemap = blogs
     .filter((b: any) => b.slug)
     .map((b: any) => ({
       url: `${SITE_URL}/blog/${b.slug}`,
-      lastModified: b.updated_at,
-      changeFrequency: "weekly",
-      priority: 0.6,
+      lastModified: b.updated_at || b.publishedAt,
+      changeFrequency: "monthly",
+      priority: 0.7,
+      ...imagesOf(b.coverImage),
     }));
 
   const newest = (dates: (Date | string | undefined)[]) =>
@@ -142,6 +155,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         ]
       : [];
 
+  // One sitemap file holds up to 50,000 URLs. WHA is far below that; if it
+  // ever gets close, move to generateSitemaps() (one file per content
+  // type) plus a sitemap index. Until then the cap keeps the file valid.
   return [
     ...staticEntries,
     ...dealsHubEntry,
@@ -150,5 +166,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...dealEntries,
     ...businessEntries,
     ...blogEntries,
-  ];
+  ].slice(0, 50000);
 }

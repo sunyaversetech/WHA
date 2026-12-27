@@ -1,72 +1,77 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { CalendarDays } from "lucide-react";
-import { BlogType } from "@/services/blog.service";
-import { readingTimeFromHtml } from "./reading-time";
+import type { BlogType } from "@/services/blog.service";
+import { blogImage, formatBlogDate, toIsoDate } from "./content";
+import styles from "./blog.module.css";
 
+// Shared meta line: "Category · 6 min read" (minutes only when known).
+export function metaLine(blog: Pick<BlogType, "category">, minutes?: number) {
+  return [blog.category, minutes ? `${minutes} min read` : null].filter(Boolean).join(" · ");
+}
+
+export function ArrowIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+// Tall story card (design: topic grid and "Keep reading").
 export default function BlogCard({
   blog,
-  index = 0,
-  priority = false,
+  minutes,
+  headingLevel = "h3",
 }: {
   blog: BlogType;
-  index?: number;
-  priority?: boolean;
+  minutes?: number;
+  headingLevel?: "h2" | "h3";
 }) {
+  const img = blogImage(blog.coverImage);
   const date = blog.publishedAt || blog.created_at;
-  const dateLabel = date
-    ? new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" }).format(
-        new Date(date),
-      )
-    : "";
-
+  const Heading = headingLevel;
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.45, delay: Math.min(index, 6) * 0.06, ease: "easeOut" }}
-      className="group flex flex-col">
-      <Link href={`/blog/${blog.slug}`} className="flex flex-col">
-        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted">
+    <article className={`${styles.card} h-[440px] sm:h-[470px]`}>
+      <Link
+        href={`/blog/${blog.slug}`}
+        className="absolute inset-0 flex flex-col p-2.5 text-left text-wha-navy hover:text-wha-navy">
+        <span className="relative min-h-0 flex-1 overflow-hidden rounded-[22px] bg-wha-ice">
           <Image
-            src={blog.coverImage || "/placeholder.svg"}
-            alt={blog.title}
+            src={img.src}
+            unoptimized={img.unoptimized}
+            alt=""
             fill
-            priority={priority}
-            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 400px"
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 460px"
+            className={`${styles.zoom} object-cover`}
           />
-          {blog.category && (
-            <span className="absolute left-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-primary shadow-sm backdrop-blur">
-              {blog.category}
-            </span>
-          )}
-        </div>
-        <div className="pt-4">
-          <h3 className="line-clamp-2 text-lg font-semibold leading-snug text-foreground transition-colors group-hover:text-secondary">
+        </span>
+        <span className="flex flex-col gap-2 px-3 pb-2.5 pt-[18px]">
+          <span className="font-label text-[11px] font-semibold uppercase tracking-[1.2px] text-wha-blue-dark">
+            {metaLine(blog, minutes)}
+          </span>
+          <Heading className="line-clamp-2 font-display text-2xl font-extrabold leading-[1.1] tracking-[-0.02em]">
             {blog.title}
-          </h3>
-          <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-            {blog.excerpt}
-          </p>
-          <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <CalendarDays size={13} />
-              {dateLabel}
-            </span>
-            {blog.content && (
+          </Heading>
+          <span className="text-[13px] text-wha-muted">
+            {blog.author?.name || "WHA Team"}
+            {date && (
               <>
-                <span>•</span>
-                <span>{readingTimeFromHtml(blog.content)} min read</span>
+                {" · "}
+                <time dateTime={toIsoDate(date)}>{formatBlogDate(date)}</time>
               </>
             )}
-          </div>
-        </div>
+          </span>
+        </span>
       </Link>
-    </motion.article>
+    </article>
   );
 }

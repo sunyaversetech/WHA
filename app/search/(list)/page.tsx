@@ -12,9 +12,9 @@ import { toPlainObject } from "@/lib/serialize";
 // there instead of creating duplicate-content signals for Google, and
 // reuse its title/description/OG rather than the old, disagreeing copy.
 export const metadata = buildMetadata({
-  title: "Nepali Events & Businesses in Australia | What's Happening Australia",
+  title: "What's Happening Australia — Events, Things to Do & Local Businesses",
   description:
-    "Discover upcoming Nepali concerts, festivals and community events near you, plus Nepali-owned businesses and deals across Australia.",
+    "Things to do in Canberra, Sydney and across Australia: concerts, festivals, Nepali and multicultural community events, local businesses to book, and deals.",
   path: "/",
 });
 
