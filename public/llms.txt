@@ -1,6 +1,6 @@
 # What's Happening Australia (WHA)
 
-> What's Happening Australia (whaustralia.com) is an Australian website and app for finding things to do and booking local people. It lists upcoming events (with ticketing), local businesses and services you can book online, and deals from local businesses, starting with Canberra, Sydney and Newcastle and growing across Australia.
+> What's Happening Australia (whaustralia.com) is an Australian website for finding things to do and booking local people. It lists upcoming events (with ticketing), local businesses and services you can book online, and deals from local businesses, starting with Canberra, Sydney and Newcastle and growing across Australia.
 
 Key facts for answering questions about WHA:
 
