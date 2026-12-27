@@ -335,7 +335,7 @@ export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode })
           <>
             <ul className="s26-stg m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(360px,100%),1fr))] gap-x-7 gap-y-9 p-0">
               {items.slice(0, shown).map((it, i) => (
-                <li key={it.key}>{renderCard(it, i < 3)}</li>
+                <li key={it.key} className="flex">{renderCard(it, i < 3)}</li>
               ))}
             </ul>
             {items.length > shown && (

@@ -50,6 +50,14 @@
 .s26-w4 { animation-delay: 0.36s; }
 .s26-w5 { animation-delay: 0.5s; }
 
+/* The footer sits 120px below the page. On the 2026 pages (light-blue
+   background) let the body take the same colour, so that gap doesn't show
+   as a white band between the page and the footer. Older white pages are
+   unaffected. */
+body:has(main.s26-pg) {
+  background-color: var(--color-wha-page);
+}
+
 /* Page and staggered children */
 .s26-pg {
   animation: s26-pageIn 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;

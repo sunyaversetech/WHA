@@ -38,8 +38,8 @@ export default function ExploreCard({
   priority,
 }: ExploreCardProps) {
   return (
-    <article className="s26-ecard">
-      <Link href={href} className="flex w-full flex-col text-left text-wha-navy hover:text-wha-navy">
+    <article className="s26-ecard flex w-full flex-col">
+      <Link href={href} className="flex w-full flex-1 flex-col text-left text-wha-navy hover:text-wha-navy">
         <span className="s26-lazy relative block aspect-[16/11] overflow-hidden rounded-[22px]">
           {image && (
             <Image
@@ -65,7 +65,7 @@ export default function ExploreCard({
             </span>
           )}
         </span>
-        <span className="flex flex-col gap-2 px-3 pt-5">
+        <span className="flex flex-col gap-2 px-3 pb-[18px] pt-5">
           {eyebrow && (
             <span className="font-label text-xs font-semibold uppercase tracking-[1px] text-wha-blue-dark">
               {eyebrow}
@@ -81,7 +81,7 @@ export default function ExploreCard({
             </span>
           )}
         </span>
-        <span className="mx-3 mb-1.5 mt-[18px] flex items-center gap-3 border-t border-[#EEF1F6] pt-4">
+        <span className="mx-3 mb-1.5 mt-auto flex items-center gap-3 border-t border-[#EEF1F6] pt-4">
           <span className="flex-1 font-display text-[19px] font-extrabold tracking-[-0.01em]">{price || "\u00A0"}</span>
           <span
             aria-hidden="true"
