@@ -2,16 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { use } from "react";
-import {
-  Calendar,
-  Check,
-  ArrowLeft,
-  MapPin,
-  Loader2,
-  ExternalLink,
-  Clock,
-  Ticket,
-} from "lucide-react";
+import { Check, MapPin, Loader2, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -25,21 +16,29 @@ import {
 } from "@/services/redeemandverify.service";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
 import StripeCheckout from "../Stripe/CheckOut";
-import { Button } from "../ui/button";
+import { CONTAINER, UNDER_HEADER } from "../Site2026/layout";
 
 function isPromise<T>(value: any): value is Promise<T> {
   return !!value && typeof value.then === "function";
 }
 
 function DealDetailSkeleton() {
+  const block = "s26-sk rounded-2xl bg-[#E9EEF6]";
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4 gap-4">
-      <Skeleton className="h-80 w-full max-w-2xl rounded-2xl" />
-      <Skeleton className="h-32 w-full max-w-2xl rounded-2xl" />
-      <Skeleton className="h-24 w-full max-w-2xl rounded-2xl" />
+    <div aria-busy="true" aria-label="Loading deal" className="bg-wha-page">
+      <div className={`relative h-[460px] bg-wha-navy md:h-[560px] ${UNDER_HEADER}`}>
+        <div className={`${CONTAINER} absolute inset-x-0 bottom-10 flex flex-col gap-4 md:bottom-14`}>
+          <span className="s26-sk h-14 w-[min(600px,90%)] rounded-2xl bg-white/15 md:h-20" />
+          <span className="s26-sk h-10 w-60 rounded-full bg-white/15" />
+        </div>
+      </div>
+      <div className={`${CONTAINER} flex flex-col gap-4 py-10`}>
+        <span className={`${block} h-9 w-56`} />
+        <span className={`${block} h-4 w-full`} />
+        <span className={`${block} h-4 w-3/4`} />
+      </div>
     </div>
   );
 }
@@ -158,32 +157,21 @@ export default function DealDetailPage({ params }: { params: { id: string } }) {
   const isVerified = redemptionResult?.status === "verified";
   const isClaimed = redemptionResult?.success && !isVerified;
 
-  return (
-    <div className="min-h-screen bg-white">
-      <div className="sticky top-0 z-30 bg-white border-b border-gray-100 shadow-sm ">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-3">
-          <Link
-            href="/deals"
-            className="flex items-center justify-center w-9 h-9 rounded-full border border-gray-200 bg-white hover:bg-gray-50 transition active:scale-95"
-            aria-label="Back to deals"
-          >
-            <ArrowLeft className="h-4 w-4 text-gray-600" />
-          </Link>
-          <h1 className="text-sm font-semibold text-gray-700 truncate">
-            {deal.data.title}
-          </h1>
-        </div>
-      </div>
+  const d = deal.data;
+  const finalPrice = d.price
+    ? (d.price - (d.price * d.discount_percentage) / 100).toFixed(2)
+    : null;
+  const chip =
+    "flex h-10 items-center rounded-full bg-white/[0.14] px-4 text-sm font-bold backdrop-blur-[10px]";
+  const h2 =
+    "m-0 font-display text-[28px] font-extrabold tracking-[-0.02em] md:text-[34px]";
 
+  return (
+    <div className="s26-pg bg-wha-page pb-16 text-wha-navy">
       {isModalOpen && (
         <StripeCheckout
-          dealId={deal.data._id}
-          price={
-            (
-              deal.data.price -
-              (deal.data.price * deal.data.discount_percentage) / 100
-            ).toFixed(2) || ""
-          }
+          dealId={d._id}
+          price={finalPrice || ""}
           onClose={() => setIsModalOpen(false)}
           onSuccess={(id: string) => {
             finalizeRedemption(id);
@@ -192,243 +180,181 @@ export default function DealDetailPage({ params }: { params: { id: string } }) {
           setQuantity={setQuantity}
         />
       )}
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-4 mt-5">
-        <div className="relative bg-white rounded-2xl shadow-md overflow-visible">
-          {deal.data.discount_percentage > 0 && (
-            <div className="absolute top-2 left-2 z-10 flex flex-col items-center justify-center">
-              <div className="bg-green-600 text-white text-[10px] font-black w-fit h-7 p-2 rounded-md shadow-xl border-2 border-white flex flex-col items-center justify-center leading-tight uppercase text-center">
-                <span className="text-xs md:text-md">
-                  {deal.data.discount_percentage}% OFF
-                </span>
-                {/* <span>OFF</span> */}
-              </div>
-            </div>
-          )}
+
+      {/* ── Hero ── */}
+      <section
+        aria-labelledby="deal-title"
+        className={`relative h-[460px] overflow-hidden bg-wha-navy text-white md:h-[560px] ${UNDER_HEADER}`}>
+        <span className="s26-lazy absolute inset-0">
           <Image
-            src={deal?.data?.image || "/placeholder.png"}
-            alt={deal.data.title}
-            width={1000}
-            height={1000}
+            src={d.image || "/placeholder.png"}
+            alt={d.title}
+            fill
+            priority
             sizes="100vw"
-            className="w-full h-80 object-cover rounded-t-2xl mb-5"
+            className="object-cover"
           />
-          <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-gray-50 border border-gray-100 z-10" />
-          <div className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-5 h-5 rounded-full bg-gray-50 border border-gray-100 z-10" />
+        </span>
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,30,58,0.25)_0%,rgba(5,30,58,0.2)_40%,rgba(5,30,58,0.92)_100%)]"
+        />
+        <div className={`${CONTAINER} absolute inset-x-0 bottom-10 flex flex-col gap-4 md:bottom-14`}>
+          <Link
+            href="/deals"
+            className="s26-word flex h-[38px] items-center self-start rounded-full bg-white/[0.14] px-4 text-[13px] font-bold text-white backdrop-blur-[10px] hover:text-white">
+            ‹ Deals
+          </Link>
+          <h1
+            id="deal-title"
+            className="s26-big m-0 max-w-[1000px] font-display text-[clamp(38px,6vw,84px)] font-extrabold leading-[0.95] tracking-[-0.04em]">
+            <span className="s26-word s26-w2">{d.title}</span>
+          </h1>
+          <ul className="s26-word s26-w3 m-0 flex list-none flex-wrap gap-2.5 p-0">
+            {d.discount_percentage > 0 && (
+              <li className={`${chip} bg-wha-green/90`}>{d.discount_percentage}% off</li>
+            )}
+            {d.valid_till && (
+              <li className={chip}>Until {formatDate(d.valid_till, "d MMM yyyy")}</li>
+            )}
+            {d.user?.business_name && <li className={chip}>{d.user.business_name}</li>}
+          </ul>
+        </div>
+      </section>
 
-          <div className="p-6 sm:p-8 md:-mt-7">
-            <h2 className="text-2xl flex flex-wrap justify-between items-start sm:text-3xl font-bold text-gray-900 leading-tight mb-2">
-              <span className="flex-1 mr-4">{deal.data.title}</span>
+      <div className={`${CONTAINER} flex flex-col items-start gap-14 pt-10 lg:flex-row lg:pt-14`}>
+        {/* ── Claim card ── */}
+        <aside
+          aria-labelledby="deal-claim-title"
+          className="s26-pop order-first flex w-full flex-col gap-4 rounded-[30px] bg-white p-7 shadow-[0_30px_80px_rgba(5,30,58,0.16)] lg:sticky lg:top-[100px] lg:order-last lg:-mt-[140px] lg:w-[400px] lg:shrink-0">
+          <h2 id="deal-claim-title" className="m-0 font-display text-[28px] font-extrabold">
+            Get this deal
+          </h2>
+          <p className="m-0 flex items-baseline gap-3">
+            <span className="font-display text-[34px] font-extrabold">
+              {finalPrice ? `A$${finalPrice}` : "Free"}
+            </span>
+            {d.discount_percentage > 0 && d.price > 0 && (
+              <span className="text-lg text-wha-muted line-through">
+                <span className="sr-only">Was </span>A${d.price}
+              </span>
+            )}
+          </p>
 
-              <div className="flex flex-col items-end">
-                <div className="flex items-center gap-2">
-                  {deal.data.discount_percentage > 0 ? (
-                    <>
-                      <span className="text-gray-400 line-through text-lg font-medium">
-                        ${deal.data.price}
-                      </span>
-                      <span className="text-blue-600">
-                        {deal.data.price
-                          ? ` $${(
-                              deal.data.price -
-                              (deal.data.price *
-                                deal.data.discount_percentage) /
-                                100
-                            ).toFixed(2)} AUD`
-                          : "Free"}
-                      </span>
-                    </>
-                  ) : (
-                    <span>
-                      {deal.data.price && deal.data.price > 0
-                        ? `$${deal.data.price} AUD`
-                        : "Free"}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </h2>
-            <p className="text-gray-500 text-base leading-relaxed mb-6">
-              {deal.data.description}
-            </p>
+          {isClaimed ? (
+            <div className="flex flex-col items-center gap-3 rounded-[22px] bg-[#E9F7EF] px-6 py-7 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-wha-green">
+                <Check className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="m-0 font-bold">Your ticket is ready.</p>
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard/tickets")}
+                className="s26-lift flex h-11 items-center justify-center rounded-full border-[1.5px] border-wha-navy bg-white px-6 text-sm font-bold text-wha-navy">
+                View ticket
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleRedeemClick}
+                disabled={isPending || isPendingMultiple}
+                className="s26-lift flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-wha-navy px-[26px] text-[15px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60">
+                {isPending || isPendingMultiple ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Claiming…
+                  </>
+                ) : (
+                  <>
+                    <Ticket className="h-5 w-5" aria-hidden="true" />
+                    {finalPrice ? `Claim for A$${finalPrice}` : "Claim for free"}
+                  </>
+                )}
+              </button>
+              <p className="m-0 text-[13px] text-wha-muted">
+                Tap to claim your exclusive offer.
+              </p>
+            </>
+          )}
 
-            {/* Business card */}
-            {/* {deal.data.user && (
-              <Link
-                href={`/businesses/${slug}`}
-                className="flex items-center gap-4 p-4 rounded-xl border border-gray-100 bg-gray-50 hover:bg-blue-50 hover:border-blue-100 transition group mb-6">
-                <div className="relative w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden border border-gray-200 bg-white">
-                  <Image
-                    fill
-                    src={deal.data.user.image || "/placeholder.svg"}
-                    alt={deal.data.user.business_name || "Business"}
-                    className="object-cover"
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-base font-semibold text-gray-900 group-hover:text-blue-600 transition truncate">
-                    {deal.data.user.business_name}
-                  </p>
-                  {(deal.data.user.location || deal.data.user.city) && (
-                    <p className="flex items-center gap-1 text-sm text-gray-500 mt-0.5">
-                      <MapPin className="h-3.5 w-3.5 flex-shrink-0" />
-                      {deal.data.user.location || deal.data.user.city}
-                    </p>
-                  )}
-                </div>
-                <ExternalLink className="h-4 w-4 text-gray-300 group-hover:text-blue-400 transition flex-shrink-0" />
-              </Link>
-            )} */}
-
-            <div className="border-t-2 border-dashed border-gray-200 my-6" />
-
-            {isClaimed ? (
-              <div className="flex flex-col items-center gap-3 rounded-xl bg-green-50 border border-green-200 px-6 py-8 text-center">
-                <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                  <Check className="h-6 w-6 text-green-600" />
-                </div>
-                <p className="text-lg font-bold text-black">
-                  Your Ticket is ready click the link below to view it!
-                </p>
-                <Button
-                  onClick={() => router.push("/dashboard/tickets")}
-                  variant={"outline"}
-                  className="text-sm p-2 w-40 font-bold  text-green-600 max-w-xs"
-                >
-                  Ticket
-                </Button>
-              </div>
-            ) : (
-              /* Not yet claimed */
-              <div className="flex flex-col items-center gap-3">
-                {/* <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl mb-4 border border-gray-100">
-                  <span className="font-semibold text-gray-700">Quantity</span>
-                  <div className="flex items-center gap-4">
-                    <button
-                      onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                      className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center bg-white">
-                      -
-                    </button>
-                    <span
-                      className="text-lg font-bold"
-                      style={{ color: "#051e3a" }}>
-                      {quantity}
-                    </span>
-                    <button
-                      onClick={() => setQuantity(quantity + 1)}
-                      className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center bg-white">
-                      +
-                    </button>
-                  </div>
-                </div> */}
-                <Button
-                  onClick={handleRedeemClick}
-                  variant={"outline"}
-                  disabled={isPending || isPendingMultiple}
-                  className="w-full"
-                >
-                  {isPending || isPendingMultiple ? (
-                    <>
-                      <Loader2 className="h-5 w-5 animate-spin" /> Claiming…
-                    </>
-                  ) : (
-                    <>
-                      <Ticket className="h-5 w-5" />
-                      {deal.data.price
-                        ? `$ ${(
-                            deal.data.price -
-                            (deal.data.price * deal.data.discount_percentage) /
-                              100
-                          ).toFixed(2)}`
-                        : "Free"}{" "}
-                    </>
-                  )}
-                </Button>
-                <p className="text-gray-400 text-xs">
-                  Tap to claim your exclusive offer
-                </p>
+          <dl className="m-0 flex flex-col gap-2.5 border-t border-[#EDF0F6] pt-4 text-sm">
+            {d.valid_till && (
+              <div className="flex gap-2">
+                <dt className="w-16 shrink-0 text-wha-muted">Valid</dt>
+                <dd className="m-0 font-semibold">
+                  Until {formatDate(d.valid_till, "EEEE, dd MMM yyyy")}
+                </dd>
               </div>
             )}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8 space-y-4">
-          <h3 className="text-base font-bold text-gray-900">
-            Deal Information
-          </h3>
-
-          {deal.data.valid_till && (
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-green-50 flex items-center justify-center flex-shrink-0">
-                <Calendar className="h-4 w-4 text-green-600" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-400 font-medium uppercase tracking-wider">
-                  Valid Until
-                </p>
-                <p className="text-sm font-semibold text-gray-800 mt-0.5">
-                  {formatDate(deal.data.valid_till, "EEEE, dd MMM yyyy")}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center flex-shrink-0">
-              <Clock className="h-4 w-4 text-blue-500" />
-            </div>
-            <div>
-              <p className="text-xs text-gray-400 font-medium uppercase tracking-wider">
-                Status
-              </p>
-              <p className="text-sm font-semibold text-gray-800 mt-0.5">
+            <div className="flex gap-2">
+              <dt className="w-16 shrink-0 text-wha-muted">Status</dt>
+              <dd className="m-0 font-semibold">
                 {isVerified
                   ? "Used"
                   : isClaimed
                     ? "Claimed — pending verification"
                     : "Available to claim"}
-              </p>
+              </dd>
             </div>
-          </div>
+          </dl>
+        </aside>
 
-          {deal.data.terms_for_the_deal && (
-            <div className="mt-8">
-              <h3 className="text-base font-bold text-gray-900 mb-3">
-                Terms &amp; Conditions
-              </h3>
-              <p className="text-sm text-gray-500 leading-relaxed">
-                {deal.data.terms_for_the_deal}
+        {/* ── Details ── */}
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-12 pb-10">
+          <section aria-labelledby="deal-about" className="s26-rv flex flex-col gap-3.5">
+            <h2 id="deal-about" className={h2}>
+              About this deal
+            </h2>
+            <p className="m-0 whitespace-pre-line text-[17px] leading-[1.7] text-[#253247] md:text-lg">
+              {d.description}
+            </p>
+          </section>
+
+          {d.terms_for_the_deal && (
+            <section aria-labelledby="deal-terms" className="s26-rv flex flex-col gap-3.5">
+              <h2 id="deal-terms" className={h2}>
+                Terms &amp; conditions
+              </h2>
+              <p className="m-0 whitespace-pre-line rounded-[22px] border border-[#E8EDF5] bg-white p-5 text-[15px] leading-relaxed text-[#253247]">
+                {d.terms_for_the_deal}
               </p>
-            </div>
+            </section>
           )}
-        </div>
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8 space-y-4">
-          <h3>Business</h3>
-          {deal.data.user && (
-            <Link
-              href={`/businesses/${slug}`}
-              className="flex items-center gap-4 p-4 rounded-xl border border-gray-100 bg-gray-50 hover:bg-blue-50 hover:border-blue-100 transition group mb-6"
-            >
-              <div className="relative w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden border border-gray-200 bg-white">
-                <Image
-                  fill
-                  src={deal.data.user.image || "/placeholder.svg"}
-                  alt={deal.data.user.business_name || "Business"}
-                  className="object-cover"
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-base font-semibold text-gray-900 group-hover:text-blue-600 transition truncate">
-                  {deal.data.user.business_name}
-                </p>
-                {(deal.data.user.location || deal.data.user.city) && (
-                  <p className="flex items-center gap-1 text-sm text-gray-500 mt-0.5">
-                    <MapPin className="h-3.5 w-3.5 flex-shrink-0" />
-                    {deal.data.user.location || deal.data.user.city}
-                  </p>
-                )}
-              </div>
-              <ExternalLink className="h-4 w-4 text-gray-300 group-hover:text-blue-400 transition flex-shrink-0" />
-            </Link>
+
+          {d.user && (
+            <section aria-labelledby="deal-business" className="s26-rv flex flex-col gap-3.5">
+              <h2 id="deal-business" className={h2}>
+                Business
+              </h2>
+              <Link
+                href={`/businesses/${slug}`}
+                className="s26-lift flex items-center gap-4 rounded-[22px] border border-[#E8EDF5] bg-white p-5 text-wha-navy hover:text-wha-navy">
+                <span className="s26-lazy relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl">
+                  <Image
+                    fill
+                    src={d.user.image || "/placeholder.svg"}
+                    alt=""
+                    sizes="64px"
+                    className="object-cover"
+                  />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-display text-xl font-bold">
+                    {d.user.business_name}
+                  </span>
+                  {(d.user.location || d.user.city) && (
+                    <span className="flex items-center gap-1 text-sm text-wha-ink-2">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {d.user.location || d.user.city}
+                    </span>
+                  )}
+                </span>
+                <span aria-hidden="true" className="text-lg font-bold text-wha-blue-dark">
+                  ›
+                </span>
+              </Link>
+            </section>
           )}
         </div>
       </div>
