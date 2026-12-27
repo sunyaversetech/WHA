@@ -10,6 +10,7 @@ import {
   Briefcase,
   Search,
   ChevronRight,
+  CalendarCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BusinessHoursForm } from "./OperatingHours";
@@ -20,6 +21,8 @@ import LocationSettings from "./LocationSettings";
 import VenueImagesSettings from "./VenueImagesSettings";
 import PortfolioSettings from "./PortfolioSettings";
 import SeoSettings from "./SeoSettings";
+import BookingSettings from "../v2026/BookingSettings";
+import { PageHeader } from "../v2026/ui";
 
 const TABS = [
   {
@@ -27,6 +30,12 @@ const TABS = [
     label: "Profile",
     icon: User,
     desc: "Photo, email, phone & community",
+  },
+  {
+    id: "bookings",
+    label: "Bookings",
+    icon: CalendarCheck,
+    desc: "Booking rules, cancellations & pausing",
   },
   {
     id: "schedule",
@@ -74,19 +83,17 @@ export default function Settings() {
   return (
     <div className="min-h-screen max-w-7xl mx-auto">
       <div className="">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-[#051e3a]">
-            Business Settings
-          </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage your business profile, schedule, location and more.
-          </p>
+        <div className="mb-6">
+          <PageHeader
+            title="Settings"
+            sub="How your business runs on WHA"
+          />
         </div>
 
         <div className="flex gap-6 items-start">
-          <aside className="hidden md:flex flex-col w-64 shrink-0 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-100">
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+          <nav aria-label="Settings sections" className="hidden md:flex flex-col w-64 shrink-0 bg-white rounded-2xl border border-[#E8EDF5] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#EDF0F6]">
+              <p className="font-label text-xs font-semibold text-wha-muted uppercase tracking-[1.2px]">
                 Settings
               </p>
             </div>
@@ -96,12 +103,14 @@ export default function Settings() {
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  aria-current={isActive ? "true" : undefined}
                   onClick={() => setActive(tab.id)}
                   className={cn(
-                    "flex items-center gap-3 px-4 py-3.5 text-left w-full transition-colors border-l-[3px]",
+                    "flex items-center gap-3 px-4 py-3.5 text-left w-full transition-colors border-l-[3px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wha-blue",
                     isActive
-                      ? "border-[#051e3a] bg-[#051e3a]/5"
-                      : "border-transparent hover:bg-gray-50",
+                      ? "border-wha-navy bg-wha-ice-2"
+                      : "border-transparent hover:bg-[#F7F9FE]",
                   )}>
                   <div
                     className={cn(
@@ -131,7 +140,7 @@ export default function Settings() {
                 </button>
               );
             })}
-          </aside>
+          </nav>
 
           <div className="flex-1 min-w-0 space-y-4">
             {/* ── MOBILE TABS ── */}
@@ -142,12 +151,14 @@ export default function Settings() {
                 return (
                   <button
                     key={tab.id}
+                    type="button"
+                    aria-current={isActive ? "true" : undefined}
                     onClick={() => setActive(tab.id)}
                     className={cn(
-                      "flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-semibold whitespace-nowrap border transition-colors shrink-0",
+                      "flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-colors shrink-0",
                       isActive
-                        ? "bg-[#051e3a] text-white border-[#051e3a]"
-                        : "bg-white text-gray-600 border-gray-200",
+                        ? "bg-wha-navy text-white border-wha-navy"
+                        : "bg-white text-wha-navy border-wha-line",
                     )}>
                     <Icon size={13} />
                     {tab.label}
@@ -158,6 +169,7 @@ export default function Settings() {
 
             {/* ── CONTENT PANEL ── */}
             {active === "profile" && <ProfileSettings />}
+            {active === "bookings" && <BookingSettings />}
             {active === "schedule" && (
               <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
                 <div className="mb-5">

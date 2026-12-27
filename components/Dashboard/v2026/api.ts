@@ -248,6 +248,17 @@ export function usePauseBookings() {
   });
 }
 
+/** PATCH /businesses/:id with any fields server/lib/businessInput.ts parsePatch accepts. */
+export function usePatchBusiness() {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      mobile<{ business: BusinessDetail }>(base(id!), { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: (d) => qc.setQueryData([KEY, "business", id], d.business),
+  });
+}
+
 export function useReport(tab: string, range: string, enabled = true) {
   const id = useBizId();
   return useQuery({
