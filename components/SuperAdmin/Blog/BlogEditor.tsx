@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -93,27 +94,35 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
   const isSaving = isCreating || isUpdating;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-16">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">
+    <div className="mx-auto w-full max-w-4xl space-y-5 pb-16">
+      <div className="flex flex-col gap-2">
+        <Link
+          href="/super-admin/blogs"
+          className="inline-flex w-fit items-center gap-1 rounded text-[13px] font-semibold text-wha-blue-dark hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
+          <ArrowLeft aria-hidden="true" size={14} />
+          All posts
+        </Link>
+        <h1 className="m-0 font-display text-[26px] font-bold leading-tight text-wha-navy">
           {isEdit ? "Edit blog post" : "New blog post"}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="m-0 text-sm text-wha-muted">
           Write and publish SEO content for What&apos;s Happening Australia.
         </p>
       </div>
 
+      <div className="space-y-6 rounded-2xl border border-[#E8EDF5] bg-white p-5 sm:p-7">
       {/* Cover image */}
       <div>
-        <label className="mb-2 block text-sm font-semibold text-foreground">
+        <span className="mb-2 block text-sm font-semibold text-wha-navy">
           Cover image
-        </label>
+        </span>
         {coverImage ? (
           <div className="relative aspect-[16/7] w-full overflow-hidden rounded-xl bg-muted">
             <Image src={coverImage} alt="Cover" fill className="object-cover" />
             <button
               type="button"
               onClick={() => setCoverImage("")}
+              aria-label="Remove cover image"
               className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80">
               <X size={16} />
             </button>
@@ -145,8 +154,9 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
 
       {/* Title */}
       <div>
-        <label className="mb-2 block text-sm font-semibold text-foreground">Title</label>
+        <label htmlFor="blog-title" className="mb-2 block text-sm font-semibold text-wha-navy">Title</label>
         <Input
+          id="blog-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="How to grow your local business online"
@@ -156,8 +166,9 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
 
       {/* Excerpt */}
       <div>
-        <label className="mb-2 block text-sm font-semibold text-foreground">Excerpt</label>
+        <label htmlFor="blog-excerpt" className="mb-2 block text-sm font-semibold text-wha-navy">Excerpt</label>
         <Textarea
+          id="blog-excerpt"
           value={excerpt}
           onChange={(e) => setExcerpt(e.target.value)}
           placeholder="A short summary shown on the blog listing page"
@@ -168,18 +179,20 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-2 block text-sm font-semibold text-foreground">Category</label>
+          <label htmlFor="blog-category" className="mb-2 block text-sm font-semibold text-wha-navy">Category</label>
           <Input
+            id="blog-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             placeholder="Guides, News, Business Tips…"
           />
         </div>
         <div>
-          <label className="mb-2 block text-sm font-semibold text-foreground">
+          <label htmlFor="blog-tags" className="mb-2 block text-sm font-semibold text-wha-navy">
             Tags (comma separated)
           </label>
           <Input
+            id="blog-tags"
             value={tagsInput}
             onChange={(e) => setTagsInput(e.target.value)}
             placeholder="marketing, small business"
@@ -189,16 +202,17 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
 
       {/* Content editor */}
       <div>
-        <label className="mb-2 block text-sm font-semibold text-foreground">Content</label>
+        <span className="mb-2 block text-sm font-semibold text-wha-navy">Content</span>
         <TiptapEditor content={content} onChange={setContent} />
       </div>
 
       {/* SEO */}
       <div>
-        <label className="mb-2 block text-sm font-semibold text-foreground">
+        <label htmlFor="blog-seo" className="mb-2 block text-sm font-semibold text-wha-navy">
           SEO description
         </label>
         <Textarea
+          id="blog-seo"
           value={seoDescription}
           onChange={(e) => setSeoDescription(e.target.value)}
           placeholder="Shown in search engine results (max 160 characters)"
@@ -208,9 +222,9 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-semibold text-foreground">Status</label>
+        <label htmlFor="blog-status" className="mb-2 block text-sm font-semibold text-wha-navy">Status</label>
         <Select value={status} onValueChange={(v) => setStatus(v as "draft" | "published")}>
-          <SelectTrigger className="w-48">
+          <SelectTrigger id="blog-status" className="w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -220,16 +234,21 @@ function BlogEditorForm({ blogId, initialBlog }: { blogId?: string; initialBlog?
         </Select>
       </div>
 
-      <div className="flex justify-end gap-3 border-t border-border pt-6">
+      <div className="flex justify-end gap-3 border-t border-[#EDF0F6] pt-6">
         <Button
           variant="outline"
           disabled={isSaving}
+          className="h-10 rounded-full border-[1.5px] border-wha-navy px-[18px] font-semibold text-wha-navy"
           onClick={() => handleSave("draft")}>
           Save as draft
         </Button>
-        <Button disabled={isSaving} onClick={() => handleSave("published")}>
+        <Button
+          disabled={isSaving}
+          className="h-10 rounded-full bg-wha-navy px-[18px] font-semibold text-white hover:bg-wha-navy-2"
+          onClick={() => handleSave("published")}>
           {isSaving ? <Loader2 className="animate-spin" /> : "Publish"}
         </Button>
+      </div>
       </div>
     </div>
   );
@@ -242,7 +261,7 @@ export default function BlogEditor({ blogId }: { blogId?: string }) {
 
   if (session && session.user?.email?.toLowerCase() !== BLOG_ADMIN_EMAIL) {
     return (
-      <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
+      <div className="rounded-2xl border border-dashed border-wha-line-2 bg-white p-8 text-center text-wha-muted">
         Only the blog owner account can manage blog posts.
       </div>
     );
