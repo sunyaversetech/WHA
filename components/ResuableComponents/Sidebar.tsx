@@ -1,290 +1,200 @@
 "use client";
-import { useState } from "react";
+// The business dashboard's navigation (2026 design): a navy rail with the
+// business card, the main sections and a link to the public page. On screens
+// narrower than lg it is a slide-in drawer opened from the top bar.
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  LayoutDashboard,
-  Calendar,
-  Tag,
-  BookOpen,
-  Megaphone,
-  Users,
+  BarChart3,
+  CalendarDays,
+  Home,
+  LayoutGrid,
+  List,
   Settings,
-  HelpCircle,
-  ChevronLeft,
-  Plus,
-  MoreHorizontal,
-  LucideIcon,
-  Smile,
-  Cog,
+  Star,
+  Users,
+  UserRound,
+  Wallet,
+  X,
+  type LucideIcon,
 } from "lucide-react";
-import Image from "next/image";
 import { cn } from "@/lib/utils";
+import { useBizReviews, useBusinessDetail } from "@/components/Dashboard/v2026/api";
 
-type SubItem = { label: string; href: string; dot?: boolean };
 type NavItem = {
-  icon: LucideIcon;
+  key: string;
   label: string;
-  href?: string;
-  children?: { section?: string; items: SubItem[] }[];
+  href: string;
+  icon: LucideIcon;
+  /** Other paths that belong to this section. */
+  also?: string[];
 };
 
-const NAV_ITEMS: NavItem[] = [
-  { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard" },
+export const BIZ_NAV: NavItem[] = [
+  { key: "home", label: "Home", href: "/dashboard", icon: Home },
+  { key: "calendar", label: "Calendar", href: "/dashboard/calendar", icon: CalendarDays },
   {
-    icon: Calendar,
-    label: "Calendar",
-    children: [
-      {
-        items: [
-          { label: "Calendar", href: "/dashboard/calendar" },
-          { label: "Manage Reservations", href: "/dashboard/reservations" },
-          {
-            label: "Todays Reservations",
-            href: "/dashboard/todayreservations",
-          },
-        ],
-      },
-    ],
+    key: "bookings",
+    label: "Bookings",
+    href: "/dashboard/bookings",
+    icon: List,
+    also: ["/dashboard/reservations", "/dashboard/todayreservations"],
   },
-  { icon: Tag, label: "Deals", href: "/dashboard/deals" },
-  { icon: Smile, label: "Clients", href: "/dashboard/clients" },
+  { key: "clients", label: "Clients", href: "/dashboard/clients", icon: UserRound },
   {
-    icon: BookOpen,
+    key: "catalog",
     label: "Catalog",
     href: "/dashboard/services",
-    // children: [
-    //   {
-    //     section: "Services",
-    //     items: [{ label: "Service menu", href: "/dashboard/services" }],
-    //   },
-    //   {
-    //     section: "Inventory",
-    //     items: [{ label: "Resources", href: "/dashboard/resources" }],
-    //   },
-    // ],
+    icon: LayoutGrid,
+    also: ["/dashboard/events", "/dashboard/deals", "/dashboard/resources", "/dashboard/inventory"],
   },
-  {
-    icon: Cog,
-    label: "Catalog",
-    href: "/dashboard/resources",
-  },
-  { icon: Megaphone, label: "Marketing", href: "/dashboard/events" },
-  {
-    icon: Users,
-    label: "Team",
-    children: [
-      {
-        items: [
-          { label: "Team members", href: "/dashboard/employees" },
-          {
-            label: "Scheduled shifts",
-            href: "/dashboard/employees/schedule-shift",
-          },
-        ],
-      },
-    ],
-  },
-  { icon: Settings, label: "Settings", href: "/dashboard/settings" },
+  { key: "team", label: "Team & roster", href: "/dashboard/employees", icon: Users },
+  { key: "reviews", label: "Reviews", href: "/dashboard/reviews", icon: Star },
+  { key: "reports", label: "Reports", href: "/dashboard/reports", icon: BarChart3 },
+  { key: "payouts", label: "Payouts", href: "/dashboard/payouts", icon: Wallet },
+  { key: "settings", label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
-export default function Sidebar() {
+export function isNavActive(item: NavItem, pathname: string) {
+  if (item.href === "/dashboard") return pathname === "/dashboard";
+  return [item.href, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(p + "/"));
+}
+
+const nameSlug = (s?: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function NavBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const router = useRouter();
-  useSession();
-  const [flyout, setFlyout] = useState<string | null>(null);
+  const { data: session } = useSession();
+  const { data: biz } = useBusinessDetail();
+  const { data: reviews } = useBizReviews();
+  const needReply = (reviews ?? []).filter((r) => !r.replies?.length).length;
 
-  const isActive = (item: NavItem) => {
-    if (item.href) {
-      return item.href === "/dashboard"
-        ? pathname === "/dashboard"
-        : pathname.startsWith(item.href);
-    }
-    return (
-      item.children?.some((g) =>
-        g.items.some((s) => pathname.startsWith(s.href)),
-      ) ?? false
-    );
-  };
-
-  const openFlyout = flyout ? NAV_ITEMS.find((i) => i.label === flyout) : null;
+  const name = biz?.name ?? session?.user?.business_name ?? session?.user?.name ?? "Your business";
+  const city = biz?.city ?? null;
+  const ini = name
+    .replace(/[^A-Za-z ]/g, "")
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const pageSlug = biz?.slug || nameSlug(name);
 
   return (
     <>
-      {/* ── Icon rail ─────────────────────────────────────────────────── */}
-      <div
-        className="fixed top-0 left-0 h-screen z-40 flex flex-col"
-        style={{
-          width: 48,
-          background: "#0d0f1a",
-          borderRight: "1px solid rgba(255,255,255,0.06)",
-        }}>
-        {/* Logo */}
-        <div
-          className="flex items-center justify-center shrink-0 cursor-pointer border-b border-white/5"
-          style={{ height: 56 }}
-          onClick={() => router.push("/")}>
-          <Image src="/wha/logo2.png" alt="Logo" width={32} height={32} />
-        </div>
-
-        {/* Nav icons */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-1.5">
-          {NAV_ITEMS.map((item) => {
-            const active = isActive(item);
-            const open = flyout === item.label;
-            const highlight = active || open;
-
-            return (
-              <div key={item.label} className="relative">
-                {item.href ? (
-                  <Link
-                    href={item.href}
-                    title={item.label}
-                    onClick={() => setFlyout(null)}
-                    className="flex items-center justify-center w-full transition-colors relative"
-                    style={{
-                      height: 48,
-                      color: highlight ? "#fff" : "rgba(255,255,255,0.4)",
-                    }}>
-                    {highlight && (
-                      <div
-                        className="absolute inset-x-1.5 inset-y-1 rounded-lg"
-                        style={{ background: "rgba(124,58,237,0.25)" }}
-                      />
-                    )}
-                    <item.icon
-                      size={18}
-                      strokeWidth={highlight ? 2 : 1.6}
-                      className="relative z-10"
-                    />
-                  </Link>
-                ) : (
-                  <button
-                    title={item.label}
-                    type="button"
-                    onClick={() =>
-                      setFlyout((prev) =>
-                        prev === item.label ? null : item.label,
-                      )
-                    }
-                    className="flex items-center justify-center w-full transition-colors relative"
-                    style={{
-                      height: 48,
-                      color: highlight ? "#fff" : "rgba(255,255,255,0.4)",
-                    }}>
-                    {highlight && (
-                      <div
-                        className="absolute inset-x-1.5 inset-y-1 rounded-lg"
-                        style={{
-                          background: open
-                            ? "rgba(124,58,237,0.35)"
-                            : "rgba(124,58,237,0.25)",
-                        }}
-                      />
-                    )}
-                    <item.icon
-                      size={18}
-                      strokeWidth={highlight ? 2 : 1.6}
-                      className="relative z-10"
-                    />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-
-        {/* Help */}
-        <div className="shrink-0 flex justify-center py-2 border-t border-white/5">
-          <button
-            type="button"
-            title="Help"
-            className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
-            style={{ color: "rgba(255,255,255,0.3)" }}>
-            <HelpCircle size={17} strokeWidth={1.6} />
-          </button>
-        </div>
+      <div className="flex items-center gap-2.5 px-1.5 pb-1.5">
+        <span aria-hidden="true" className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-wha-blue font-display text-sm font-bold">
+          W
+        </span>
+        <span className="font-label text-xs font-semibold tracking-[1.4px] text-[#9DB6E3]">WHA FOR BUSINESS</span>
       </div>
 
-      {/* ── Flyout backdrop ───────────────────────────────────────────── */}
-      {flyout && (
-        <div className="fixed inset-0 z-38" onClick={() => setFlyout(null)} />
-      )}
-
-      {/* ── Flyout panel ─────────────────────────────────────────────── */}
-      <div
-        className={cn(
-          "fixed top-0 h-screen z-39 flex flex-col overflow-hidden transition-all duration-250 ease-in-out",
-          flyout ? "w-[200px] md:w-[220px]" : "w-0",
+      <div className="mb-3.5 mt-1.5 flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 p-2.5">
+        {biz?.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={biz.image} alt="" className="h-[34px] w-[34px] shrink-0 rounded-[10px] bg-white object-cover" />
+        ) : (
+          <span aria-hidden="true" className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-white text-xs font-bold text-wha-navy">
+            {ini || "W"}
+          </span>
         )}
-        style={{
-          left: 48,
-          background: "#111827",
-          borderRight: "1px solid rgba(255,255,255,0.08)",
-        }}>
-        {openFlyout && (
-          <>
-            {/* Flyout header */}
-            <div
-              className="flex items-center gap-2 px-3 shrink-0 border-b border-white/6"
-              style={{ height: 56 }}>
-              <button
-                type="button"
-                onClick={() => setFlyout(null)}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-colors shrink-0">
-                <ChevronLeft size={16} />
-              </button>
-              <span className="flex-1 text-sm font-bold text-white truncate">
-                {openFlyout.label}
-              </span>
-              <button
-                type="button"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-colors shrink-0">
-                <MoreHorizontal size={15} />
-              </button>
-              <button
-                type="button"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-colors shrink-0">
-                <Plus size={15} />
-              </button>
-            </div>
-
-            {/* Flyout items */}
-            <nav className="flex-1 overflow-y-auto py-2">
-              {openFlyout.children?.map((group, gi) => (
-                <div key={gi} className="mb-1">
-                  {group.section && (
-                    <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest px-4 py-1.5">
-                      {group.section}
-                    </p>
-                  )}
-                  {group.items.map((sub) => {
-                    const subActive = pathname === sub.href;
-                    return (
-                      <Link
-                        key={sub.href + sub.label}
-                        href={sub.href}
-                        onClick={() => setFlyout(null)}
-                        className={cn(
-                          "flex items-center justify-between mx-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-                          subActive
-                            ? "bg-[#051e3a] text-white"
-                            : "text-white/60 hover:text-white hover:bg-white/8",
-                        )}>
-                        <span>{sub.label}</span>
-                        {sub.dot && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
-                        )}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ))}
-            </nav>
-          </>
-        )}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-semibold">{name}</span>
+          {city ? <span className="truncate text-xs text-[#A9B8CF]">{city}</span> : null}
+        </span>
       </div>
+
+      <nav aria-label="Business navigation" className="flex flex-col gap-1">
+        {BIZ_NAV.map((item) => {
+          const active = isNavActive(item, pathname);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-[42px] w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm font-medium transition-[background-color,color,transform] duration-300 hover:translate-x-[3px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wha-blue-soft motion-reduce:hover:translate-x-0",
+                active ? "bg-white/12 text-white" : "text-[#C9D6EE] hover:bg-white/5 hover:text-white",
+              )}>
+              <Icon size={18} strokeWidth={2} aria-hidden="true" />
+              <span className="flex-1 text-left">{item.label}</span>
+              {item.key === "reviews" && needReply > 0 ? (
+                <span className="flex h-5 min-w-[22px] items-center justify-center rounded-full bg-wha-blue px-[7px] text-[11px] font-bold">
+                  <span className="sr-only">, </span>
+                  {needReply}
+                  <span className="sr-only"> need a reply</span>
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <span className="flex-1" />
+      {pageSlug ? (
+        <Link href={`/businesses/${pageSlug}`} target="_blank" className="p-2.5 text-[13px] text-[#A9B8CF] hover:text-white">
+          View my page on WHA ↗
+        </Link>
+      ) : null}
+    </>
+  );
+}
+
+export default function Sidebar({
+  mobileOpen = false,
+  onClose,
+}: {
+  mobileOpen?: boolean;
+  onClose?: () => void;
+}) {
+  const pathname = usePathname();
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Close the drawer when the page changes.
+  useEffect(() => {
+    onClose?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose?.();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen, onClose]);
+
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col gap-1 overflow-y-auto bg-wha-navy px-3.5 pb-4 pt-[18px] text-white [scrollbar-width:thin] lg:flex">
+        <NavBody />
+      </aside>
+
+      {mobileOpen ? (
+        <div className="lg:hidden">
+          <div className="fixed inset-0 z-[55] bg-wha-navy/40" onClick={onClose} />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Business navigation"
+            className="fixed inset-y-0 left-0 z-[56] flex w-[min(280px,85vw)] flex-col gap-1 overflow-y-auto bg-wha-navy px-3.5 pb-4 pt-[18px] text-white motion-safe:animate-in motion-safe:slide-in-from-left-10">
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close menu"
+              className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white">
+              <X size={18} aria-hidden="true" />
+            </button>
+            <NavBody onNavigate={onClose} />
+          </aside>
+        </div>
+      ) : null}
     </>
   );
 }
