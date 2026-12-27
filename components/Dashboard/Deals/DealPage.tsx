@@ -27,9 +27,9 @@ export default function DealsPage() {
 
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-xl text-primary   font-bold tracking-tight">
+          <h2 className="m-0 font-display text-xl font-bold text-wha-navy">
             Deals dashboard
-          </h1>
+          </h2>
           <p className="text-gray-500">
             View and manage the deals offered by your business.
           </p>

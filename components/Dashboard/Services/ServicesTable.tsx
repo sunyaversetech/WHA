@@ -543,9 +543,9 @@ export default function ServicesTable() {
       {/* ── Page header ── */}
       <div className="flex items-center justify-between mb-5 gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl md:text-2xl font-bold text-[#051e3a]">
+          <h2 className="m-0 font-display text-xl font-bold text-wha-navy">
             Service menu
-          </h1>
+          </h2>
           <p className="text-sm text-gray-400 mt-0.5 hidden sm:block">
             View and manage the services offered by your business.{" "}
             <span className="text-[#051e3a] font-medium cursor-pointer hover:underline">
