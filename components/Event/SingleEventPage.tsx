@@ -1,15 +1,5 @@
 "use client";
-import {
-  Calendar,
-  MapPin,
-  ChevronLeft,
-  Share,
-  Loader2,
-  Heart,
-  Dot,
-  Clock,
-  Star,
-} from "lucide-react";
+import { Share, Loader2, Heart, Star } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -25,8 +15,6 @@ import { formatEventDisplayDate, formatEventDisplayTime } from "@/lib/event-date
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { storeGuestReceipt } from "@/lib/guestReceipt";
 import {
   useCreateFavroite,
@@ -38,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import EventDetailsSkeleton from "./SingleEventSkeleton";
 import EventPreviewShell, { type EventPreview } from "./EventPreviewShell";
 import { useAuthModal } from "../Auth/DialogLogin/use-auth-model";
+import { CONTAINER, UNDER_HEADER } from "../Site2026/layout";
 
 // Leaflet needs `window` and is a meaningful chunk of JS for a below-the-
 // fold map — loaded only on the client, same as the listing page's map
@@ -54,7 +43,11 @@ const EventCheckOut = dynamic(() => import("../Stripe/EventCheckOut"), {
   ssr: false,
 });
 
-export default function EventDetailPage() {
+export default function EventDetailPage({
+  moreLikeThis,
+}: {
+  moreLikeThis?: React.ReactNode;
+} = {}) {
   const param = useParams();
   const awaitedParams = param as { id: string };
   const slug = awaitedParams?.id.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -388,7 +381,7 @@ export default function EventDetailPage() {
       return;
     }
     mutate(
-      { item_id: EventId, item_type: "User" },
+      { item_id: EventId, item_type: "Event" },
       {
         onSuccess: (msg) => {
           router.refresh();
@@ -408,8 +401,86 @@ export default function EventDetailPage() {
     (item) => (item._id ?? "").toString() === EventId?.toString(),
   );
 
+  const ev = event?.data;
+  const title = ev?.title?.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) ?? "";
+  const dateText = (() => {
+    const from = formatEventDisplayDate(ev?.dateRange?.from);
+    if (!from) return "Date TBA";
+    const to =
+      ev?.dateRange?.from !== ev?.dateRange?.to
+        ? formatEventDisplayDate(ev?.dateRange?.to)
+        : null;
+    return to ? `${from} – ${to}` : from;
+  })();
+  const startLabel = formatEventDisplayTime(ev?.startTime);
+  const endLabel = formatEventDisplayTime(ev?.endTime);
+  const timeText = startLabel
+    ? `${startLabel}${endLabel ? ` – ${endLabel}` : ""}`
+    : "Time TBA";
+  const venueText = ev?.location_tba ? "Venue TBA" : ev?.venue || "Venue TBA";
+  const directionsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    ev?.location || "",
+  )}`;
+  const hostName = ev?.host_name || ev?.user?.business_name || "";
+  const priceLabel =
+    ev?.price_category === "registration"
+      ? "Free"
+      : hasPurchasableOptions
+        ? fromPrice > 0
+          ? `From A$${fromPrice.toFixed(2)}`
+          : "Free"
+        : ev?.ticket_price
+          ? `From A$${Number(ev.ticket_price).toFixed(2)}`
+          : "";
+
+  const chip =
+    "flex h-10 items-center rounded-full bg-white/[0.14] px-4 text-sm font-bold backdrop-blur-[10px]";
+  const h2 =
+    "m-0 font-display text-[28px] font-extrabold tracking-[-0.02em] md:text-[34px]";
+  const primaryBtn =
+    "s26-lift flex h-[52px] w-full items-center justify-center rounded-full border-0 bg-wha-navy px-[26px] text-[15px] font-bold text-white hover:text-white disabled:cursor-not-allowed disabled:bg-[#E3E9F2] disabled:text-[#8492A6]";
+
+  const ticketAction =
+    ev?.price_category === "paid" ? (
+      <button
+        type="button"
+        onClick={handleBuyTicketsClick}
+        disabled={!hasPurchasableOptions}
+        className={primaryBtn}>
+        {!hasPurchasableOptions
+          ? "Sold out"
+          : purchaseResult?.success
+            ? "Buy more tickets"
+            : "Get tickets"}
+      </button>
+    ) : ev?.price_category === "external" ? (
+      <a
+        href={ev?.ticket_link || "#"}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="s26-lift flex h-[52px] w-full items-center justify-center rounded-full border-[1.5px] border-wha-navy bg-white px-[26px] text-[15px] font-bold text-wha-navy hover:text-wha-navy">
+        Go to tickets ↗<span className="sr-only"> (opens the organiser’s website)</span>
+      </a>
+    ) : (
+      <button
+        type="button"
+        onClick={handleRedeem}
+        disabled={
+          redeemPending || redemptionResult?.success || registrationFull
+        }
+        className={primaryBtn}>
+        {redemptionResult?.success
+          ? "You’re registered"
+          : registrationFull
+            ? "Fully booked"
+            : redeemPending
+              ? "Registering…"
+              : "Register for free"}
+      </button>
+    );
+
   return (
-    <div className="relative md:container-modern mx-auto md:p-6 pb-20 md:pb-0 lg:mt-[72px]">
+    <div className="s26-pg bg-wha-page pb-24 text-wha-navy lg:pb-0">
       {isLoading ? (
         preview ? (
           <EventPreviewShell preview={preview} />
@@ -420,10 +491,10 @@ export default function EventDetailPage() {
         <>
           {isCheckoutOpen && (
             <EventCheckOut
-              eventId={event?.data?._id ?? ""}
-              eventTitle={event?.data?.title}
+              eventId={ev?._id ?? ""}
+              eventTitle={ev?.title}
               options={purchasableOptions}
-              maxTicketsPerRequest={event?.data?.max_tickets_per_request ?? 10}
+              maxTicketsPerRequest={ev?.max_tickets_per_request ?? 10}
               onClose={handleCheckoutClose}
               onSuccess={handlePurchaseSuccess}
               finalizing={isFinalizing}
@@ -431,58 +502,56 @@ export default function EventDetailPage() {
           )}
 
           {pendingFinalize && (
-            <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-              <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-5">
+            <div className="s26-overlay fixed inset-0 z-[1200] flex items-center justify-center bg-[rgba(3,19,39,0.55)] p-4 backdrop-blur-[6px]">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="recover-title"
+                className="s26-pop w-full max-w-md space-y-5 overflow-hidden rounded-[30px] bg-white p-7 shadow-[0_40px_100px_rgba(3,19,39,0.35)]">
                 <div>
-                  <h3
-                    className="text-xl font-bold"
-                    style={{ color: "#051e3a" }}>
+                  <h2
+                    id="recover-title"
+                    className="m-0 font-display text-2xl font-extrabold text-wha-navy">
                     Confirm your details
-                  </h3>
-                  <p className="text-sm text-gray-500 mt-1">
+                  </h2>
+                  <p className="mt-1 text-sm text-wha-ink-2">
                     Your payment went through successfully — we just need your
                     details to send your tickets.
                   </p>
                 </div>
 
-                <div className="space-y-3 p-4 rounded-2xl border border-gray-200 bg-gray-50/50">
-                  <Input
-                    value={recoverName}
-                    onChange={(e) => setRecoverName(e.target.value)}
-                    placeholder="Full name"
-                    autoComplete="name"
-                    className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
-                  />
-                  <Input
-                    value={recoverEmail}
-                    onChange={(e) => setRecoverEmail(e.target.value)}
-                    type="email"
-                    placeholder="Email address"
-                    autoComplete="email"
-                    className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
-                  />
-                  <Input
-                    value={recoverPhone}
-                    onChange={(e) => setRecoverPhone(e.target.value)}
-                    type="tel"
-                    placeholder="Phone number"
-                    autoComplete="tel"
-                    className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
-                  />
+                <div className="flex flex-col gap-3">
+                  {[
+                    { id: "recover-name", label: "Full name", type: "text", auto: "name", value: recoverName, set: setRecoverName },
+                    { id: "recover-email", label: "Email address", type: "email", auto: "email", value: recoverEmail, set: setRecoverEmail },
+                    { id: "recover-phone", label: "Phone number", type: "tel", auto: "tel", value: recoverPhone, set: setRecoverPhone },
+                  ].map((f) => (
+                    <label key={f.id} htmlFor={f.id} className="flex flex-col gap-1.5">
+                      <span className="text-sm font-bold text-wha-navy">{f.label}</span>
+                      <input
+                        id={f.id}
+                        type={f.type}
+                        autoComplete={f.auto}
+                        value={f.value}
+                        onChange={(e) => f.set(e.target.value)}
+                        className="h-[52px] rounded-2xl border-[1.5px] border-wha-line px-4 text-[15px] text-wha-navy outline-none focus:border-wha-blue"
+                      />
+                    </label>
+                  ))}
                   {recoverError && (
-                    <p className="text-xs font-medium text-red-500">
+                    <p role="alert" className="m-0 text-sm font-medium text-red-600">
                       {recoverError}
                     </p>
                   )}
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleRecoverSubmit}
                   disabled={recovering}
-                  style={{ backgroundColor: "#051e3a" }}
-                  className="w-full text-white py-3.5 rounded-2xl font-bold shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
+                  className="s26-lift flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-wha-navy font-bold text-white disabled:opacity-50">
                   {recovering ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-label="Sending" />
                   ) : (
                     "Get my tickets"
                   )}
@@ -490,608 +559,307 @@ export default function EventDetailPage() {
               </div>
             </div>
           )}
-          <div className="flex flex-col md:flex-col">
-            <div className=" order-2 md:order-1 mt-4 md:mt-0 mb-4 px-6 md:px-0">
-              <div className="flex flex-col sm:flex-row sm:justify-between items-start sm:items-center gap-4">
-                <div className="flex items-center gap-2 sm:gap-4">
-                  <h1 className="text-3xl md:text-4xl font-bold text-gray-800">
-                    {event?.data?.title
-                      ?.toLowerCase()
-                      .replace(/\b\w/g, (c) => c.toUpperCase())}
-                  </h1>
-                </div>
 
-                <div className="hidden flex items-center gap-2 md:flex md:items-center md:gap-2">
-                  <button
-                    onClick={handleAddRemoveFavorite}
-                    className="flex items-center justify-center p-2 border rounded-full hover:bg-primary/10 transition">
-                    {isPending ? (
-                      <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
-                    ) : (
-                      <Heart
-                        className={cn(
-                          "h-5 w-5 sm:h-6 sm:w-6 text-primary transition-all",
-                          isEventFavorite
-                            ? "text-red-500 scale-110"
-                            : "text-neutral-600 hover:text-neutral-900",
-                        )}
-                        fill={isEventFavorite ? "red" : "none"}
-                      />
-                    )}
-                  </button>
-
-                  <button
-                    onClick={handleShare}
-                    className="flex items-center justify-center p-2 border rounded-full hover:bg-primary/10 transition-all active:scale-90"
-                    title="Share Event">
-                    <Share className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:gap-2 text-base text-muted-foreground flex-wrap">
-                <div className="flex items-center gap-1 sm:gap-2">
-                  <MapPin className="h-4 w-4 text-primary flex-shrink-0" />
-                  <span className="font-medium text-foreground">
-                    {event?.data?.venue || "Venue TBA"}
-                  </span>
-                </div>
-
-                <Dot className="hidden md:block h-4 w-4" />
-
-                <div className="flex items-center gap-1 sm:gap-2">
-                  <Calendar className="h-4 w-4 text-primary flex-shrink-0" />
-                  <span className="font-medium text-foreground">
-                    {(() => {
-                      const from = formatEventDisplayDate(event?.data?.dateRange?.from);
-                      if (!from) return "Date TBA";
-                      const to =
-                        event?.data?.dateRange?.from !== event?.data?.dateRange?.to
-                          ? formatEventDisplayDate(event?.data?.dateRange?.to)
-                          : null;
-                      return to ? `${from} - ${to}` : from;
-                    })()}
-                  </span>
-                </div>
-
-                <Dot className="hidden md:block h-4 w-4" />
-
-                <div className="flex items-center gap-1 sm:gap-2">
-                  <Clock className="h-4 w-4 text-primary flex-shrink-0" />
-                  <p className="font-medium text-gray-800">
-                    {formatEventDisplayTime(event?.data?.startTime) ?? "Time TBA"}
-                    {event?.data?.endTime &&
-                      formatEventDisplayTime(event.data.endTime) &&
-                      ` - ${formatEventDisplayTime(event.data.endTime)}`}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="order-1 md:order-2">
-              <div className="relative h-80 md:h-[70vh] w-full md:rounded-xl overflow-hidden">
-                <Image
-                  fill
-                  priority
-                  fetchPriority="high"
-                  sizes="(max-width: 768px) 100vw, 60vw"
-                  src={event?.data?.image || "/placeholder.svg"}
-                  alt={event?.data?.title || "Event Image"}
-                  onLoad={() => setHeroLoaded(true)}
-                  className={cn(
-                    "w-full h-full object-cover transition-opacity duration-300",
-                    heroLoaded ? "opacity-100" : "opacity-0",
+          {/* ── Hero ── */}
+          <section
+            aria-labelledby="event-title"
+            className={`relative h-[520px] overflow-hidden bg-wha-navy text-white md:h-[640px] ${UNDER_HEADER}`}>
+            <span className="s26-lazy absolute inset-0">
+              <Image
+                fill
+                priority
+                fetchPriority="high"
+                sizes="100vw"
+                src={ev?.image || "/placeholder.svg"}
+                alt={ev?.title || "Event image"}
+                onLoad={() => setHeroLoaded(true)}
+                className={cn(
+                  "object-cover transition-opacity duration-300",
+                  heroLoaded ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </span>
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,30,58,0.25)_0%,rgba(5,30,58,0.2)_40%,rgba(5,30,58,0.92)_100%)]"
+            />
+            <div className={`${CONTAINER} absolute inset-x-0 bottom-10 flex flex-col gap-4 md:bottom-14`}>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/"
+                  className="s26-word flex h-[38px] items-center rounded-full bg-white/[0.14] px-4 text-[13px] font-bold text-white backdrop-blur-[10px] hover:text-white">
+                  ‹ What’s On
+                </Link>
+                <span className="flex-1" />
+                <button
+                  type="button"
+                  onClick={handleAddRemoveFavorite}
+                  disabled={isPending}
+                  aria-pressed={!!isEventFavorite}
+                  aria-label={isEventFavorite ? "Remove from saved" : "Save this event"}
+                  className="s26-heart flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.14] text-white backdrop-blur-[10px]">
+                  {isPending ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <Heart className="h-5 w-5" fill={isEventFavorite ? "currentColor" : "none"} />
                   )}
-                />
-
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/30 to-transparent z-10 md:rounded-2xl"></div>
-
-                <div className="absolute inset-0 z-60 flex items-start justify-between p-3 lg:hidden">
-                  <Button
-                    variant={"ghost"}
-                    className="p-0 transition-all hover:scale-105 active:scale-95"
-                    onClick={() => router.back()}>
-                    <ChevronLeft
-                      className="h-9 w-9 cursor-pointer rounded-full border  p-1.5 
-                 text-primary bg-white transition-all hover:scale-105 active:scale-95"
-                    />{" "}
-                  </Button>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleAddRemoveFavorite}
-                      className="flex items-center justify-center bg-white p-2 border rounded-full transition-all hover:scale-105 active:scale-95">
-                      {isPending ? (
-                        <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
-                      ) : (
-                        <Heart
-                          className={cn(
-                            "h-5 w-5 md:h-6 md:w-6 text-primary transition-all",
-                            isEventFavorite
-                              ? "text-red-500 scale-110"
-                              : "text-neutral-600 hover:text-neutral-900",
-                          )}
-                          fill={isEventFavorite ? "red" : "none"}
-                        />
-                      )}
-                    </button>
-
-                    <button
-                      className="flex items-center justify-center p-2 border rounded-full bg-white transition-all hover:scale-105 active:scale-95"
-                      onClick={handleShare}>
-                      <Share className="h-5 w-5 text-primary" />
-                    </button>
-                  </div>
-                </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="Share this event"
+                  className="s26-lift flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.14] text-white backdrop-blur-[10px]">
+                  <Share className="h-5 w-5" />
+                </button>
               </div>
+              {ev?.category && (
+                <span className="s26-word font-label text-xs font-semibold uppercase tracking-[2px] text-[#9DB6E3]">
+                  {ev.category}
+                </span>
+              )}
+              <h1
+                id="event-title"
+                className="s26-big m-0 max-w-[1000px] font-display text-[clamp(40px,7vw,96px)] font-extrabold leading-[0.95] tracking-[-0.04em]">
+                <span className="s26-word s26-w2">{title}</span>
+              </h1>
+              <ul className="s26-word s26-w3 m-0 flex list-none flex-wrap gap-2.5 p-0">
+                <li className={chip}>
+                  {dateText} · {timeText}
+                </li>
+                <li className={chip}>{venueText}</li>
+                {hostName && <li className={chip}>{hostName}</li>}
+              </ul>
             </div>
-          </div>
+          </section>
 
-          <div className="px-6 md:px-0 py-4 md:py-8">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
-              <div className="lg:col-span-1 order-2 md:order-2">
-                <div className="sticky top-30">
-                  <div className="card p-5 md:p-6 rounded-md border border-gray-300 shadow-md space-y-4">
-                    <p className="text-xl font-bold text-gray-800">
-                      {event?.data?.title
-                        ?.toLowerCase()
-                        .replace(/\b\w/g, (c) => c.toUpperCase())}
-                    </p>
+          <div className={`${CONTAINER} flex flex-col items-start gap-14 pt-10 lg:flex-row lg:pt-14`}>
+            {/* ── Tickets (first on phones, sticky sidebar on desktop) ── */}
+            <aside
+              aria-labelledby="tickets-title"
+              className="s26-pop order-first flex w-full flex-col gap-4 rounded-[30px] bg-white p-7 shadow-[0_30px_80px_rgba(5,30,58,0.16)] lg:sticky lg:top-[100px] lg:order-last lg:-mt-[140px] lg:w-[400px] lg:shrink-0">
+              <h2 id="tickets-title" className="m-0 font-display text-[28px] font-extrabold">
+                Tickets
+              </h2>
 
-                    {event?.data?.price_category === "registration" && (
-                      <p
-                        className="text-sm font-medium text-primary"
-                        id="registration-button">
-                        Free Event · Registration Required
-                      </p>
-                    )}
+              {ev?.price_category === "registration" && (
+                <p className="m-0 text-[15px] leading-relaxed">
+                  Free entry. Register to get your free ticket.
+                  {showRemaining && registrationRemaining !== null && (
+                    <span className="block text-sm text-wha-muted">
+                      {registrationRemaining} spot{registrationRemaining === 1 ? "" : "s"} left
+                    </span>
+                  )}
+                </p>
+              )}
 
-                    {event?.data?.price_category === "external" && (
-                      <p
-                        className="text-sm font-medium text-primary"
-                        id="registration-button">
-                        Tickets via external site
-                      </p>
-                    )}
+              {ev?.price_category === "external" && (
+                <p className="m-0 text-[15px] leading-relaxed">
+                  {priceLabel ? `${priceLabel}. ` : ""}Tickets are sold on the
+                  organiser’s website.
+                </p>
+              )}
 
-                    {event?.data?.price_category === "paid" && (
-                      <div
-                        className="space-y-2 border rounded-xl p-3"
-                        id="registration-button">
-                        {optionsWithStatus.map((opt) => (
-                          <div
-                            key={opt.optionId}
-                            className="flex items-center justify-between text-sm gap-2">
-                            <span className="font-medium text-gray-800 truncate">
-                              {opt.name}
-                            </span>
-                            {opt.status === "released" ? (
-                              <span className="font-semibold text-primary shrink-0">
-                                ${opt.price.toFixed(2)}
-                                {showRemaining && opt.remaining !== null && (
-                                  <span className="text-xs text-gray-400 font-normal ml-1">
-                                    · {opt.remaining} left
-                                  </span>
-                                )}
-                              </span>
-                            ) : opt.status === "upcoming" ? (
-                              <span className="text-xs text-gray-400 shrink-0">
-                                Coming soon
-                                {opt.release_date &&
-                                  ` · ${formatDate(opt.release_date, "dd MMM")}`}
-                              </span>
-                            ) : opt.status === "closed" ? (
-                              <span className="text-xs text-gray-400 shrink-0">
-                                Closed
-                              </span>
-                            ) : (
-                              <span className="text-xs text-gray-400 shrink-0">
-                                Sold Out
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+              {ev?.price_category === "paid" && (
+                <ul className="s26-stg m-0 flex list-none flex-col gap-3 p-0">
+                  {optionsWithStatus.map((opt) => (
+                    <li
+                      key={opt.optionId}
+                      className="flex items-center gap-3 rounded-[18px] bg-[#F7F9FE] px-4 py-3.5">
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate font-bold">{opt.name}</span>
+                        <span className="text-sm text-wha-muted">
+                          {opt.status === "released"
+                            ? showRemaining && opt.remaining !== null
+                              ? `${opt.remaining} left`
+                              : "On sale"
+                            : opt.status === "upcoming"
+                              ? `Coming soon${opt.release_date ? ` · ${formatDate(opt.release_date, "dd MMM")}` : ""}`
+                              : opt.status === "closed"
+                                ? "Sales closed"
+                                : "Sold out"}
+                        </span>
+                      </span>
+                      <span className="font-display text-xl font-extrabold">
+                        {opt.price > 0 ? `A$${opt.price.toFixed(2)}` : "Free"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
-                    {event?.data?.price_category === "paid" ? (
-                      <button
-                        onClick={handleBuyTicketsClick}
-                        disabled={!hasPurchasableOptions}
-                        className={cn(
-                          "w-full rounded-full py-3 font-semibold transition",
-                          !hasPurchasableOptions
-                            ? "bg-gray-400 text-white cursor-not-allowed"
-                            : "bg-primary text-white hover:opacity-90",
-                        )}>
-                        {!hasPurchasableOptions
-                          ? "Sold Out"
-                          : purchaseResult?.success
-                            ? "Buy More Tickets"
-                            : "Buy Tickets"}
-                      </button>
-                    ) : event?.data?.price_category === "external" ? (
+              {ticketAction}
+
+              {ev?.price_category === "paid" && hasPurchasableOptions && (
+                <p className="m-0 text-[13px] leading-normal text-wha-muted">
+                  A booking fee of A$2 per ticket and a 2.5% card fee are added at
+                  checkout. You choose how many tickets on the next step.
+                </p>
+              )}
+
+              <dl className="m-0 flex flex-col gap-2.5 border-t border-[#EDF0F6] pt-4 text-sm">
+                <div className="flex gap-2">
+                  <dt className="w-16 shrink-0 text-wha-muted">When</dt>
+                  <dd className="m-0 font-semibold">
+                    {dateText}
+                    <span className="block font-normal text-wha-ink-2">{timeText}</span>
+                  </dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="w-16 shrink-0 text-wha-muted">Where</dt>
+                  <dd className="m-0 font-semibold">
+                    {ev?.location || venueText}
+                    {ev?.location && (
                       <a
-                        href={event?.data?.ticket_link || "#"}
+                        href={directionsHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full block text-center rounded-full py-3 font-semibold transition bg-primary text-white hover:opacity-90">
-                        Get Tickets
+                        className="mt-1 block font-bold text-wha-blue-dark hover:text-wha-navy">
+                        Get directions ↗
                       </a>
-                    ) : (
-                      <>
-                        <button
-                          onClick={handleRedeem}
-                          disabled={
-                            redeemPending ||
-                            redemptionResult?.success ||
-                            registrationFull
-                          }
-                          className={cn(
-                            "w-full rounded-full py-3 font-semibold transition",
-                            redemptionResult?.success || registrationFull
-                              ? "bg-gray-400 text-white cursor-not-allowed"
-                              : "bg-primary text-white hover:opacity-90",
-                          )}>
-                          {redemptionResult?.success
-                            ? "Already Registered"
-                            : registrationFull
-                              ? "Fully Booked"
-                              : redeemPending
-                                ? "Processing..."
-                                : "Register"}
-                        </button>
-                        {showRemaining && registrationRemaining !== null && (
-                          <p className="text-xs text-gray-400 text-center">
-                            {registrationRemaining} spot
-                            {registrationRemaining === 1 ? "" : "s"} left
-                          </p>
-                        )}
-                      </>
                     )}
-
-                    <div className="border-t pt-4 space-y-3 text-sm text-gray-700">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-primary" />
-                        <span>
-                          {formatEventDisplayDate(event?.data?.dateRange?.from) ?? "Date TBA"}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Clock className="h-4 w-4 text-primary" />
-                        <p className="font-medium text-gray-800">
-                          {formatEventDisplayTime(event?.data?.startTime) ?? "Time TBA"}
-                          {event?.data?.endTime &&
-                            formatEventDisplayTime(event.data.endTime) &&
-                            ` - ${formatEventDisplayTime(event.data.endTime)}`}
-                        </p>
-                      </div>
-
-                      <div className="flex items-start gap-2">
-                        <MapPin className="h-9 w-9 text-primary" />
-                        <span>
-                          {event?.data?.location || "Venue TBA"}{" "}
-                          <div>
-                            <a
-                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                                event?.data?.location || "",
-                              )}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-bold text-primary text-sm">
-                              Get Directions
-                            </a>
-                          </div>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  </dd>
                 </div>
-              </div>
-              <div className="lg:col-span-2 space-y-6 order-1 md:order-1">
-                <div className="md:card-lg md:p-4 md:p-6 pb-4 md:pb-0">
-                  <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4">
-                    Descriptions
-                  </h2>
-                  {event?.data?.description && (
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: event?.data?.description,
-                      }}
-                      className="text-gray-600 leading-relaxed"
+              </dl>
+            </aside>
+
+            {/* ── About, getting there, host ── */}
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-12 pb-10">
+              <section aria-labelledby="about-title" className="s26-rv flex flex-col gap-3.5">
+                <h2 id="about-title" className={h2}>
+                  About this event
+                </h2>
+                {ev?.description ? (
+                  <div
+                    dangerouslySetInnerHTML={{ __html: ev.description }}
+                    className="text-[17px] leading-[1.7] text-[#253247] md:text-lg [&_a]:text-wha-blue-dark [&_a]:underline [&_li]:mb-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-4 [&_ul]:list-disc [&_ul]:pl-5"
+                  />
+                ) : (
+                  <p className="m-0 text-wha-muted">The organiser hasn’t added a description yet.</p>
+                )}
+              </section>
+
+              <section aria-labelledby="getting-title" className="s26-rv flex flex-col gap-3.5">
+                <h2 id="getting-title" className={h2}>
+                  Getting there
+                </h2>
+                {ev?.latitude && ev?.longitude && (
+                  <div className="relative z-0 h-[260px] w-full overflow-hidden rounded-[28px] bg-wha-ice md:h-[300px]">
+                    <EventLocationMap
+                      latitude={ev.latitude}
+                      longitude={ev.longitude}
+                      location={ev.location}
                     />
-                  )}
-                </div>
-
-                <div className="md:p-4 md:p-6 mb-6">
-                  <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4">
-                    Location
-                  </h2>
-
-                  {event?.data?.latitude && event?.data?.longitude && (
-                    <div className="h-[200px] md:h-[400px] z-20 w-full rounded-lg overflow-hidden">
-                      <EventLocationMap
-                        latitude={event.data.latitude}
-                        longitude={event.data.longitude}
-                        location={event.data.location}
-                      />
-                    </div>
-                  )}
-
-                  <div className="mt-4">
-                    <span className="text-sm">{event?.data?.location}</span>
+                  </div>
+                )}
+                <p className="m-0 text-[15px] text-wha-ink-2">
+                  {ev?.location || venueText}
+                  {ev?.location && (
                     <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                        event?.data?.location || "",
-                      )}`}
+                      href={directionsHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-primary text-sm pl-1">
-                      Get Directions
+                      className="pl-2 font-bold text-wha-blue-dark hover:text-wha-navy">
+                      Get directions ↗
                     </a>
-                  </div>
-                </div>
+                  )}
+                </p>
+              </section>
 
-                <div className="md:p-4 md:p-6 mb-6">
-                  <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4">
+              {(hostName || ev?.user) && (
+                <section aria-labelledby="host-title" className="s26-rv flex flex-col gap-3.5">
+                  <h2 id="host-title" className={h2}>
                     Host
                   </h2>
-                  <div className="flex flex-row  items-center gap-6 border rounded-md p-4">
-                    {event?.data?.host_name ? (
-                      <div className="flex items-center gap-4">
-                        <div className="flex-shrink-0 w-20 h-20">
-                          <Image
-                            src={event?.data?.image || "/placeholder.svg"}
-                            alt={event?.data?.title || "Host Image"}
-                            width={80}
-                            height={80}
-                            className="rounded-sm h-full object-cover shadow-md"
-                          />
-                        </div>
-                        <div className="flex-1 space-y-2">
-                          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                            <h3 className="text-lg md:text-xl font-semibold text-gray-800 dark:text-white">
-                              {event?.data?.host_name || "Host Name"}
-                            </h3>
-                          </div>
-
-                          <div className="flex items-center gap-1 sm:gap-2">
-                            <div className="flex flex-col gap-1">
-                              {event?.data?.phone_number && (
-                                <p className="font-medium text-foreground text-sm">
-                                  Phone N.O:{" "}
-                                  <Link
-                                    href={`tel:${event?.data?.phone_number}`}
-                                    rel="noopener noreferrer">
-                                    {event?.data?.phone_number ?? "N/A"}
-                                  </Link>
-                                </p>
-                              )}
-                              {event?.data?.email && (
-                                <p className="font-medium text-foreground text-sm">
-                                  Email:{" "}
-                                  <Link
-                                    href={`mailto:${event?.data?.email}`}
-                                    rel="noopener noreferrer">
-                                    {event?.data?.email ?? "N/A"}
-                                  </Link>
-                                </p>
-                              )}
-                              {event?.data?.website_link && (
-                                <p className="font-medium text-foreground text-sm">
-                                  Website:{" "}
-                                  <Link
-                                    href={`https://${event?.data?.website_link || "#"}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer">
-                                    {event?.data?.website_link ?? "N/A"}
-                                  </Link>
-                                </p>
-                              )}
-                            </div>
-                            <span></span>
-                          </div>
-
-                          <p className="text-gray-600 dark:text-gray-300 text-sm md:text-base mt-3">
-                            {event?.data?.user?.city || "Host Description"}
-                          </p>
-                          {event?.data?.user?.business_name && businessSlug && (
-                            <Link
-                              href={`/businesses/${businessSlug}`}
-                              className="inline-block text-sm font-medium text-primary hover:underline">
-                              Hosted by {event.data.user.business_name} &rsaquo;
-                            </Link>
+                  <div className="flex items-center gap-4 rounded-[22px] border border-[#E8EDF5] bg-white p-5">
+                    <span className="s26-lazy relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl">
+                      <Image
+                        src={(ev?.host_name ? ev?.image : ev?.user?.image) || "/placeholder.svg"}
+                        alt=""
+                        fill
+                        sizes="64px"
+                        className="object-cover"
+                      />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <h3 className="m-0 font-display text-xl font-bold">
+                        {hostName || "Organiser"}
+                      </h3>
+                      {ev?.user?.city && (
+                        <span className="text-sm text-wha-muted">{ev.user.city}</span>
+                      )}
+                      {!ev?.host_name && (ev?.reviews?.length ?? 0) > 0 && (
+                        <span className="flex items-center gap-1 text-sm text-wha-ink-2">
+                          <Star className="h-4 w-4 fill-wha-wattle text-wha-wattle" aria-hidden="true" />
+                          {averageRating.toFixed(1)} ({ev?.reviews?.length} review
+                          {ev?.reviews?.length === 1 ? "" : "s"})
+                        </span>
+                      )}
+                      {ev?.host_name && (
+                        <span className="flex flex-col gap-0.5 text-sm text-wha-ink-2">
+                          {ev?.phone_number && (
+                            <a href={`tel:${ev.phone_number}`} className="text-wha-blue-dark hover:text-wha-navy">
+                              {ev.phone_number}
+                            </a>
                           )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-4">
-                        <div className="flex-shrink-0">
-                          <Image
-                            src={event?.data?.user.image || "/placeholder.svg"}
-                            alt={event?.data?.title || "Host Image"}
-                            width={80}
-                            height={80}
-                            className="rounded-sm h-full object-cover shadow-md"
-                          />
-                        </div>
-
-                        <div className="flex-1 space-y-2">
-                          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                            <h3 className="text-lg md:text-xl font-semibold text-gray-800 dark:text-white">
-                              {businessSlug ? (
-                                <Link href={`/businesses/${businessSlug}`} className="hover:underline">
-                                  {event?.data?.user.business_name || "Host Name"}
-                                </Link>
-                              ) : (
-                                event?.data?.user.business_name || "Host Name"
-                              )}
-                            </h3>
-                          </div>
-
-                          <div className="flex items-center gap-1 sm:gap-2">
-                            <div className="flex items-center gap-1 sm:gap-2">
-                              <span className="font-medium text-foreground">
-                                {averageRating.toFixed(1)}
-                              </span>
-                              <div className="flex gap-1">
-                                {[...Array(5)].map((_, index) => (
-                                  <Star
-                                    key={index}
-                                    className={`h-4 w-4 ${
-                                      index < averageRating
-                                        ? "fill-yellow-400 text-yellow-400"
-                                        : "text-gray-300"
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                              <span>
-                                (
-                                {event?.data?.reviews &&
-                                event?.data?.reviews?.length > 0
-                                  ? event?.data?.reviews?.length
-                                  : "No Review Yet"}
-                                )
-                              </span>
-                            </div>
-                            <div className="flex gap-1"></div>
-                            <span></span>
-                          </div>
-
-                          <p className="text-gray-600 dark:text-gray-300 text-sm md:text-base mt-3">
-                            {event?.data?.user?.city || "Host Description"}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {event?.data?.support_details && (
-                  <div className="md:p-4 md:p-6 -mt-2 md:-mt-10">
-                    <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4">
-                      Support Details
-                    </h2>
-                    <div className="flex flex-row  items-center gap-6 border rounded-md p-4">
-                      <div className="flex items-center gap-4">
-                        <div className="flex-1 space-y-2">
-                          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                            <h3 className="text-sm flex flex-col md:text-base font-normal text-gray-800 dark:text-white">
-                              {event?.data?.support_details
-                                .split("\r\n")
-                                .map((line, index) => (
-                                  <span key={index}>{line}</span>
-                                ))}
-                            </h3>
-                          </div>
-                        </div>
-                      </div>
+                          {ev?.email && (
+                            <a href={`mailto:${ev.email}`} className="text-wha-blue-dark hover:text-wha-navy">
+                              {ev.email}
+                            </a>
+                          )}
+                          {ev?.website_link && (
+                            <a
+                              href={`https://${ev.website_link}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-wha-blue-dark hover:text-wha-navy">
+                              {ev.website_link}
+                            </a>
+                          )}
+                        </span>
+                      )}
+                      {ev?.user?.business_name && businessSlug && (
+                        <Link
+                          href={`/businesses/${businessSlug}`}
+                          className="text-sm font-bold text-wha-blue-dark hover:text-wha-navy">
+                          {ev?.host_name ? `Hosted by ${ev.user.business_name}` : "See their page"} ›
+                        </Link>
+                      )}
                     </div>
                   </div>
-                )}
-                {event?.data?.event_rules && (
-                  <div className="md:p-4 md:p-6 -mt-2 md:-mt-10">
-                    <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4">
-                      Event Rules
+                </section>
+              )}
+
+              {[
+                { id: "support", title: "Support details", text: ev?.support_details },
+                { id: "rules", title: "Event rules", text: ev?.event_rules },
+                { id: "refunds", title: "Refund policy", text: ev?.refund_policy },
+              ]
+                .filter((s) => s.text)
+                .map((s) => (
+                  <section key={s.id} aria-labelledby={`${s.id}-title`} className="s26-rv flex flex-col gap-3.5">
+                    <h2 id={`${s.id}-title`} className={h2}>
+                      {s.title}
                     </h2>
-                    <div className="flex flex-row  items-center gap-6 border rounded-md p-4">
-                      <div className="flex items-center gap-4">
-                        <div className="flex-1 space-y-2">
-                          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                            <h3 className="text-sm flex flex-col md:text-base font-normal text-gray-800 dark:text-white">
-                              {event?.data?.event_rules
-                                .split("\r\n")
-                                .map((line, index) => (
-                                  <span key={index}>{line}</span>
-                                ))}
-                            </h3>
-                          </div>
-                        </div>
-                      </div>
+                    <div className="flex flex-col gap-1 rounded-[22px] border border-[#E8EDF5] bg-white p-5 text-[15px] leading-relaxed text-[#253247]">
+                      {s.text!.split(/\r?\n/).map((line, index) => (
+                        <span key={index}>{line}</span>
+                      ))}
                     </div>
-                  </div>
-                )}
-                {event?.data?.refund_policy && (
-                  <div className="md:p-4 md:p-6 -mt-2 md:-mt-10">
-                    <h2 className="text-xl md:text-2xl font-bold text-gray-800 mb-4">
-                      Refund Policy
-                    </h2>
-                    <div className="flex flex-row  items-center gap-6 border rounded-md p-4">
-                      <div className="flex items-center gap-4">
-                        <div className="flex-1 space-y-2">
-                          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                            <h3 className="text-sm flex flex-col  md:text-base font-normal text-gray-800 dark:text-white">
-                              {event?.data?.refund_policy
-                                .split("\r\n")
-                                .map((line, index) => (
-                                  <span key={index}>{line}</span>
-                                ))}
-                            </h3>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+                  </section>
+                ))}
+
+              {moreLikeThis}
             </div>
           </div>
 
-          <div className="md:hidden fixed bottom-0 left-0 w-full bg-white border-t shadow-sm z-60">
-            <div className="flex items-center justify-between px-6 py-3">
-              <p className="text-gray-600 text-sm">
-                {" "}
-                {event?.data?.title
-                  ?.toLowerCase()
-                  .replace(/\b\w/g, (c) => c.toUpperCase())}
+          {/* ── Phone/tablet buy bar, above the bottom nav ── */}
+          <div className="fixed inset-x-0 bottom-[calc(58px+env(safe-area-inset-bottom))] z-40 border-t border-wha-line bg-white/95 backdrop-blur-xl lg:hidden">
+            <div className="flex items-center gap-3 px-5 py-3">
+              <p className="m-0 min-w-0 flex-1 truncate text-sm">
+                <span className="block truncate font-bold">{title}</span>
+                {priceLabel && <span className="text-wha-muted">{priceLabel}</span>}
               </p>
-              {event?.data?.price_category === "paid" ? (
-                <button
-                  onClick={handleBuyTicketsClick}
-                  disabled={!hasPurchasableOptions}
-                  className={cn(
-                    "px-4 py-2 rounded-full text-base font-semibold transition flex items-center gap-2",
-                    !hasPurchasableOptions
-                      ? "bg-gray-400 text-white cursor-not-allowed"
-                      : "bg-primary text-white hover:opacity-90",
-                  )}>
-                  {!hasPurchasableOptions
-                    ? "Sold Out"
-                    : purchaseResult?.success
-                      ? "Buy More"
-                      : `Buy · From $${fromPrice.toFixed(2)}`}
-                </button>
-              ) : event?.data?.price_category === "external" ? (
-                <a
-                  href={event?.data?.ticket_link || "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-full text-base font-semibold transition bg-primary text-white hover:opacity-90">
-                  Get Tickets
-                </a>
-              ) : (
-                <button
-                  onClick={handleRedeem}
-                  disabled={
-                    redeemPending ||
-                    redemptionResult?.success ||
-                    registrationFull
-                  }
-                  className={cn(
-                    "w-full rounded-full py-3 font-semibold transition",
-                    redemptionResult?.success || registrationFull
-                      ? "bg-gray-400 text-white cursor-not-allowed"
-                      : "bg-primary text-white hover:opacity-90",
-                  )}>
-                  {redemptionResult?.success
-                    ? "Already Registered"
-                    : registrationFull
-                      ? "Fully Booked"
-                      : redeemPending
-                        ? "Processing..."
-                        : "Register"}
-                </button>
-              )}
+              <div className="w-auto shrink-0 [&>*]:h-11 [&>*]:px-5 [&>*]:text-sm">{ticketAction}</div>
             </div>
           </div>
         </>

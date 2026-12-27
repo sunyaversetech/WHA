@@ -9,6 +9,62 @@ import { deriveAddressRegion, extractAuStateFromCity } from "@/lib/au-address";
 import { generateSlug } from "@/server/lib/slug";
 import { toPlainObject } from "@/lib/serialize";
 import { getEvent, normalizeSlug } from "./get-event";
+import { getEventsListData } from "@/server/lib/getEventsListData";
+import PosterCard from "@/components/Site2026/cards/PosterCard";
+import {
+  eventBadge,
+  eventHref,
+  eventPriceLabel,
+  eventVenue,
+  eventWhen,
+} from "@/components/Site2026/format";
+
+// "More like this" under the event: up to three other upcoming events in
+// the same category (and city, when the event has one), rendered on the
+// server so the links are in the HTML. A failed lookup just hides it.
+async function MoreLikeThis({ event }: { event: any }) {
+  if (!event?.category) return null;
+  const list = await getEventsListData({
+    category: event.category,
+    search: "",
+    community: "",
+    city: event.city_name || event.city || "",
+    from: "",
+    to: "",
+    lat: "",
+    lng: "",
+    radius: "",
+  }).catch(() => ({ data: [] as any[] }));
+  const picks = toPlainObject((list.data ?? []) as any[])
+    .filter((e: any) => String(e._id) !== String(event._id) && e.image)
+    .slice(0, 3);
+  if (picks.length === 0) return null;
+  return (
+    <section aria-labelledby="more-like-this" className="flex flex-col gap-6">
+      <h2
+        id="more-like-this"
+        className="m-0 font-display text-[28px] font-extrabold tracking-[-0.02em] md:text-[34px]">
+        More like this
+      </h2>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        {picks.map((e: any) => (
+          <PosterCard
+            key={String(e._id)}
+            href={eventHref(e)}
+            title={e.title}
+            image={e.image}
+            sub={eventWhen(e)}
+            sub2={eventVenue(e)}
+            price={eventPriceLabel(e)}
+            badge={eventBadge(e)}
+            save={{ id: String(e._id), kind: "Event" }}
+            sizes="(max-width: 640px) 100vw, 260px"
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -238,7 +294,7 @@ export default async function Page({ params }: Props) {
     <HydrationBoundary state={dehydrate(queryClient)}>
       {eventJsonLd && <JsonLd data={eventJsonLd} />}
       <JsonLd data={breadcrumbJsonLd} />
-      <EventDetailPage />
+      <EventDetailPage moreLikeThis={<MoreLikeThis event={event} />} />
     </HydrationBoundary>
   );
 }
