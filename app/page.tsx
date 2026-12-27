@@ -1,19 +1,16 @@
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import BusinessesClientPage from "@/components/Business/BusinessPage";
+import { redirect } from "next/navigation";
+import HomePage from "@/components/Site2026/home/HomePage";
 // Old marketing landing page — kept for future reference, not deleted.
 // import LandingPage from "@/components/LandingPage/LandingPage";
 import { buildMetadata } from "@/lib/seo";
-import { getQueryClient } from "@/lib/get-query-client";
-import { businessQueryKey } from "@/lib/queries/business-query";
-import { eventsQueryKey } from "@/lib/queries/events-query";
 import { getBusinessListData } from "@/server/lib/getBusinessListData";
 import { getEventsListData } from "@/server/lib/getEventsListData";
 import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
-  title: "Nepali Events & Businesses in Australia | What's Happening Australia",
+  title: "What's Happening Australia — Events, Things to Do & Local Businesses",
   description:
-    "Discover upcoming Nepali concerts, festivals and community events near you, plus Nepali-owned businesses and deals across Australia.",
+    "Things to do in Canberra, Sydney and across Australia: concerts, festivals, Nepali and multicultural community events, local businesses to book, and deals.",
   path: "/",
 });
 
@@ -23,54 +20,46 @@ function one(v: string | string[] | undefined): string {
   return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
 }
 
+// "/" used to render the search/listing page, so older links (and the old
+// search bar) point here with search filters. Those now belong to Explore
+// (/search) — send them there with every parameter intact. A bare "/" or
+// "/?city=…" is the What's On home page.
+const SEARCH_PARAMS = [
+  "search", "service", "category", "community", "tab", "lat", "lng",
+  "radius", "swLat", "swLng", "neLat", "neLng", "from", "to", "date", "time",
+];
+
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  // BusinessesClientPage (the Fresha-matched search/listing UI shared by
-  // "/" and "/search") fetches BOTH businesses and events unconditionally
-  // on mount, regardless of which tab is showing, so both get prefetched
-  // here - see BusinessPage.tsx's useGetBusiness()/useGetAllEvents() calls.
   const sp = await searchParams;
-  const businessParams = {
-    category: one(sp.category),
-    search: one(sp.search),
-    service: one(sp.service),
-    city: one(sp.city),
-    community: one(sp.community),
-    lat: one(sp.lat),
-    lng: one(sp.lng),
-    radius: one(sp.radius),
-    swLat: one(sp.swLat),
-    swLng: one(sp.swLng),
-    neLat: one(sp.neLat),
-    neLng: one(sp.neLng),
-  };
-  const eventsParams = {
-    category: one(sp.category),
-    search: one(sp.search),
-    city: one(sp.city),
-    community: one(sp.community),
-    from: one(sp.from),
-    to: one(sp.to),
-    lat: one(sp.lat),
-    lng: one(sp.lng),
-    radius: one(sp.radius),
-  };
+  if (SEARCH_PARAMS.some((k) => one(sp[k]))) {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) {
+      const value = one(v);
+      if (value) qs.set(k, value);
+    }
+    redirect(`/search?${qs.toString()}`);
+  }
 
-  const queryClient = getQueryClient();
+  const city = one(sp.city);
+  const empty = { category: "", search: "", community: "", lat: "", lng: "", radius: "" };
+
+  // A database hiccup shouldn't take the home page down: each list falls
+  // back to empty, and the page simply leaves those sections out.
   const [businessData, eventsData] = await Promise.all([
-    getBusinessListData(businessParams),
-    getEventsListData(eventsParams),
+    getBusinessListData({ ...empty, service: "", city, swLat: "", swLng: "", neLat: "", neLng: "" }).catch(() => ({ data: [] })),
+    getEventsListData({ ...empty, city, from: "", to: "" }).catch(() => ({ data: [] })),
   ]);
-  queryClient.setQueryData(businessQueryKey(businessParams), toPlainObject(businessData));
-  queryClient.setQueryData(eventsQueryKey(eventsParams), toPlainObject(eventsData));
 
   return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <BusinessesClientPage />
-    </HydrationBoundary>
+    <HomePage
+      city={city}
+      events={toPlainObject(eventsData.data ?? [])}
+      businesses={toPlainObject(businessData.data ?? [])}
+    />
   );
   // return <LandingPage />;
 }

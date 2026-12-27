@@ -618,9 +618,9 @@ export default function Resources() {
       {/* Header */}
       <div className="flex items-center justify-between mb-5 md:mb-6">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#051e3a]">
+          <h2 className="m-0 font-display text-xl font-bold text-wha-navy">
             Resources
-          </h1>
+          </h2>
           <p className="text-sm text-gray-500 mt-0.5 hidden sm:block">
             Manage resource and group session availability by day
           </p>

@@ -34,7 +34,7 @@ import {
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import Loading from "@/app/search/(list)/loading";
+import Loading from "./BusinessSkeleton";
 import BusinessHours from "./Hours";
 import { useAuthModal } from "@/components/Auth/DialogLogin/use-auth-model";
 import EventCard from "@/components/cards/event-card";
@@ -43,16 +43,19 @@ import DealCard from "@/components/cards/deal-card";
 import EventDrawer from "./EventDrawer";
 import DealDrawer from "./DealDrawer";
 import ServiceBookingList from "./Bookings/Bookings";
+import { CONTAINER } from "@/components/Site2026/layout";
+import { HashTabList, useUrlHash } from "@/components/Site2026/HashTabs";
+import { cn } from "@/lib/utils";
 
 /* ─────────────────── design tokens ─────────────────── */
 const T = {
-  navy: "#0f2748",
-  navyDark: "#051e3a",
-  blue: "#3771db",
-  gray: "#64748b",
-  lightGray: "#94a3b8",
-  border: "#e9eef2",
-  bg: "#f8fafc",
+  navy: "#051E3A",
+  navyDark: "#051E3A",
+  blue: "#2A59B2",
+  gray: "#5B6B82",
+  lightGray: "#5B6B82",
+  border: "#E8EDF5",
+  bg: "#F4F7FC",
   white: "#fff",
 };
 
@@ -84,13 +87,7 @@ function SecTitle({
         justifyContent: "space-between",
         marginBottom: 20,
       }}>
-      <h2
-        style={{
-          fontSize: 20,
-          fontWeight: 800,
-          color: T.navy,
-          margin: 0,
-        }}>
+      <h2 className="m-0 font-display text-[26px] font-extrabold tracking-[-0.02em] text-wha-navy md:text-[30px]">
         {children}
       </h2>
       {action}
@@ -110,35 +107,6 @@ function StarRow({ rating, size = 14 }: { rating: number; size?: number }) {
         />
       ))}
     </div>
-  );
-}
-
-function ActionBtn({
-  onClick,
-  children,
-  ghost = false,
-}: {
-  onClick: () => void;
-  children: React.ReactNode;
-  ghost?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        width: 38,
-        height: 38,
-        borderRadius: "50%",
-        background: ghost ? "rgba(255,255,255,0.9)" : T.bg,
-        border: ghost ? "none" : `1px solid ${T.border}`,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "pointer",
-        flexShrink: 0,
-      }}>
-      {children}
-    </button>
   );
 }
 
@@ -286,6 +254,23 @@ function NewScheduleDisplay({
   );
 }
 
+/* ── Tabs ─────────────────────────────────────────────────────
+   The open tab lives in the URL hash (see Site2026/HashTabs). */
+type BizTab = "services" | "team" | "reviews" | "photos" | "about" | "location";
+
+// Old in-page anchors map onto the tab that now holds that content.
+const HASH_TO_TAB: Record<string, BizTab> = {
+  services: "services",
+  events: "services",
+  deals: "services",
+  team: "team",
+  reviews: "reviews",
+  photos: "photos",
+  portfolio: "photos",
+  about: "about",
+  location: "location",
+};
+
 function TeamCircle({ emp }: { emp: any }) {
   return (
     <div
@@ -361,6 +346,7 @@ export default function BusinessPage() {
   const [portfolioImagesExpanded, setPortfolioImagesExpanded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
+  const hash = useUrlHash();
   const allImages = useMemo(() => {
     const imgs = data?.data?.venue_images ?? [];
     return imgs.length > 0 ? imgs : [data?.data?.image || "/placeholder.svg"];
@@ -444,7 +430,6 @@ export default function BusinessPage() {
   const city =
     biz?.city === "other" ? (biz?.city_name ?? "") : (biz?.city ?? "");
   const address = biz?.location ?? "";
-  const heroImg = biz?.image || "/placeholder.svg";
   const events = biz?.event ?? [];
   const deals = biz?.deal ?? [];
   const hasGeo = !!(biz?.latitude && biz?.longitude);
@@ -461,6 +446,18 @@ export default function BusinessPage() {
   };
 
   const ratingNum = avgRating ? Number(avgRating.toFixed(1)) : null;
+
+  // Team and Photos only appear when there is something to show.
+  const tabShown: Record<BizTab, boolean> = {
+    services: true,
+    team: teamMembers.length > 0,
+    reviews: true,
+    photos: venueImages.length > 0 || portfolioImages.length > 0,
+    about: true,
+    location: true,
+  };
+  const hashTab = HASH_TO_TAB[hash];
+  const activeTab: BizTab = hashTab && tabShown[hashTab] ? hashTab : "services";
 
   const MainContent = () => (
     <div>
@@ -506,7 +503,17 @@ export default function BusinessPage() {
         </>
       )} */}
 
-      <section>
+      {/* Every panel stays in the HTML (inactive ones are only hidden), so
+          search engines and answer engines still read reviews, hours and
+          location; only the open tab is shown. */}
+      <div
+        role="tabpanel"
+        id="biz-panel-services"
+        aria-labelledby="biz-tab-services"
+        tabIndex={0}
+        hidden={activeTab !== "services"}
+        className="focus-visible:outline-none">
+      <section id="services" className="scroll-mt-[120px]">
         <SecTitle>
           Services
           {activeServices.length > 0 && (
@@ -527,7 +534,7 @@ export default function BusinessPage() {
       {events.length > 0 && (
         <>
           <Divider />
-          <section>
+          <section id="events" className="scroll-mt-[120px]">
             <SecTitle>Events</SecTitle>
             <div
               style={{
@@ -551,7 +558,7 @@ export default function BusinessPage() {
       {deals.length > 0 && (
         <>
           <Divider />
-          <section>
+          <section id="deals" className="scroll-mt-[120px]">
             <SecTitle>Deals</SecTitle>
             <div
               style={{
@@ -572,25 +579,17 @@ export default function BusinessPage() {
         </>
       )}
 
-      {/* TEAM */}
-      {teamMembers.length > 0 && (
-        <>
-          <Divider />
-          <section>
-            <SecTitle
-              action={
-                <span
-                  style={{
-                    fontSize: 14,
-                    color: T.blue,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}>
-                  See all
-                </span>
-              }>
-              Team
-            </SecTitle>
+      </div>
+      {tabShown.team && (
+      <div
+        role="tabpanel"
+        id="biz-panel-team"
+        aria-labelledby="biz-tab-team"
+        tabIndex={0}
+        hidden={activeTab !== "team"}
+        className="focus-visible:outline-none">
+          <section id="team" className="scroll-mt-[120px]">
+            <SecTitle>Team</SecTitle>
             <div
               style={{
                 display: "flex",
@@ -604,24 +603,36 @@ export default function BusinessPage() {
               ))}
             </div>
           </section>
-        </>
-      )}
 
-      {/* REVIEWS */}
-      <Divider />
-      <section>
+      </div>
+      )}
+      <div
+        role="tabpanel"
+        id="biz-panel-reviews"
+        aria-labelledby="biz-tab-reviews"
+        tabIndex={0}
+        hidden={activeTab !== "reviews"}
+        className="focus-visible:outline-none">
+      <section id="reviews" className="scroll-mt-[120px]">
         <BusinessReviewSection
           reviews={reviews?.data || []}
           businessId={businessId}
         />
       </section>
 
-      {/* VENUE PHOTOS */}
+      </div>
+      {tabShown.photos && (
+      <div
+        role="tabpanel"
+        id="biz-panel-photos"
+        aria-labelledby="biz-tab-photos"
+        tabIndex={0}
+        hidden={activeTab !== "photos"}
+        className="focus-visible:outline-none">
       {venueImages.length > 0 && (
         <>
-          <Divider />
-          <section>
-            <SecTitle>Venue Photos</SecTitle>
+          <section id="photos" className="scroll-mt-[120px]">
+            <SecTitle>Venue photos</SecTitle>
             <div
               style={{
                 display: "grid",
@@ -682,8 +693,8 @@ export default function BusinessPage() {
       {/* PORTFOLIO */}
       {portfolioImages.length > 0 && (
         <>
-          <Divider />
-          <section>
+          {venueImages.length > 0 && <Divider />}
+          <section id="portfolio" className="scroll-mt-[120px]">
             <SecTitle>Portfolio</SecTitle>
             <div
               style={{
@@ -742,9 +753,16 @@ export default function BusinessPage() {
         </>
       )}
 
-      {/* OPENING TIMES + ADDITIONAL INFO */}
-      <Divider />
-      <section>
+      </div>
+      )}
+      <div
+        role="tabpanel"
+        id="biz-panel-about"
+        aria-labelledby="biz-tab-about"
+        tabIndex={0}
+        hidden={activeTab !== "about"}
+        className="focus-visible:outline-none">
+      <section id="about" className="scroll-mt-[120px]">
         <div
           style={{
             display: "grid",
@@ -805,11 +823,20 @@ export default function BusinessPage() {
         </div>
       </section>
 
-      {/* LOCATION */}
-      <Divider />
-      <section style={{ paddingBottom: 40 }}>
+      </div>
+      <div
+        role="tabpanel"
+        id="biz-panel-location"
+        aria-labelledby="biz-tab-location"
+        tabIndex={0}
+        hidden={activeTab !== "location"}
+        className="focus-visible:outline-none">
+      <section id="location" className="scroll-mt-[120px]" style={{ paddingBottom: 40 }}>
         <SecTitle>Location</SecTitle>
+        {/* Leaflet can't size itself inside a hidden panel, so the map only
+            mounts while this tab is open. */}
         {hasGeo ? (
+          activeTab === "location" && (
           <div style={{ borderRadius: 16, overflow: "hidden", height: 280 }}>
             <MapComponent
               latitude={biz.latitude}
@@ -817,6 +844,7 @@ export default function BusinessPage() {
               business={biz}
             />
           </div>
+          )
         ) : (
           <div
             style={{
@@ -866,33 +894,29 @@ export default function BusinessPage() {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 
   /* ═══════════════ STICKY SIDEBAR (desktop) ═══════════════ */
   const Sidebar = () => (
-    <div
+    <aside
+      aria-labelledby="biz-visit-title"
       style={{
         position: "sticky",
-        top: 96,
-        border: `1px solid ${T.border}`,
-        borderRadius: 20,
+        top: 100,
+        borderRadius: 30,
         overflow: "hidden",
         background: T.white,
-        boxShadow: "0 4px 32px rgba(2,12,26,0.08)",
+        boxShadow: "0 30px 80px rgba(5,30,58,0.12)",
       }}>
       {/* Identity */}
-      <div style={{ padding: "24px 24px 0" }}>
-        <h3
-          style={{
-            fontSize: 17,
-            fontWeight: 800,
-            color: T.navy,
-            lineHeight: 1.25,
-            marginBottom: 4,
-          }}>
+      <div style={{ padding: "28px 28px 0" }}>
+        <h2
+          id="biz-visit-title"
+          className="m-0 mb-1 font-display text-[26px] font-extrabold leading-tight text-wha-navy">
           {name}
-        </h3>
+        </h2>
         {category && (
           <p
             style={{
@@ -999,417 +1023,184 @@ export default function BusinessPage() {
           />
         </div>
       )}
-    </div>
+    </aside>
   );
 
   /* ══════════════════════════════════════════════════════════
      RENDER
   ══════════════════════════════════════════════════════════ */
+  const tabs = (
+    [
+      { id: "services", label: "Services" },
+      { id: "team", label: "Team" },
+      { id: "reviews", label: "Reviews" },
+      { id: "photos", label: "Photos" },
+      { id: "about", label: "About" },
+      { id: "location", label: "Location" },
+    ] as { id: BizTab; label: string }[]
+  ).filter((t) => tabShown[t.id]);
+
+
+  const small = allImages.slice(1, 5);
+  const hiddenCount = allImages.length - 1 - small.length;
+  const roundBtn =
+    "s26-lift flex h-11 w-11 items-center justify-center rounded-full border border-[#E8EDF5] bg-white text-wha-navy";
+
   return (
-    <div style={{ minHeight: "100vh", background: T.white }}>
-      {/* ══════════ MOBILE LAYOUT ══════════ */}
-      <div className="lg:hidden">
-        {/* Full-bleed hero */}
-        <div
-          style={{ position: "relative", height: 300, cursor: "pointer" }}
-          onClick={() => openLightbox(0)}>
-          <Image
-            fill
-            src={heroImg}
-            alt={name}
-            style={{ objectFit: "cover" }}
-            sizes="100vw"
-            priority
-          />
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background:
-                "linear-gradient(to top, rgba(2,12,26,0.5) 0%, transparent 60%)",
-            }}
-          />
-          {/* Overlay controls */}
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              padding: "48px 16px 16px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}>
-            <ActionBtn onClick={() => router.back()} ghost>
-              <ChevronLeft size={20} color={T.navy} />
-            </ActionBtn>
-            <div style={{ display: "flex", gap: 8 }}>
-              <ActionBtn onClick={handleShare} ghost>
-                <Share2 size={17} color={T.navy} />
-              </ActionBtn>
-              <ActionBtn onClick={handleFav} ghost>
-                {isPending ? (
-                  <Loader2 size={16} className="animate-spin" color={T.navy} />
-                ) : (
-                  <Heart
-                    size={17}
-                    color={isBusinessFavorite ? "#e11d48" : T.navy}
-                    fill={isBusinessFavorite ? "#e11d48" : "none"}
-                    strokeWidth={2}
-                  />
-                )}
-              </ActionBtn>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile business info */}
-        <div
-          style={{
-            padding: "20px 16px 8px",
-            borderBottom: `1px solid ${T.border}`,
-          }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 12,
-            }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  flexWrap: "wrap",
-                }}>
-                <p
-                  style={{
-                    fontSize: 22,
-                    fontWeight: 800,
-                    color: T.navy,
-                    lineHeight: 1.2,
-                    margin: 0,
-                  }}>
-                  {name}
-                </p>
-                {biz?.verified && (
-                  <BadgeCheck size={20} fill={T.blue} color={T.white} />
-                )}
-              </div>
-              <div style={{ marginTop: 6 }}>
-                <RatingSummary
-                  ratingNum={ratingNum}
-                  totalReviews={totalReviews}
-                  category={category}
-                />
-              </div>
-              {(city || address) && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                    marginTop: 6,
-                    fontSize: 13,
-                    color: T.gray,
-                  }}>
-                  <MapPin size={13} color={T.gray} />
-                  <span style={{ textTransform: "capitalize" }}>
-                    {city || address}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Mobile Book Now */}
-          <div style={{ marginTop: 16, marginBottom: 4 }}>
-            {/* <BookNowBtn
-              full
-              onClick={() => router.push(`/bookings?business_id=${businessId}`)}
-            /> */}
-          </div>
-        </div>
-      </div>
-
-      {/* ══════════ DESKTOP LAYOUT ══════════ */}
-      <div className="hidden lg:block">
-        <div style={{ height: 72 }} />
-
-        {/* ── BUSINESS INFO BAR — name, rating, location, now above the
-           gallery (matches how real business-profile references like
-           Google Maps lay this out: identity first, photos after) ── */}
-        <div
-          style={{
-            maxWidth: 1200,
-            margin: "0 auto",
-            padding: "24px 32px 0",
-          }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 24,
-            }}>
-            {/* Left: name + rating + location */}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  flexWrap: "wrap",
-                }}>
-                <h1
-                  style={{
-                    fontSize: 28,
-                    fontWeight: 900,
-                    color: T.navy,
-                    lineHeight: 1.15,
-                    margin: 0,
-                  }}>
-                  {name}
-                </h1>
-                {biz?.verified && (
-                  <BadgeCheck size={26} fill={T.blue} color={T.white} />
-                )}
-              </div>
-              <div style={{ marginTop: 8 }}>
-                <RatingSummary
-                  ratingNum={ratingNum}
-                  totalReviews={totalReviews}
-                  category={category}
-                />
-              </div>
-              {businessType && (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    marginTop: 8,
-                    padding: "3px 10px",
-                    borderRadius: 9999,
-                    background: "#eff6ff",
-                    color: "#1d4ed8",
-                    fontSize: 12,
-                    fontWeight: 600,
-                  }}>
-                  {businessType === "item_based"
-                    ? "Item Booking"
-                    : "Service Booking"}
-                </span>
-              )}
-              {(city || address) && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    marginTop: 7,
-                    fontSize: 13,
-                    color: T.gray,
-                  }}>
-                  <MapPin size={13} color={T.gray} />
-                  <span style={{ textTransform: "capitalize" }}>{city}</span>
-                  {city && address && (
-                    <span style={{ color: T.border }}>·</span>
-                  )}
-                  <span>{address}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Right: share/save actions + service count */}
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "flex-end",
-                gap: 10,
-                flexShrink: 0,
-              }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <button
-                  onClick={handleShare}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    background: "transparent",
-                    border: `1px solid ${T.border}`,
-                    borderRadius: 8,
-                    padding: "7px 14px",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: T.navy,
-                    cursor: "pointer",
-                  }}>
-                  <Share2 size={14} />
-                  Share
-                </button>
-                <button
-                  onClick={handleFav}
-                  disabled={isPending}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    background: "transparent",
-                    border: `1px solid ${T.border}`,
-                    borderRadius: 8,
-                    padding: "7px 14px",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: isBusinessFavorite ? "#e11d48" : T.navy,
-                    cursor: "pointer",
-                  }}>
-                  {isPending ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Heart
-                      size={14}
-                      fill={isBusinessFavorite ? "#e11d48" : "none"}
-                      color={isBusinessFavorite ? "#e11d48" : T.navy}
-                    />
-                  )}
-                  {isBusinessFavorite ? "Saved" : "Save"}
-                </button>
-              </div>
-              {activeServices.length > 0 && (
-                <span style={{ fontSize: 13, color: T.gray, fontWeight: 500 }}>
-                  {activeServices.length} services available
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Thin divider */}
-          <div style={{ height: 1, background: T.border, marginTop: 20 }} />
-        </div>
-
-        {/* ── HERO IMAGE GRID ── */}
-        <div
-          style={{
-            maxWidth: 1200,
-            margin: "0 auto",
-            padding: "20px 32px 0",
-          }}>
-          {/* Image grid — shape follows how many real images there actually
-             are, instead of always drawing 3 cells and repeating the only
-             image into the empty ones. */}
-          {allImages.length === 1 ? (
-            <div
-              style={{
-                position: "relative",
-                borderRadius: 20,
-                overflow: "hidden",
-                height: 448,
-                cursor: "pointer",
-              }}
-              onClick={() => openLightbox(0)}>
+    <main className="s26-pg min-h-screen bg-wha-page text-wha-navy">
+      <div className={`${CONTAINER} flex flex-col gap-7 pt-4 md:pt-6`}>
+        {/* ── Gallery: big photo + up to four smaller ones (2fr 1fr 1fr) ── */}
+        <div className="relative">
+          {small.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => openLightbox(0)}
+              aria-label={`Open photo of ${name}`}
+              className="s26-lazy relative block h-[300px] w-full overflow-hidden rounded-[30px] md:h-[400px]">
               <Image
                 fill
                 src={allImages[0]}
                 alt={name}
-                style={{ objectFit: "cover" }}
+                className="object-cover"
                 priority
-                sizes="(max-width: 1200px) 100vw, 1200px"
+                sizes="(max-width: 1280px) 100vw, 1280px"
               />
-            </div>
+            </button>
           ) : (
             <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1.55fr 1fr",
-                gridTemplateRows:
-                  allImages.length === 2 ? "448px" : "220px 220px",
-                gap: 8,
-                borderRadius: 20,
-                overflow: "hidden",
-                height: 448,
-              }}>
-              {/* Large main image spans both rows (when there are any) */}
-              <div
-                style={{
-                  position: "relative",
-                  gridRow: allImages.length === 2 ? undefined : "1 / 3",
-                  cursor: "pointer",
-                }}
-                onClick={() => openLightbox(0)}>
+              className={cn(
+                "s26-stg grid h-[300px] gap-3 md:h-[472px] md:grid-rows-[230px_230px]",
+                small.length >= 3
+                  ? "md:grid-cols-[2fr_1fr_1fr]"
+                  : "md:grid-cols-[2fr_1fr]",
+              )}>
+              <button
+                type="button"
+                onClick={() => openLightbox(0)}
+                aria-label={`Open photo 1 of ${allImages.length}`}
+                className="s26-lazy s26-card relative overflow-hidden rounded-[28px] md:row-span-2">
                 <Image
                   fill
                   src={allImages[0]}
                   alt={name}
-                  style={{ objectFit: "cover" }}
+                  className="s26-zoom object-cover"
                   priority
-                  sizes="(max-width: 1200px) 60vw, 720px"
+                  sizes="(max-width: 768px) 100vw, 640px"
                 />
-              </div>
-              {/* Second image — the only other cell when there are exactly 2 */}
-              <div
-                style={{ position: "relative", cursor: "pointer" }}
-                onClick={() => openLightbox(1)}>
-                <Image
-                  fill
-                  src={allImages[1]}
-                  alt={name}
-                  style={{ objectFit: "cover", filter: "brightness(0.92)" }}
-                  sizes="320px"
-                />
-              </div>
-              {/* Third cell, only when a third image (or more) actually exists */}
-              {allImages.length >= 3 && (
-                <div
-                  style={{ position: "relative", cursor: "pointer" }}
-                  onClick={() => openLightbox(2)}>
+              </button>
+              {small.map((src, i) => (
+                <button
+                  key={`${src}-${i}`}
+                  type="button"
+                  onClick={() => openLightbox(i + 1)}
+                  aria-label={`Open photo ${i + 2} of ${allImages.length}`}
+                  className={cn(
+                    "s26-lazy s26-card relative hidden overflow-hidden rounded-[22px] md:block",
+                    (small.length === 1 ||
+                      (small.length === 3 && i === 2)) &&
+                      "md:row-span-2",
+                  )}>
                   <Image
                     fill
-                    src={allImages[2]}
-                    alt={name}
-                    style={{ objectFit: "cover", filter: "brightness(0.82)" }}
+                    src={src}
+                    alt=""
+                    className="s26-zoom object-cover"
+                    loading="lazy"
                     sizes="320px"
                   />
-                  {/* "See all photos" only makes sense when there are more
-                     than the 3 already shown. */}
-                  {allImages.length > 3 && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        background: "rgba(2,12,26,0.18)",
-                        display: "flex",
-                        alignItems: "flex-end",
-                        justifyContent: "flex-end",
-                        padding: 14,
-                      }}>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openLightbox(0);
-                        }}
-                        style={{
-                          background: "rgba(255,255,255,0.95)",
-                          border: "none",
-                          borderRadius: 8,
-                          padding: "7px 16px",
-                          fontSize: 13,
-                          fontWeight: 700,
-                          color: T.navy,
-                          cursor: "pointer",
-                        }}>
-                        See all photos
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                </button>
+              ))}
             </div>
           )}
+          {allImages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => openLightbox(0)}
+              className={cn(
+                "s26-lift absolute bottom-4 right-4 h-10 items-center rounded-full bg-white/95 px-4 text-[13px] font-bold text-wha-navy shadow-[0_8px_24px_rgba(5,30,58,0.18)]",
+                hiddenCount > 0 ? "flex" : "flex md:hidden",
+              )}>
+              See all {allImages.length} photos
+            </button>
+          )}
         </div>
+
+        {/* ── Name, rating, place, save/share ── */}
+        <div className="flex flex-col gap-5 md:flex-row md:items-end">
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="s26-big m-0 font-display text-[clamp(40px,5vw,72px)] font-extrabold leading-[0.95] tracking-[-0.04em]">
+                <span className="s26-word">{name}</span>
+              </h1>
+              {biz?.verified && (
+                <BadgeCheck
+                  size={30}
+                  fill={T.blue}
+                  color={T.white}
+                  aria-label="Verified business"
+                />
+              )}
+            </div>
+            <div className="s26-word s26-w2">
+              <RatingSummary
+                ratingNum={ratingNum}
+                totalReviews={totalReviews}
+                category={category}
+              />
+            </div>
+            {(city || address) && (
+              <span className="s26-word s26-w3 flex items-center gap-1.5 text-[15px] text-wha-ink-2">
+                <MapPin size={15} aria-hidden="true" />
+                <span className="capitalize">{city}</span>
+                {city && address && <span aria-hidden="true">·</span>}
+                <span>{address}</span>
+              </span>
+            )}
+            {businessType && (
+              <span className="self-start rounded-full bg-wha-ice px-3 py-1 text-xs font-bold text-wha-blue-dark">
+                {businessType === "item_based" ? "Item booking" : "Service booking"}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label={`Share ${name}`}
+              className={roundBtn}>
+              <Share2 size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleFav}
+              disabled={isPending}
+              aria-pressed={!!isBusinessFavorite}
+              aria-label={isBusinessFavorite ? `Remove ${name} from saved` : `Save ${name}`}
+              className={cn(roundBtn, "s26-heart")}>
+              {isPending ? (
+                <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Heart
+                  size={18}
+                  aria-hidden="true"
+                  fill={isBusinessFavorite ? "currentColor" : "none"}
+                  className={isBusinessFavorite ? "text-[#E11D48]" : undefined}
+                />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* ── Tabs ── */}
+        <HashTabList
+          tabs={tabs.map((t) => ({
+            ...t,
+            count: t.id === "reviews" ? totalReviews : undefined,
+          }))}
+          active={activeTab}
+          idPrefix="biz"
+          label={`${name} sections`}
+        />
       </div>
 
       {/* ══════════ MAIN CONTENT ══════════
@@ -1418,7 +1209,7 @@ export default function BusinessPage() {
           that used to mount the services/booking wizard and the Leaflet map
           twice at once (one just hidden with CSS), doubling their state and
           side effects any time the viewport crossed the lg breakpoint. */}
-      <div className="px-4 pb-20 pt-6 lg:max-w-[1200px] lg:mx-auto lg:px-8 lg:pt-9 lg:pb-20 lg:grid lg:grid-cols-[1fr_360px] lg:gap-14 lg:items-start">
+      <div className={`${CONTAINER} pb-20 pt-6 lg:grid lg:grid-cols-[1fr_400px] lg:items-start lg:gap-14`}>
         {MainContent()}
         <div className="hidden lg:block">{Sidebar()}</div>
       </div>
@@ -1426,6 +1217,9 @@ export default function BusinessPage() {
       {/* ══════════ LIGHTBOX ══════════ */}
       {lightboxOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${name} photos`}
           style={{
             position: "fixed",
             inset: 0,
@@ -1438,6 +1232,8 @@ export default function BusinessPage() {
           onClick={() => setLightboxOpen(false)}>
           {/* Close */}
           <button
+            type="button"
+            aria-label="Close photos"
             onClick={() => setLightboxOpen(false)}
             style={{
               position: "absolute",
@@ -1475,6 +1271,8 @@ export default function BusinessPage() {
           {/* Left arrow */}
           {allImages.length > 1 && (
             <button
+              type="button"
+              aria-label="Previous photo"
               onClick={(e) => {
                 e.stopPropagation();
                 setLightboxIndex(
@@ -1523,6 +1321,8 @@ export default function BusinessPage() {
           {/* Right arrow */}
           {allImages.length > 1 && (
             <button
+              type="button"
+              aria-label="Next photo"
               onClick={(e) => {
                 e.stopPropagation();
                 setLightboxIndex((i) => (i + 1) % allImages.length);
@@ -1546,6 +1346,6 @@ export default function BusinessPage() {
           )}
         </div>
       )}
-    </div>
+    </main>
   );
 }

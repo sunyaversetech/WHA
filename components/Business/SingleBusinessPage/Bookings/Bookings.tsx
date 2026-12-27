@@ -83,41 +83,41 @@ function ServiceListItem({
   onBook: () => void;
 }) {
   return (
-    <div className="group relative flex items-center gap-4 w-full justify-between p-5 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-lg hover:-translate-y-0.5 hover:border-primary/20 transition-all duration-300 overflow-hidden">
-      <span className="absolute inset-y-0 left-0 w-1 bg-primary scale-y-0 group-hover:scale-y-100 transition-transform duration-300 origin-center" />
-      <div className="space-y-1.5 pr-2 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] uppercase font-bold text-primary tracking-wider bg-primary/10 px-2 py-0.5 rounded-md">
-            {service.category}
-          </span>
+    <div className="s26-lift flex w-full items-center gap-4 rounded-[22px] border border-[#E8EDF5] bg-white px-5 py-4 md:px-6 md:py-5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          {service.category && (
+            <span className="font-label text-[11px] font-semibold uppercase tracking-[2px] text-wha-blue-dark">
+              {service.category}
+            </span>
+          )}
           {getServiceMaxQty(service) > 0 && (
-            <span className="text-[10px] uppercase font-bold text-amber-600 tracking-wider bg-amber-50 px-2 py-0.5 rounded-md flex items-center gap-1">
-              <Layers className="w-2.5 h-2.5" /> Max Qty:{" "}
+            <span className="flex items-center gap-1 rounded-full bg-wha-ice px-2 py-0.5 text-[11px] font-bold text-wha-navy">
+              <Layers className="h-2.5 w-2.5" aria-hidden="true" /> Max qty{" "}
               {getServiceMaxQty(service)}
             </span>
           )}
         </div>
-        <h3 className="font-bold text-base text-slate-900 pt-1 truncate group-hover:text-primary transition-colors">
+        <h3 className="m-0 truncate font-display text-xl font-bold text-wha-navy">
           {service.name}
         </h3>
-        <div className="flex items-center gap-3 flex-wrap">
-          <p className="text-xs text-slate-400 flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" />
-            {service.duration_type === "not_fixed"
-              ? "Flexible duration"
-              : `${service.base_duration} mins`}
-          </p>
-          <p className="text-sm font-extrabold text-slate-900">
-            AUD {service.base_price}
-          </p>
-        </div>
+        <p className="m-0 flex items-center gap-1 text-sm text-wha-muted">
+          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+          {service.duration_type === "not_fixed"
+            ? "Flexible duration"
+            : `${service.base_duration} mins`}
+        </p>
       </div>
-      <Button
+      <span className="shrink-0 font-display text-xl font-extrabold text-wha-navy">
+        A${service.base_price}
+      </span>
+      <button
+        type="button"
         onClick={onBook}
-        className="shrink-0 px-5 rounded-xl border border-slate-200 hover:bg-primary hover:text-white hover:border-primary font-semibold"
-        variant="outline">
+        aria-label={`Book ${service.name}`}
+        className="s26-lift flex h-11 shrink-0 items-center justify-center rounded-full bg-wha-navy px-5 text-sm font-bold text-white">
         Book
-      </Button>
+      </button>
     </div>
   );
 }
@@ -522,25 +522,27 @@ export default function BookingContainer({ services }: BookingContainerProps) {
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 py-6 space-y-6 z-1">
-      <div className="space-y-6">
-        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-100">
+    <div className="w-full py-2 space-y-6 z-1">
+      <div className="space-y-5">
+        <div className="s26-noscroll flex max-w-full gap-1.5 self-start overflow-x-auto">
           {categories.map((cat) => (
             <button
               key={cat}
+              type="button"
               onClick={() => setActiveTab(cat)}
+              aria-pressed={activeTab === cat}
               className={cn(
-                "px-5 py-2 text-sm font-medium rounded-full border transition-all whitespace-nowrap",
+                "s26-lift h-10 whitespace-nowrap rounded-full border px-4 text-sm font-bold transition-colors",
                 activeTab === cat
-                  ? "bg-primary text-white border-primary shadow-sm"
-                  : "bg-white text-slate-600 border-slate-200 hover:bg-primary/5 hover:border-primary/30 hover:text-primary",
+                  ? "border-wha-navy bg-wha-navy text-white"
+                  : "border-[#E8EDF5] bg-white text-wha-navy hover:bg-wha-ice",
               )}>
               {cat}
             </button>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-4">
+        <div className="s26-stg grid grid-cols-1 gap-3">
           {visibleDashboardServices.map((service) => (
             <ServiceListItem
               key={service._id}
@@ -554,7 +556,7 @@ export default function BookingContainer({ services }: BookingContainerProps) {
           <div className="flex justify-center pt-2">
             <button
               type="button"
-              className="border border-slate-300 rounded-full px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-primary hover:text-white hover:border-primary transition-colors"
+              className="s26-lift h-11 rounded-full border-[1.5px] border-wha-navy bg-white px-6 text-sm font-bold text-wha-navy"
               onClick={() => setServicesDrawerOpen(true)}>
               {`Show all ${filteredDashboardServices.length} services`}
             </button>

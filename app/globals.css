@@ -47,6 +47,27 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+
+  /* ── 2026 design (WH Australia — top bar, search & nav redesign) ──
+     Fonts: font-sans (Plus Jakarta Sans), font-display (Bricolage Grotesque),
+     font-label (JetBrains Mono). Colours: bg-wha-navy, text-wha-ink-2, … */
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-jakarta), sans-serif;
+  --font-label: var(--font-jetbrains), ui-monospace, monospace;
+  --color-wha-navy: #051e3a;      /* headings, top bar, footer */
+  --color-wha-navy-2: #0b2a4f;    /* raised navy panels */
+  --color-wha-blue: #3771db;      /* primary buttons, active tabs */
+  --color-wha-blue-dark: #2a59b2; /* links, hover */
+  --color-wha-blue-soft: #6fa0ff; /* accents on navy */
+  --color-wha-ice: #e8f0fd;       /* chips, light fills */
+  --color-wha-ice-2: #eef3fd;
+  --color-wha-page: #f4f7fc;      /* page background */
+  --color-wha-line: #e3e9f2;      /* borders */
+  --color-wha-line-2: #c9d6ee;
+  --color-wha-ink-2: #3d4b60;     /* body text */
+  --color-wha-muted: #5b6b82;     /* captions, dates, venues */
+  --color-wha-wattle: #f2b33d;    /* Tickets / Free / Selling fast badges */
+  --color-wha-green: #1c7a45;     /* success */
 }
 
 :root {

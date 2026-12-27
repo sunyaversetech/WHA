@@ -1,14 +1,70 @@
 import type { Metadata } from "next";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getQueryClient } from "@/lib/get-query-client";
-import { absoluteUrl, SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
+import { absoluteUrl, breadcrumbJsonLd, businessEntityId, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
 import JsonLd from "@/components/SEO/JsonLd";
 import EventDetailPage from "@/components/Event/SingleEventPage";
-import { formatEventJsonLdDateTime } from "@/lib/event-date";
+import { formatEventDisplayDate, formatEventJsonLdDateTime } from "@/lib/event-date";
 import { deriveAddressRegion, extractAuStateFromCity } from "@/lib/au-address";
 import { generateSlug } from "@/server/lib/slug";
 import { toPlainObject } from "@/lib/serialize";
 import { getEvent, normalizeSlug } from "./get-event";
+import { getEventsListData } from "@/server/lib/getEventsListData";
+import PosterCard from "@/components/Site2026/cards/PosterCard";
+import {
+  eventBadge,
+  eventHref,
+  eventPriceLabel,
+  eventVenue,
+  eventWhen,
+} from "@/components/Site2026/format";
+
+// "More like this" under the event: up to three other upcoming events in
+// the same category (and city, when the event has one), rendered on the
+// server so the links are in the HTML. A failed lookup just hides it.
+async function MoreLikeThis({ event }: { event: any }) {
+  if (!event?.category) return null;
+  const list = await getEventsListData({
+    category: event.category,
+    search: "",
+    community: "",
+    city: event.city_name || event.city || "",
+    from: "",
+    to: "",
+    lat: "",
+    lng: "",
+    radius: "",
+  }).catch(() => ({ data: [] as any[] }));
+  const picks = toPlainObject((list.data ?? []) as any[])
+    .filter((e: any) => String(e._id) !== String(event._id) && e.image)
+    .slice(0, 3);
+  if (picks.length === 0) return null;
+  return (
+    <section aria-labelledby="more-like-this" className="flex flex-col gap-6">
+      <h2
+        id="more-like-this"
+        className="m-0 font-display text-[28px] font-extrabold tracking-[-0.02em] md:text-[34px]">
+        More like this
+      </h2>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        {picks.map((e: any) => (
+          <PosterCard
+            key={String(e._id)}
+            href={eventHref(e)}
+            title={e.title}
+            image={e.image}
+            sub={eventWhen(e)}
+            sub2={eventVenue(e)}
+            price={eventPriceLabel(e)}
+            badge={eventBadge(e)}
+            save={{ id: String(e._id), kind: "Event" }}
+            sizes="(max-width: 640px) 100vw, 260px"
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -30,11 +86,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {};
   }
 
-  const place = event.venue || event.location || event.city_name;
-  const title = place ? `${event.title} — ${place}` : event.title;
+  // "Event — Venue, City · 14 Mar 2027": the date and city are what people
+  // search with ("… canberra march"), and they disambiguate recurring
+  // events that share a title.
+  const venue = event.venue && !event.location_tba ? event.venue : null;
+  const cityName = event.city_name || event.city || null;
+  const place = [venue, cityName].filter(Boolean).join(", ") || event.location || null;
+  const dateLabel = formatEventDisplayDate(event.dateRange?.from);
+  const title = [event.title, [place, dateLabel].filter(Boolean).join(" · ")].filter(Boolean).join(" — ");
   const description = truncate(
     event.description?.replace(/\s+/g, " ").trim() ||
-      `${event.title}${place ? ` in ${place}` : ""}. Find event details and get your ticket on What's Happening Australia.`,
+      `${event.title}${place ? ` at ${place}` : ""}${dateLabel ? ` on ${dateLabel}` : ""}. See times, venue and tickets on What's Happening Australia.`,
     160,
   );
   // event.slug, not the raw URL param — keeps the uppercase/ObjectId
@@ -50,7 +112,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // search engines keep indexing something that's no longer live.
     robots: event.archived ? { index: false, follow: false } : undefined,
     openGraph: {
-      type: "article",
+      type: "website",
+      siteName: SITE_NAME,
+      locale: "en_AU",
       title,
       description,
       url,
@@ -121,6 +185,8 @@ export default async function Page({ params }: Props) {
         lng: event.longitude,
       });
 
+  const hasGeo =
+    hasRealVenue && typeof event.latitude === "number" && typeof event.longitude === "number";
   const location =
     hasRealVenue || cityName
       ? {
@@ -128,10 +194,16 @@ export default async function Page({ params }: Props) {
           name: hasRealVenue ? event.venue : cityName,
           address: {
             "@type": "PostalAddress",
+            // The stored location is the venue's full address line when a
+            // venue is set — the most precise address we have.
+            ...(hasRealVenue && event.location && { streetAddress: event.location }),
             ...(cityName && { addressLocality: cityName }),
             ...(region && { addressRegion: region }),
             addressCountry: "AU",
           },
+          ...(hasGeo && {
+            geo: { "@type": "GeoCoordinates", latitude: event.latitude, longitude: event.longitude },
+          }),
         }
       : null;
 
@@ -188,7 +260,10 @@ export default async function Page({ params }: Props) {
                 "@type": "Offer",
                 price: event.ticket_price,
                 priceCurrency: "AUD",
-                availability: "https://schema.org/InStock",
+                availability:
+                  event.max_quantity != null && (event.sold_quantity ?? 0) >= event.max_quantity
+                    ? "https://schema.org/SoldOut"
+                    : "https://schema.org/InStock",
                 url,
                 ...(validFrom && { validFrom }),
               }
@@ -199,11 +274,16 @@ export default async function Page({ params }: Props) {
   const eventJsonLd = location && {
     "@context": "https://schema.org",
     "@type": "Event",
+    "@id": `${url}#event`,
     name: event.title,
     description: event.description?.replace(/\s+/g, " ").trim(),
     startDate,
     endDate,
-    eventStatus: "https://schema.org/EventScheduled",
+    // Cancelled events keep their page (people still look them up), so the
+    // status has to say so rather than claim it's going ahead.
+    eventStatus: event.cancelled_at
+      ? "https://schema.org/EventCancelled"
+      : "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     location,
     image: event.image ? [event.image] : [DEFAULT_OG_IMAGE.url],
@@ -215,6 +295,8 @@ export default async function Page({ params }: Props) {
     ...(event.user?.business_name && {
       organizer: {
         "@type": "Organization",
+        // Same @id as the LocalBusiness node on the organiser's own page.
+        ...(organizerBusinessSlug && { "@id": businessEntityId(organizerBusinessSlug) }),
         name: event.user.business_name,
         ...(organizerBusinessSlug && {
           url: absoluteUrl(`/businesses/${organizerBusinessSlug}`),
@@ -224,21 +306,16 @@ export default async function Page({ params }: Props) {
     ...(offersJsonLd && { offers: offersJsonLd }),
   };
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      { "@type": "ListItem", position: 2, name: "Events", item: `${SITE_URL}/events` },
-      { "@type": "ListItem", position: 3, name: event.title, item: url },
-    ],
-  };
+  const breadcrumbs = breadcrumbJsonLd([
+    { name: "Events", path: "/events" },
+    { name: event.title, path: `/events/${event.slug || id}` },
+  ]);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       {eventJsonLd && <JsonLd data={eventJsonLd} />}
-      <JsonLd data={breadcrumbJsonLd} />
-      <EventDetailPage />
+      <JsonLd data={breadcrumbs} />
+      <EventDetailPage moreLikeThis={<MoreLikeThis event={event} />} />
     </HydrationBoundary>
   );
 }

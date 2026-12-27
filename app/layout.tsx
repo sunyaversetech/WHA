@@ -2,8 +2,8 @@ import { type Metadata } from "next";
 import { Suspense } from "react";
 import NextTopLoader from "nextjs-toploader";
 
-import { Hanken_Grotesk } from "next/font/google";
-import { SITE_URL, SITE_NAME } from "@/lib/seo";
+import { Bricolage_Grotesque, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { SITE_URL, siteGraphJsonLd } from "@/lib/seo";
 import JsonLd from "@/components/SEO/JsonLd";
 import "./globals.css";
 import SessionWrapper from "@/components/Auth/SessionWrapper";
@@ -16,13 +16,25 @@ import NavbarProvider from "@/components/ResuableComponents/NavbarProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AuthModalLoader from "@/components/Auth/DialogLogin/AuthModalLoader";
 
-// Single UI font for everything — headings, body, nav, buttons — matching
-// Fresha's one-family approach (their app uses Aktiv Grotesk, a commercial
-// font; Hanken Grotesk is the closest freely-licensed equivalent).
-const hankenGrotesk = Hanken_Grotesk({
+// The 2026 design's type: Plus Jakarta Sans for text, Bricolage Grotesque for
+// headings and display (`font-display`), JetBrains Mono for small labels,
+// codes and figures (`font-label`). See the @theme block in globals.css.
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-hanken-grotesk",
+  variable: "--font-jakarta",
+  display: "swap",
+});
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-bricolage",
+  display: "swap",
+});
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-jetbrains",
   display: "swap",
 });
 
@@ -46,25 +58,6 @@ export const metadata: Metadata = {
   },
 };
 
-const ORGANIZATION_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: SITE_NAME,
-  url: SITE_URL,
-  logo: `${SITE_URL}/wha/logo2.png`,
-  sameAs: [
-    "https://www.instagram.com/whatshappening_australia",
-    "https://www.facebook.com/whatshappeningaustralia",
-  ],
-};
-
-const WEBSITE_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: SITE_NAME,
-  url: SITE_URL,
-};
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -74,10 +67,9 @@ export default function RootLayout({
     <html lang="en-AU">
       <body
         data-ui="page-root"
-        className={`${hankenGrotesk.variable} ${hankenGrotesk.className} antialiased bg-background overflow-y-scroll overflow-x-hidden`}>
+        className={`${jakarta.variable} ${bricolage.variable} ${jetbrains.variable} ${jakarta.className} antialiased bg-background overflow-y-scroll overflow-x-hidden`}>
         <NextTopLoader color="var(--primary)" showSpinner={false} height={3} />
-        <JsonLd data={ORGANIZATION_JSON_LD} />
-        <JsonLd data={WEBSITE_JSON_LD} />
+        <JsonLd data={siteGraphJsonLd()} />
         <ReactQueryContext>
           <CityFilterProvider>
             <SessionWrapper>

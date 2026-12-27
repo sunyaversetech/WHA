@@ -1,8 +1,11 @@
 "use client";
-import BookingsTable from "@/components/Dashboard/Bookings/BookingsListBusiness";
-import { useGetBusinessBookings } from "@/services/booking.service";
+import { Suspense } from "react";
+import BookingsPage from "@/components/Dashboard/v2026/BookingsPage";
 
-export default function ComingSoon() {
-  const { data } = useGetBusinessBookings();
-  return <BookingsTable bookings={data?.data ?? []} />;
+export default function BusinessBookingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <BookingsPage />
+    </Suspense>
+  );
 }

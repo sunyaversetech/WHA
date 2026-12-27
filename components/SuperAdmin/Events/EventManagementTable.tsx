@@ -1,75 +1,62 @@
 "use client";
 
 import React from "react";
-import {
-  Trash2,
-  ExternalLink,
-  Calendar as CalendarIcon,
-  MapPin,
-  BanknoteArrowDown,
-  BanknoteArrowUp,
-} from "lucide-react";
-import { format } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-
-// Shadcn Components
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { ExternalLink, Trash2 } from "lucide-react";
 import { EventType } from "@/services/event.service";
 import {
   useSponsorEvent,
   useSuperAdminDeleteEvent,
 } from "@/services/super-admin.service";
-import { useQueryClient } from "@tanstack/react-query";
 import { DeleteConfirmDialog } from "@/components/ui/DynamicDeleteButton";
+import { EVENTS_KEY } from "../console/api";
+import { businessCity, shortDate } from "../console/format";
+import { Btn, EmptyState, Pill, Table, Td, Th, THead, Tr, WhoCell, focusRing } from "../console/ui";
+import { cn } from "@/lib/utils";
+
+export function eventPrice(event: EventType): string {
+  if (event.price_category === "paid") {
+    const p = event.options?.[0]?.price;
+    return p ? `A$${p}` : "Paid";
+  }
+  if (event.price_category === "external") return "External tickets";
+  return "Free";
+}
+
+export function eventEnded(event: EventType): boolean {
+  const end = event.dateRange?.to || event.dateRange?.from;
+  return !!end && new Date(end).getTime() < Date.now() - 24 * 3600 * 1000;
+}
 
 const EventManagementTable = ({ data }: { data: EventType[] }) => {
-  const { mutate } = useSuperAdminDeleteEvent();
-  const { mutate: isSponsor } = useSponsorEvent();
+  const { mutate, isPending: deleting } = useSuperAdminDeleteEvent();
+  const { mutate: sponsorEvent } = useSponsorEvent();
   const queryClient = useQueryClient();
-  const handleDeleteEvent = async (id: string) => {
+  const refresh = () => queryClient.invalidateQueries({ queryKey: EVENTS_KEY });
+
+  const handleDeleteEvent = (id: string) => {
     mutate(
       { id },
       {
         onSuccess: () => {
           toast.success("Event deleted successfully");
-          queryClient.invalidateQueries({ queryKey: ["getSuperAdminEvents"] });
+          refresh();
         },
         onError: (error: any) => {
-          toast.error(
-            error.response?.data?.message || "Failed to delete event",
-          );
+          toast.error(error.response?.data?.message || "Failed to delete event");
         },
       },
     );
   };
 
-  const handleisSponsor = (id: string, currentStatus: boolean) => {
-    isSponsor(
+  const handleSponsor = (id: string, currentStatus: boolean) => {
+    sponsorEvent(
       { id, sponser: !currentStatus },
       {
         onSuccess: () => {
-          toast.success(
-            currentStatus ? "Event is not Sponsored" : "Event is Sponsored",
-          );
-          queryClient.invalidateQueries({
-            queryKey: ["getSuperAdminEvents"],
-          });
+          toast.success(currentStatus ? "Event is not sponsored" : "Event is sponsored");
+          refresh();
         },
         onError: () => toast.error("Action failed"),
       },
@@ -77,163 +64,89 @@ const EventManagementTable = ({ data }: { data: EventType[] }) => {
   };
 
   return (
-    <div className="rounded-md border bg-card">
+    <>
       <Table>
-        <TableHeader className="bg-muted/50">
-          <TableRow>
-            <TableHead className="w-[250px]">Event</TableHead>
-            <TableHead>Organizer</TableHead>
-            <TableHead>Date & Price</TableHead>
-            <TableHead>Location</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data?.map((event) => (
-            <TableRow
-              key={event._id}
-              className="hover:bg-muted/50 transition-colors">
-              {/* Event Info */}
-              <TableCell>
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-12 w-12 rounded-lg border">
-                    <AvatarImage
-                      src={event.image}
-                      alt={event.title}
-                      className="object-cover"
-                    />
-                    <AvatarFallback className="rounded-lg">EV</AvatarFallback>
-                  </Avatar>
-                  <div className="flex flex-col">
-                    <span className="font-bold leading-none">
-                      {event.title}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className="w-fit mt-1 text-[10px] uppercase">
-                      {event.category}
-                    </Badge>
-                  </div>
-                </div>
-              </TableCell>
-
-              {/* Organizer Info */}
-              <TableCell>
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium">
-                    {event.user?.business_name}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {event.user?.name}
-                  </span>
-                </div>
-              </TableCell>
-
-              <TableCell>
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <CalendarIcon size={12} />
-                    {event?.dateRange?.from &&
-                      format(new Date(event?.dateRange?.from), "MMM dd, yyyy")}
-                  </div>
-                  <Badge
-                    variant={
-                      event.price_category === "paid" ? "default" : "ghost"
+        <THead>
+          <Th first>Event</Th>
+          <Th>Organiser</Th>
+          <Th>Date</Th>
+          <Th>Price</Th>
+          <Th>City</Th>
+          <Th>Status</Th>
+          <Th>
+            <span className="sr-only">Actions</span>
+          </Th>
+        </THead>
+        <tbody>
+          {data.map((event) => (
+            <Tr key={event._id}>
+              <Td first>
+                <WhoCell name={event.title} sub={event.category || event.category_name} src={event.image} square />
+              </Td>
+              <Td>
+                <span className="flex flex-col">
+                  <span className="font-semibold text-wha-navy">{event.user?.business_name || event.host_name || "—"}</span>
+                  {event.user?.name ? <span className="text-xs text-wha-muted">{event.user.name}</span> : null}
+                </span>
+              </Td>
+              <Td>{shortDate(event.dateRange?.from)}</Td>
+              <Td>{eventPrice(event)}</Td>
+              <Td>{businessCity({ city: event.city })}</Td>
+              <Td>
+                <span className="flex gap-1.5">
+                  {event.archived ? (
+                    <Pill tone="grey">Archived</Pill>
+                  ) : eventEnded(event) ? (
+                    <Pill tone="grey">Ended</Pill>
+                  ) : (
+                    <Pill tone="blue">Upcoming</Pill>
+                  )}
+                  {event.isSponsor ? <Pill tone="amber">Sponsored</Pill> : null}
+                </span>
+              </Td>
+              <Td last right>
+                <span className="flex items-center justify-end gap-2">
+                  <a
+                    href={`/events/${event.slug || event._id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`View ${event.title} (opens in a new tab)`}
+                    className={cn(
+                      "flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#F2F5FA] text-wha-navy hover:bg-wha-ice",
+                      focusRing,
+                    )}>
+                    <ExternalLink aria-hidden="true" size={15} />
+                  </a>
+                  <Btn
+                    size="sm"
+                    onClick={() => handleSponsor(event._id ?? "", event.isSponsor)}
+                    aria-label={`${event.isSponsor ? "Remove sponsorship from" : "Sponsor"} ${event.title}`}>
+                    {event.isSponsor ? "Unsponsor" : "Sponsor"}
+                  </Btn>
+                  <DeleteConfirmDialog
+                    onConfirm={() => handleDeleteEvent(event._id)}
+                    text={event.title}
+                    isPending={deleting}
+                    header={
+                      <button
+                        type="button"
+                        aria-label={`Delete ${event.title}`}
+                        className={cn(
+                          "flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#FEF3F2] text-[#B42318] hover:bg-[#FEE4E2]",
+                          focusRing,
+                        )}>
+                        <Trash2 aria-hidden="true" size={15} />
+                      </button>
                     }
-                    className="w-fit text-[10px] text-muted-foreground">
-                    {event.price_category === "paid"
-                      ? event.options?.[0]?.price
-                        ? `$${event.options[0].price}`
-                        : "PAID"
-                      : event.price_category === "external"
-                        ? "EXTERNAL"
-                        : "FREE"}
-                  </Badge>
-                </div>
-              </TableCell>
-
-              <TableCell>
-                <div className="flex items-center gap-1 text-sm">
-                  <MapPin size={14} className="text-red-500" />
-                  <span>{event.city}</span>
-                </div>
-              </TableCell>
-
-              <TableCell className="text-right">
-                <TooltipProvider>
-                  <div className="flex justify-end gap-2">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <ExternalLink size={16} className="text-blue-500" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>View Event Details</TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant={"outline"}
-                          size="sm"
-                          className={`h-8 gap-1`}
-                          onClick={() =>
-                            handleisSponsor(event._id ?? "", event.isSponsor)
-                          }>
-                          {event.isSponsor ? (
-                            <>
-                              <BanknoteArrowDown className="h-3.5 w-3.5 text-red-500" />
-                              Remove Sponsor
-                            </>
-                          ) : (
-                            <>
-                              <BanknoteArrowUp className="h-3.5 w-3.5 text-green-500" />
-                              Sponsor
-                            </>
-                          )}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Delete Event</TooltipContent>
-                    </Tooltip>
-                    {/* <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          onClick={() =>
-                            router.push(
-                              `/dashboard/events/add-event?id=${event._id}`,
-                            )
-                          }
-                          variant="ghost">
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Delete Event</TooltipContent>
-                    </Tooltip> */}
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <DeleteConfirmDialog
-                          onConfirm={() => handleDeleteEvent(event._id)}
-                          text={event.title}
-                          header={
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive">
-                              <Trash2 size={16} />
-                            </Button>
-                          }
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent>Delete Event</TooltipContent>
-                    </Tooltip>
-                  </div>
-                </TooltipProvider>
-              </TableCell>
-            </TableRow>
+                  />
+                </span>
+              </Td>
+            </Tr>
           ))}
-        </TableBody>
+        </tbody>
       </Table>
-    </div>
+      {data.length === 0 ? <EmptyState>No events here.</EmptyState> : null}
+    </>
   );
 };
 

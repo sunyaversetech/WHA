@@ -93,26 +93,31 @@ export default function StripeCheckout({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div className="s26-overlay fixed inset-0 z-[1200] flex items-center justify-center bg-[rgba(3,19,39,0.55)] p-4 backdrop-blur-[6px]">
       <div
-        className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="deal-checkout-title"
+        className="s26-pop w-full max-w-md overflow-hidden rounded-[30px] bg-white text-wha-navy shadow-[0_40px_100px_rgba(3,19,39,0.35)]"
         style={{ maxHeight: "90vh", overflowY: "auto" }}>
-        <div className="p-6 border-b border-gray-100 bg-gray-50/50">
+        <div className="p-6 border-b border-[#EDF0F6] bg-[#F7F9FE]">
           <div className="flex justify-between items-center mb-6">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-green-500" />
-              <h3 className="text-xl font-bold" style={{ color: "#051e3a" }}>
+              <ShieldCheck className="h-5 w-5 text-wha-green" aria-hidden="true" />
+              <h2 id="deal-checkout-title" className="m-0 font-display text-2xl font-extrabold text-wha-navy">
                 Secure Checkout
-              </h3>
+              </h2>
             </div>
             <button
+              type="button"
+              aria-label="Close checkout"
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 text-lg leading-none">
+              className="s26-lift flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E8EDF5] bg-white text-base leading-none text-wha-navy">
               ✕
             </button>
           </div>
 
-          <div className="flex items-center justify-between bg-white p-3 rounded-2xl border border-gray-200 shadow-sm">
+          <div className="flex items-center justify-between p-3 rounded-[18px] border border-[#E8EDF5] bg-[#F7F9FE]">
             <span className="text-sm font-medium text-gray-500 ml-2">
               Number of Tickets
             </span>
@@ -120,16 +125,18 @@ export default function StripeCheckout({
               <button
                 onClick={() => quantity > 1 && onQuantityChange(quantity - 1)}
                 disabled={quantity <= 1}
-                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition disabled:opacity-40">
-                <Minus className="h-4 w-4" />
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-wha-line bg-white hover:bg-wha-ice transition disabled:opacity-40">
+                <Minus className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">One fewer</span>
               </button>
               <span className="text-lg font-bold w-4 text-center">
                 {quantity}
               </span>
               <button
                 onClick={() => onQuantityChange(quantity + 1)}
-                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition">
-                <Plus className="h-4 w-4" />
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-wha-line bg-white hover:bg-wha-ice transition">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">One more</span>
               </button>
             </div>
           </div>
@@ -138,7 +145,7 @@ export default function StripeCheckout({
         <div className="p-6 space-y-6">
           {initializing ? (
             <div className="h-48 flex flex-col items-center justify-center gap-3">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+              <Loader2 className="h-8 w-8 animate-spin text-wha-blue" />
               <p className="text-sm text-gray-400">Setting up payment...</p>
             </div>
           ) : (
@@ -308,8 +315,7 @@ function InternalForm({
       <button
         type="submit"
         disabled={isPaying || !stripe || updatingTotal}
-        style={{ backgroundColor: "#051e3a" }}
-        className="w-full text-white py-4 rounded-2xl font-bold text-lg shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
+        className="bg-wha-navy w-full text-white py-4 rounded-full font-bold text-lg shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
         {isPaying ? (
           <Loader2 className="animate-spin" />
         ) : updatingTotal ? (
@@ -323,7 +329,7 @@ function InternalForm({
       </button>
 
       <p className="text-center text-xs text-gray-400 flex items-center justify-center gap-1">
-        <ShieldCheck className="h-3.5 w-3.5 text-green-500" />
+        <ShieldCheck className="h-3.5 w-3.5 text-wha-green" aria-hidden="true" />
         Secured by Stripe · End-to-end encrypted
       </p>
     </form>

@@ -27,19 +27,20 @@ export default function BookingsContainer() {
   };
 
   return (
-    <main className="min-h-screen bg-white pb-20 pt-24">
+    <main className="s26-pg min-h-screen bg-wha-page pb-20 pt-6 text-wha-navy">
       <div className="max-w-4xl mx-auto px-4">
         
         {/* Tab Controls */}
         <div className="flex justify-center mb-8">
-          <div className="bg-white p-1.5 rounded-full shadow-md border border-slate-200 flex gap-1">
+          <div className="flex gap-1.5 rounded-[30px] border border-[#E8EDF5] bg-white p-1.5">
             <button
               type="button"
               onClick={() => handleTabChange("list")}
-              className={`flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 ${
+              aria-pressed={activeTab === "list"}
+              className={`s26-lift flex h-10 items-center gap-2 rounded-full px-5 text-sm font-bold ${
                 activeTab === "list"
-                  ? "bg-[#051e3a] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  ? "bg-wha-navy text-white"
+                  : "bg-transparent text-wha-navy hover:bg-wha-ice"
               }`}
             >
               <ClipboardList className="w-4 h-4" /> My Appointments
@@ -47,10 +48,11 @@ export default function BookingsContainer() {
             <button
               type="button"
               onClick={() => handleTabChange("book")}
-              className={`flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 ${
+              aria-pressed={activeTab === "book"}
+              className={`s26-lift flex h-10 items-center gap-2 rounded-full px-5 text-sm font-bold ${
                 activeTab === "book"
-                  ? "bg-[#051e3a] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  ? "bg-wha-navy text-white"
+                  : "bg-transparent text-wha-navy hover:bg-wha-ice"
               }`}
             >
               <Calendar className="w-4 h-4" /> Book a Treatment

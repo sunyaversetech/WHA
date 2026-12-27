@@ -701,9 +701,9 @@ export function EmployeeTable() {
     <div className="min-h-screen">
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-xl md:text-2xl font-bold text-[#051e3a]">
+          <h2 className="m-0 font-display text-xl font-bold text-wha-navy">
             Team members
-          </h1>
+          </h2>
           <span className="inline-flex items-center justify-center w-6 h-6 md:w-7 md:h-7 rounded-full bg-[#051e3a]/10 text-xs font-bold text-[#051e3a]">
             {allEmployees.length}
           </span>

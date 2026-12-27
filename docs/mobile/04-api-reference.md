@@ -743,26 +743,51 @@ app and ticket sales.
 ### Ask WHA (`/api/mobile/v1/ask`)
 
 `POST /ask` `{question (2–300 characters), lat + lng or city, tz?, radius_km?,
-area? (the suburb to name, e.g. "Kaleen"), context?}` — sign-in optional. For
-a follow-up ("under $50", "free ones"), send the previous answer's `filters` as
-`context`. Location errors are the feed's (`LOCATION_REQUIRED`, …); 429
+area? (the suburb to name, e.g. "Kaleen"), context?, filters?}` — sign-in
+optional. For a follow-up ("under $50", "free ones"), send the previous
+answer's `filters` as `context`. To search again with a filter taken off, send
+the changed filters as `filters`: they are used as they are and the question
+isn't read. Location errors are the feed's (`LOCATION_REQUIRED`, …); 429
 `RATE_LIMITED` past 20 questions in 10 minutes (per account, or per network
 when signed out; needs Upstash).
 
 → `{question, understood, steps: [4 progress lines], filters, picks: [{card,
-why}], summary, follow_ups (up to 3), relaxed, ai}`. `card` is a What's On
-card (event, service or deal). `relaxed` is true when nothing matched exactly
-and the search was loosened (search words dropped, then the day; last of all,
-popular picks nearby). `ai` says whether Claude answered.
+why}], summary, follow_ups (up to 3), relaxed}`. `card` is a What's On card
+(event, service or deal). `relaxed` is true when nothing matched exactly and
+the search was loosened (search words dropped, then the day; last of all,
+popular picks nearby).
 
-How it works: Claude Haiku 5.5 turns the question into feed filters (tab, day,
-categories, free, in-app, deals, top price, sort, up to two search words),
-held to a schema so a question can only become filters. The What's On feed is
-searched with them, and a second Haiku call picks up to five of the results
-with a sentence each, from the listings' own facts (picks naming anything
-else are dropped). Both calls use low effort. Without `ANTHROPIC_API_KEY`, or
-when Claude is unavailable or declines, simple word rules stand in, so Ask WHA
-always answers.
+`filters`: `{understood, tab, lens: today|weekend|any, dates: {from, to,
+label} | null (local dates, both included; set for days the lens can't say,
+like "tomorrow" or "next week"), categories, free_only, in_app_only,
+deals_only, max_price, sort: rec|soon|near|rate|cheap, keywords}`.
+
+How it works, with no language model (`server/lib/askParse.ts`,
+`listingSearch.ts`, `askWha.ts`):
+
+1. Rules read the question. chrono-node finds the day ("tomorrow", "next
+   Friday", "12 Jan", "in March") in the person's time zone; set words give
+   free, deals, a top price ("under $30") and the sort ("closest", "cheapest",
+   "best"); the words left, minus filler, are the search words. A word that
+   names a category ("kids", "barber", "yoga") also picks it. A question with
+   search words starts a new search; one with none changes the `context`.
+2. The search words go to MongoDB Atlas Search over events, businesses and
+   services: typo tolerance, word endings, synonyms and relevance.
+3. The feed is searched near the person with the filters; a listing matches
+   when Atlas Search found it or it is in a picked category. Best word matches
+   come first. `why` is built from the listing's own facts.
+
+Atlas Search needs its three indexes and the synonym list: run
+`node --env-file=.env scripts/setup-atlas-search.mjs` once per database
+(definitions in `ATLAS_SEARCH_INDEX.json`; the free tier's limit is three
+indexes). Without them (a local MongoDB, or before setup) plain word matching
+stands in: every search word that doesn't name a category must appear in the
+listing.
+
+`GET /search/suggest?q=…&tz=…` → `{suggestions: [{text, kind: "event" |
+"service"}]}`: up to six names of upcoming events and live businesses that
+start like what's typed (Atlas Search autocomplete; a prefix lookup without
+it). Under two characters gives none.
 
 ### A business's bookings (`/api/mobile/v1/businesses/:id/bookings`)
 
@@ -926,6 +951,37 @@ time they add one; WHA stores only the customer id. 503
 | Add a card | POST | `/me/payment-methods/setup` | 201 `{setup_intent_client_secret, customer_id, ephemeral_key, publishable_key}`: open the payment sheet in setup mode with these. 403 `GUEST_ACCOUNT` for guest accounts. |
 | Make default | POST | `/me/payment-methods/:id/default` | `{cards}` |
 | Remove | DELETE | `/me/payment-methods/:id` | `{cards}`; 404 `CARD_NOT_FOUND` (also for someone else's) |
+
+### Privacy & security (`/api/mobile/v1/me/security`, passkeys, data download)
+
+The app's Privacy & security page. All bearer, except the four `/auth/*` rows.
+
+| Purpose | Method | Path | Request | Response (`data`) |
+|---|---|---|---|---|
+| Summary | GET | `/me/security` | — | `{email, has_password, two_step, passkeys: [{id, name, created_at, last_used_at, synced}], passkeys_available}`. `has_password` is false for a Google/Apple account that hasn't set one. |
+| Change password | POST | `/me/password` | `{current_password, new_password, deviceId?, platform?}` (no `current_password` when `has_password` is false) | `{accessToken, refreshToken, expiresIn, created}`. Every refresh token is revoked and this device gets a new pair. 400 `WRONG_PASSWORD`, `WEAK_PASSWORD` (under 8 characters), `SAME_PASSWORD`. The person is emailed. |
+| Two-step off | PATCH | `/me/security` | `{two_step: false, password}` | the summary, `pending: null` |
+| Two-step on, step 1 | PATCH | `/me/security` | `{two_step: true, password}` | the summary with `pending: {challenge_id, email}`: a 6-digit code was emailed. 400 `WRONG_PASSWORD`, `NO_PASSWORD`; 502 `EMAIL_FAILED`. |
+| Two-step on, step 2 | PATCH | `/me/security` | `{two_step: true, challenge_id, code}` | the summary (`two_step: true`). 400 `CODE_INCORRECT`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS`. |
+| Log in with two-step on | POST | `/auth/login` | as before | `{two_step_required: true, challenge_id, email}` and **no tokens**; `email` is partly hidden. |
+| Finish that log in | POST | `/auth/two-step` | `{challenge_id, code, deviceId?, platform?}` | the normal log in answer. Codes last 10 minutes, five tries each. |
+| New code | POST | `/auth/two-step/resend` | `{challenge_id}` | `{challenge_id, email}`; 429 `TOO_MANY_CODES` after four sends. |
+| Add a passkey, step 1 | POST | `/me/passkeys/options` | — | `{challenge_id, options}`: `options` is WebAuthn creation options (JSON) for the phone's passkey prompt. 503 `PASSKEYS_UNAVAILABLE`, 400 `TOO_MANY_PASSKEYS` (ten). |
+| Add a passkey, step 2 | POST | `/me/passkeys` | `{challenge_id, response, name?}` (`response`: what the prompt returned) | 201, the summary. 400 `PASSKEY_EXPIRED`, `PASSKEY_INVALID`; 409 `PASSKEY_EXISTS`. |
+| Remove a passkey | DELETE | `/me/passkeys/:id` | — | the summary; 404 `PASSKEY_NOT_FOUND` |
+| Passkey log in, step 1 | POST | `/auth/passkey/options` | — | `{challenge_id, options}` (WebAuthn request options; no account named, the phone offers the passkeys it holds) |
+| Passkey log in, step 2 | POST | `/auth/passkey` | `{challenge_id, response, deviceId?, platform?}` | the normal log in answer. 401 `PASSKEY_UNKNOWN` (removed from the account). No two-step code is asked for. |
+| Download my data | POST | `/me/data-export` | — | `{sent: true, email}`: a JSON file of the person's account, bookings, tickets, registrations, reviews, saved items, follows, deals, points, alerts and waitlists is emailed to them. 429 `EXPORT_TOO_SOON` within an hour (`meta.retry_in_minutes`); 403 `GUEST_ACCOUNT`. |
+
+Two-step verification covers **password log in in the app only**. The website's
+log in (NextAuth) does not ask for the code yet, and neither does Google/Apple
+sign-in or a passkey. Resetting a forgotten password still ends in `/auth/login`,
+so it asks for the code too.
+
+Passkeys need the domain to name the app: `/.well-known/apple-app-site-association`
+and `/.well-known/assetlinks.json` are served from `APPLE_TEAM_ID` and
+`ANDROID_APP_CERT_SHA256` (see DEPLOY.md). Until one is set, `passkeys_available`
+is false and the passkey routes answer 503.
 
 ### Error codes
 

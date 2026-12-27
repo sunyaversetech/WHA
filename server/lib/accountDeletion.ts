@@ -1,6 +1,7 @@
 import User from "@/server/models/Auth.model";
 import { revokeAllRefreshTokensForUser } from "./mobileTokens";
 import { mirrorAccountToLegacyBusiness } from "./businessAccess";
+import Passkey from "@/server/models/Passkey.model";
 
 /**
  * Anonymize-in-place account deletion (the chosen approach for DELETE /me — see the
@@ -31,7 +32,7 @@ export async function anonymizeAndDeleteAccount(userId: string): Promise<boolean
     userId,
     {
       $set: wiped,
-      $unset: { googleId: "", appleId: "", password: "" },
+      $unset: { googleId: "", appleId: "", password: "", two_step_enabled: "" },
     },
     { new: true, runValidators: false },
   );
@@ -40,6 +41,9 @@ export async function anonymizeAndDeleteAccount(userId: string): Promise<boolean
 
   // A legacy business account's business carries the same details: wipe them there too.
   await mirrorAccountToLegacyBusiness(userId, wiped);
+
+  // Passkeys are a way in too.
+  await Passkey.deleteMany({ user_id: userId });
 
   await revokeAllRefreshTokensForUser(userId);
   return true;

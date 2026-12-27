@@ -1,172 +1,84 @@
 "use client";
-import {
-  LucideIcon,
-  Ticket,
-  User2,
-  BriefcaseBusiness,
-  Handshake,
-  Newspaper,
-} from "lucide-react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { CONSOLE_NAV, isActive } from "./console/nav";
+import { SoonTag, focusRing } from "./console/ui";
 
-export type NavItem = {
-  icon: LucideIcon;
-  name: string;
-  link?: string;
-  hasDropdown: boolean;
-  children?: { title: string; link: string; active?: boolean }[];
-  active?: boolean;
-};
+// Navy side navigation of the admin console. Sections without a backend yet
+// are marked "Soon"; they open a page that explains what they will do.
 
-export type NavGroup = {
-  groupLabel: string;
-  items: NavItem[];
-};
-
-const SuperAdminSidebar = () => {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const currentCity = searchParams.get("city");
-  const buildPath = (href: string) => {
-    if (!currentCity) return href;
-    return `${href}?city=${currentCity}`;
-  };
-
-  const menuData: NavGroup[] = [
-    {
-      groupLabel: "General",
-      items: [
-        {
-          name: "Users",
-          icon: User2,
-          link: buildPath("/super-admin/users"),
-          hasDropdown: false,
-          active: pathname.startsWith("/super-admin/users"),
-        },
-        {
-          name: "Businesses",
-          icon: BriefcaseBusiness,
-          link: buildPath("/super-admin/businesses"),
-          hasDropdown: false,
-          active: pathname.startsWith("/super-admin/businesses"),
-        },
-        {
-          name: "Events",
-          icon: Ticket,
-          link: buildPath("/super-admin/events"),
-          hasDropdown: false,
-          active: pathname.startsWith("/super-admin/events"),
-        },
-        {
-          name: "Deals",
-          icon: Handshake,
-          link: buildPath("/super-admin/deals"),
-          hasDropdown: false,
-          active: pathname.startsWith("/super-admin/deals"),
-        },
-        {
-          name: "Blogs",
-          icon: Newspaper,
-          link: buildPath("/super-admin/blogs"),
-          hasDropdown: false,
-          active: pathname.startsWith("/super-admin/blogs"),
-        },
-      ],
-    },
-  ];
+const SuperAdminSidebar = ({
+  badges,
+  onNavigate,
+}: {
+  badges?: Partial<Record<string, number>>;
+  onNavigate?: () => void;
+}) => {
+  const pathname = usePathname() ?? "";
 
   return (
-    <div
-      className="h-screen hidden md:flex
-      fixed top-0 left-0  
-                  w-20 md:w-56
-                  shrink-0
-                  bg-primary 
-                  text-white 
-                  border-r 
-                   flex-col 
-                  font-sans text-sm 
-                  transition-all duration-300">
-      <div className="flex-1 overflow-y-auto p-2 md:p-4">
-        <Link
-          href={buildPath("/")}
-          className="flex items-center justify-center ">
-          <Image
-            src="/wha/logo2.png"
-            alt="Whats Happening Australia Logo"
-            width={100}
-            height={20}
-            className="object-contain"
-            priority
-          />
-        </Link>
-        {menuData.map((group, idx) => (
-          <div key={idx} className="mb-6">
-            <div className="hidden md:block text-xs uppercase text-gray-400 mb-2 px-2">
-              {group.groupLabel}
-            </div>
+    <nav
+      aria-label="Admin navigation"
+      className="flex h-full w-[248px] shrink-0 flex-col gap-1 overflow-y-auto bg-wha-navy px-3.5 pb-4 pt-5 text-white [scrollbar-width:thin]">
+      <Link
+        href="/super-admin"
+        onClick={onNavigate}
+        className={cn("mb-2 flex items-center gap-2.5 rounded-xl px-2 pb-3", focusRing)}>
+        <span
+          aria-hidden="true"
+          className="flex h-[34px] w-[46px] shrink-0 items-center justify-center rounded-[10px] bg-white">
+          <Image src="/wha/logo-mark.png" alt="" width={36} height={19} unoptimized className="h-[19px] w-auto" />
+        </span>
+        <span className="flex flex-col leading-tight">
+          <span className="font-display text-[15px] font-bold">WHA Admin</span>
+          <span className="text-xs text-[#A9BAD3]">What’s Happening Australia</span>
+        </span>
+      </Link>
 
-            <div className="space-y-1">
-              {group.items.map((item) => (
-                <div key={item.link}>
-                  {/* <Link
-                    href={item.link || "#"}
-                    title={item.name}
-                    className={`flex items-center 
-                              justify-center md:justify-start
-                              gap-3 
-                              p-3 
-                              rounded-md
-                              transition-all duration-200
-                              w-full
-                              ${
-                                item.active
-                                  ? "bg-slate-100 text-black"
-                                  : "hover:bg-gray-600 hover:text-white"
-                              }`}>
-                
-                    <item.icon size={22} strokeWidth={1.5} />
-
-   
-                    <span className="hidden md:inline capitalize font-medium">
-                      {item.name}
-                    </span>
-                  </Link> */}
-
-                  {/* new design with text  */}
-                  <Link
-                    href={item.link || "#"}
-                    title={item.name}
-                    className={`flex flex-col md:flex-row
-                    items-center 
-                    justify-center md:justify-start
-                    gap-1 md:gap-3
-                    p-2 md:p-3
-                    rounded-md
-                    transition-all duration-200
-                    w-full
-                    ${
-                      item.active
-                        ? "bg-slate-100 text-black"
-                        : "hover:bg-gray-600 hover:text-white"
-                    }`}>
-                    {/* ICON */}
-                    <item.icon size={22} strokeWidth={1.5} />
-
-                    {/* TEXT */}
-                    <span className="text-[10px] md:text-sm capitalize font-medium">
-                      {item.name}
-                    </span>
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+      {CONSOLE_NAV.map((group, gi) => (
+        <div key={group.title || gi} className="flex flex-col gap-0.5">
+          {group.title ? (
+            <span className="px-2.5 pb-1 pt-3 font-label text-[11px] font-semibold uppercase tracking-[1.2px] text-[#A9BAD3]">
+              {group.title}
+            </span>
+          ) : null}
+          {group.items.map((item) => {
+            const on = isActive(item, pathname);
+            const badge = badges?.[item.key] ?? 0;
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={on ? "page" : undefined}
+                className={cn(
+                  "flex h-10 items-center gap-3 rounded-[10px] px-2.5 text-sm font-semibold transition-colors",
+                  on ? "bg-white text-wha-navy" : "text-white/90 hover:bg-white/10 hover:text-white",
+                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wha-blue-soft",
+                )}>
+                <Icon aria-hidden="true" size={18} strokeWidth={2} />
+                <span className="flex-1 truncate">{item.label}</span>
+                {badge > 0 ? (
+                  <span
+                    className={cn(
+                      "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold",
+                      on ? "bg-wha-navy text-white" : "bg-wha-wattle text-wha-navy",
+                    )}>
+                    {badge > 99 ? "99+" : badge}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                ) : item.soon ? (
+                  <SoonTag className={on ? "bg-wha-ice text-wha-navy" : "text-[#A9BAD3]"} />
+                ) : null}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
   );
 };
 

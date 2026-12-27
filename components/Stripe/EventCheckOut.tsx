@@ -76,7 +76,7 @@ function StepIndicator({
                 step === s.n
                   ? "bg-[#051e3a] border-[#051e3a] text-white"
                   : step > s.n
-                    ? "bg-emerald-500 border-emerald-500 text-white"
+                    ? "bg-wha-green border-wha-green text-white"
                     : "bg-white border-gray-300 text-gray-400",
               )}>
               {step > s.n ? (
@@ -97,7 +97,7 @@ function StepIndicator({
             <div
               className={cn(
                 "w-10 sm:w-14 h-0.5 mb-4",
-                step > s.n ? "bg-emerald-500" : "bg-gray-200",
+                step > s.n ? "bg-wha-green" : "bg-wha-line",
               )}
             />
           )}
@@ -320,18 +320,23 @@ export default function EventCheckOut({
     : undefined;
 
   return (
-    <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div className="s26-overlay fixed inset-0 z-[1200] flex items-center justify-center bg-[rgba(3,19,39,0.55)] p-4 backdrop-blur-[6px]">
       <div
-        className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="event-checkout-title"
+        className="s26-pop w-full max-w-md overflow-hidden rounded-[30px] bg-white text-wha-navy shadow-[0_40px_100px_rgba(3,19,39,0.35)]"
         style={{ maxHeight: "90vh", overflowY: "auto" }}>
-        <div className="p-6 border-b border-gray-100 bg-gray-50/50">
+        <div className="p-6 border-b border-[#EDF0F6] bg-[#F7F9FE]">
           <div className="flex justify-between items-start mb-1">
-            <h3 className="text-xl font-bold" style={{ color: "#051e3a" }}>
+            <h2 id="event-checkout-title" className="m-0 font-display text-2xl font-extrabold text-wha-navy">
               Complete Payment
-            </h3>
+            </h2>
             <button
+              type="button"
+              aria-label="Close checkout"
               onClick={handleClose}
-              className="text-gray-400 hover:text-gray-600 text-lg leading-none">
+              className="s26-lift flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E8EDF5] bg-white text-base leading-none text-wha-navy">
               ✕
             </button>
           </div>
@@ -445,7 +450,7 @@ function TicketsStep({
         return (
           <div
             key={opt.optionId}
-            className="flex items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-gray-200 shadow-sm">
+            className="flex items-center justify-between gap-3 p-3 rounded-[18px] border border-[#E8EDF5] bg-[#F7F9FE]">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-gray-800 truncate">
                 {opt.name}
@@ -459,16 +464,18 @@ function TicketsStep({
                 type="button"
                 onClick={() => qty > 0 && setQty(opt.optionId, qty - 1)}
                 disabled={qty <= 0}
-                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition disabled:opacity-40">
-                <Minus className="h-4 w-4" />
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-wha-line bg-white hover:bg-wha-ice transition disabled:opacity-40">
+                <Minus className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">One fewer</span>
               </button>
               <span className="text-base font-bold w-4 text-center">{qty}</span>
               <button
                 type="button"
                 onClick={() => !atMax && setQty(opt.optionId, qty + 1)}
                 disabled={atMax}
-                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition disabled:opacity-40">
-                <Plus className="h-4 w-4" />
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-wha-line bg-white hover:bg-wha-ice transition disabled:opacity-40">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">One more</span>
               </button>
             </div>
           </div>
@@ -489,8 +496,7 @@ function TicketsStep({
       <button
         onClick={onContinue}
         disabled={totalQty === 0 || loading}
-        style={{ backgroundColor: "#051e3a" }}
-        className="w-full text-white py-4 rounded-2xl font-bold text-lg shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
+        className="bg-wha-navy w-full text-white py-4 rounded-full font-bold text-lg shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
         {loading ? <Loader2 className="animate-spin h-5 w-5" /> : "Continue"}
       </button>
     </div>
@@ -529,6 +535,7 @@ function GuestDetailsStep({
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
+          aria-label="Full name"
           placeholder="Full name"
           autoComplete="name"
           className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
@@ -537,6 +544,7 @@ function GuestDetailsStep({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           type="email"
+          aria-label="Email address"
           placeholder="Email address"
           autoComplete="email"
           className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
@@ -545,6 +553,7 @@ function GuestDetailsStep({
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           type="tel"
+          aria-label="Phone number"
           placeholder="Phone number"
           autoComplete="tel"
           className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
@@ -560,14 +569,13 @@ function GuestDetailsStep({
         <button
           onClick={onBack}
           disabled={holding}
-          className="flex-1 py-3.5 rounded-2xl font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 transition disabled:opacity-50">
+          className="flex-1 py-3.5 rounded-full font-semibold border-[1.5px] border-wha-navy text-wha-navy hover:bg-wha-ice transition disabled:opacity-50">
           Back
         </button>
         <button
           onClick={onContinue}
           disabled={holding}
-          style={{ backgroundColor: "#051e3a" }}
-          className="flex-2 text-white py-3.5 rounded-2xl font-bold shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
+          className="bg-wha-navy flex-2 text-white py-3.5 rounded-full font-bold shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
           {holding ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
@@ -684,6 +692,7 @@ function CheckoutStep({
           <Input
             value={promoInput}
             onChange={(e) => setPromoInput(e.target.value)}
+            aria-label="Promo code"
             placeholder="Promo code"
             className="bg-white outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none"
           />
@@ -692,8 +701,7 @@ function CheckoutStep({
             type="button"
             onClick={onApplyPromo}
             disabled={loadingPricing}
-            style={{ backgroundColor: "#051e3a" }}
-            className="px-5 py-2.5 rounded-xl text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50">
+            className="bg-wha-navy px-5 py-2.5 rounded-full text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50">
             {loadingPricing ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -811,14 +819,13 @@ function CheckoutStep({
           type="button"
           onClick={onBack}
           disabled={isBusy}
-          className="flex-1 py-3.5 rounded-2xl font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 transition disabled:opacity-50">
+          className="flex-1 py-3.5 rounded-full font-semibold border-[1.5px] border-wha-navy text-wha-navy hover:bg-wha-ice transition disabled:opacity-50">
           Back
         </button>
         <button
           type="submit"
           disabled={isBusy || !stripe}
-          style={{ backgroundColor: "#051e3a" }}
-          className="flex-2 text-white py-3.5 rounded-2xl font-bold shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
+          className="bg-wha-navy flex-2 text-white py-3.5 rounded-full font-bold shadow-lg hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2">
           {isBusy ? (
             <Loader2 className="animate-spin" />
           ) : (
@@ -828,7 +835,7 @@ function CheckoutStep({
       </div>
 
       <p className="text-center text-xs text-gray-400 flex items-center justify-center gap-1">
-        <ShieldCheck className="h-3.5 w-3.5 text-green-500" />
+        <ShieldCheck className="h-3.5 w-3.5 text-wha-green" aria-hidden="true" />
         Secured by Stripe · End-to-end encrypted
       </p>
     </form>

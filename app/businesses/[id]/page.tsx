@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { absoluteUrl, SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
+import { absoluteUrl, breadcrumbJsonLd, businessEntityId, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
 import { deriveAddressRegion, extractAuStateFromCity } from "@/lib/au-address";
 import JsonLd from "@/components/SEO/JsonLd";
 import BusinessPage from "@/components/Business/SingleBusinessPage/SingleBusinessPage";
 import { getBusiness } from "./get-business";
+import { getBusinessSeoExtras } from "@/components/SEO/business-extras";
 
 // Schema.org subtype by business_category, falling back to generic
 // LocalBusiness — matches the category vocabulary in
@@ -53,15 +54,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {};
   }
 
+  const extras = await getBusinessSeoExtras(business._id);
   const place = business.city_name || business.location || business.city;
-  const title = place
-    ? `${business.business_name} — ${place}`
-    : business.business_name;
+  const category = business.business_category?.trim();
+  // "Name — Barber in Canberra": category + city is how people search for
+  // a local business they don't know by name yet.
+  const title = [
+    business.business_name,
+    [category, place].filter(Boolean).join(" in "),
+  ]
+    .filter(Boolean)
+    .join(" — ");
   const description = truncate(
     business.seo_description?.trim() ||
-      `${business.business_name}${place ? ` in ${place}` : ""}${
-        business.business_category ? ` — ${business.business_category}` : ""
-      }. Find details, deals and events on What's Happening Australia.`,
+      extras.about?.trim() ||
+      `${business.business_name}${category ? `, ${category.toLowerCase()}` : ""}${
+        place ? ` in ${place}` : ""
+      }. See services, prices, opening hours and reviews, and book online on What's Happening Australia.`,
     160,
   );
   const url = absoluteUrl(`/businesses/${business.slug || id}`);
@@ -78,6 +87,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: url },
     openGraph: {
       type: "website",
+      siteName: SITE_NAME,
+      locale: "en_AU",
       title,
       description,
       url,
@@ -106,28 +117,12 @@ export default async function Page({ params }: Props) {
   const url = absoluteUrl(`/businesses/${business.slug || id}`);
 
   const place = business.city_name || business.location || business.city;
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      {
-        // No standalone "/businesses" hub page exists yet — the home page
-        // is the real, canonical business-discovery surface today ("/search"
-        // itself just canonicalises back to "/").
-        "@type": "ListItem",
-        position: 2,
-        name: "Local Businesses",
-        item: SITE_URL,
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: business.business_name,
-        item: url,
-      },
-    ],
-  };
+  // No standalone "/businesses" hub page exists — the home page is the
+  // canonical business-discovery surface ("/search" canonicalises to it),
+  // so the trail is just Home › Business.
+  const breadcrumbs = breadcrumbJsonLd([
+    { name: business.business_name, path: `/businesses/${business.slug || id}` },
+  ]);
 
   const region =
     deriveAddressRegion({
@@ -154,9 +149,31 @@ export default async function Page({ params }: Props) {
           }))
       : undefined;
 
+  // A mobile business travels to customers, so its stored "location" is a
+  // base area, not a street address customers should visit.
+  const extras = await getBusinessSeoExtras(business._id);
+  const isVenue = extras.mode !== "mobile";
+  const sameAs = [extras.website, extras.instagram].filter(
+    (u: unknown): u is string => typeof u === "string" && /^https?:\/\//.test(u),
+  );
+  // Ratings only ever come from real stored reviews (rating_avg and
+  // review_count are maintained from the reviews collection, and the
+  // reviews themselves are shown on this page). No reviews, no rating.
+  const aggregateRating =
+    typeof extras.rating_avg === "number" && (extras.review_count ?? 0) > 0
+      ? {
+          "@type": "AggregateRating",
+          ratingValue: extras.rating_avg,
+          reviewCount: extras.review_count,
+          bestRating: 5,
+          worstRating: 1,
+        }
+      : undefined;
+
   const localBusinessJsonLd = {
     "@context": "https://schema.org",
     "@type": CATEGORY_SCHEMA_TYPE[business.business_category?.toLowerCase()] || "LocalBusiness",
+    "@id": businessEntityId(business.slug || id),
     name: business.business_name,
     description:
       business.seo_description?.trim() ||
@@ -166,9 +183,14 @@ export default async function Page({ params }: Props) {
     image: business.image || DEFAULT_OG_IMAGE.url,
     url,
     ...(business.phone_number && { telephone: business.phone_number }),
+    ...(sameAs.length && { sameAs }),
+    ...(aggregateRating && { aggregateRating }),
     ...(place && {
       address: {
         "@type": "PostalAddress",
+        ...(isVenue &&
+          business.location &&
+          business.location !== place && { streetAddress: business.location }),
         addressLocality: place,
         ...(region && { addressRegion: region }),
         addressCountry: "AU",
@@ -188,7 +210,7 @@ export default async function Page({ params }: Props) {
   return (
     <>
       <JsonLd data={localBusinessJsonLd} />
-      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={breadcrumbs} />
       <BusinessPage />
     </>
   );

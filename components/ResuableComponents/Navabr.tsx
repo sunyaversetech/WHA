@@ -3,7 +3,8 @@
 import { Suspense, useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import SearchHeader from "./SearchHeader";
+import SiteHeader from "@/components/Site2026/header/SiteHeader";
+import AskWhaDrawer from "@/components/Site2026/ask/AskWhaDrawer";
 
 // Runs the "remembered city" redirect — the only reason this file used to
 // call useSearchParams() at Navbar's top level, which forced the WHOLE
@@ -41,15 +42,15 @@ export default function Navbar() {
       <Suspense fallback={null}>
         <CityRedirectEffect />
       </Suspense>
-      {/* One header, same component, on every non-dashboard page — desktop
-         only (>=1024px); each page's own mobile layout handles <1024px.
-         Doesn't read search params, so it's deliberately outside every
-         Suspense boundary above — it must never wait on one. */}
-      {!isDashboard && (
-        <div className="hidden lg:block">
-          <SearchHeader />
-        </div>
-      )}
+      {/* One header — the 2026 floating top bar — on every non-dashboard
+         page and every screen size. It doesn't read search params at its
+         top level (the parts that do have their own Suspense boundaries),
+         so its links are always in the server-rendered HTML. */}
+      {!isDashboard && <SiteHeader />}
+      {/* Ask WHA reads ?city= to know where to look. */}
+      <Suspense fallback={null}>
+        <AskWhaDrawer />
+      </Suspense>
     </>
   );
 }

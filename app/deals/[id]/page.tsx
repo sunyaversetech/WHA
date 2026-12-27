@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { connectToDb } from "@/lib/db";
 import { Deal } from "@/server/models/DealSchema.model";
-import { absoluteUrl, SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
+import { absoluteUrl, breadcrumbJsonLd, businessEntityId, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
 import { slugOrIdFilter } from "@/server/lib/slug";
 import JsonLd from "@/components/SEO/JsonLd";
 import DealDetailPage from "@/components/Deal/SingleDealPage";
@@ -29,7 +29,7 @@ const getDeal = cache(async (id: string) => {
     await connectToDb();
     return await Deal.findOne(slugOrIdFilter(id))
       .select("slug title description city discount_percentage price image valid_till")
-      .populate("user", "business_name")
+      .populate("user", "business_name slug")
       .lean<any>();
   } catch (err) {
     console.error(`getDeal(${id}): DB fetch failed, degrading gracefully`, err);
@@ -53,7 +53,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const discount = deal.discount_percentage
     ? `${deal.discount_percentage}% off — `
     : "";
-  const title = `${discount}${deal.title}${deal.city ? ` in ${deal.city}` : ""}`;
+  const business = deal.user?.business_name ? ` at ${deal.user.business_name}` : "";
+  const title = `${discount}${deal.title}${business}${deal.city ? `, ${deal.city}` : ""}`;
   const description = truncate(
     deal.description?.replace(/\s+/g, " ").trim() ||
       `${deal.title}${deal.city ? ` in ${deal.city}` : ""}. Redeem this deal on What's Happening Australia.`,
@@ -70,6 +71,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     robots: expired ? { index: false, follow: false } : undefined,
     openGraph: {
       type: "website",
+      siteName: SITE_NAME,
+      locale: "en_AU",
       title,
       description,
       url,
@@ -112,6 +115,7 @@ export default async function Page({ params }: Props) {
   const offerJsonLd = {
     "@context": "https://schema.org",
     "@type": "Offer",
+    "@id": `${url}#offer`,
     name: deal.title,
     description: deal.description?.replace(/\s+/g, " ").trim(),
     url,
@@ -121,25 +125,31 @@ export default async function Page({ params }: Props) {
       validThrough: new Date(deal.valid_till).toISOString(),
     }),
     availability: "https://schema.org/InStock",
+    ...(deal.discount_percentage && {
+      // Free text is the only honest way to express "N% off" without a
+      // known original price.
+      disambiguatingDescription: `${deal.discount_percentage}% off`,
+    }),
     ...(deal.user?.business_name && {
-      seller: { "@type": "Organization", name: deal.user.business_name },
+      seller: {
+        "@type": "Organization",
+        // Same @id as the LocalBusiness node on the business's own page.
+        ...(deal.user.slug && { "@id": businessEntityId(deal.user.slug) }),
+        name: deal.user.business_name,
+        ...(deal.user.slug && { url: absoluteUrl(`/businesses/${deal.user.slug}`) }),
+      },
     }),
   };
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      { "@type": "ListItem", position: 2, name: "Deals", item: `${SITE_URL}/deals` },
-      { "@type": "ListItem", position: 3, name: deal.title, item: url },
-    ],
-  };
+  const breadcrumbs = breadcrumbJsonLd([
+    { name: "Deals", path: "/deals" },
+    { name: deal.title, path: `/deals/${deal.slug || id}` },
+  ]);
 
   return (
     <>
       <JsonLd data={offerJsonLd} />
-      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={breadcrumbs} />
       <DealDetailPage params={{ id }} />
     </>
   );

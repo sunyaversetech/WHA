@@ -7,6 +7,7 @@ import { toAuthUser } from "@/server/lib/authUser";
 import { listPersonBusinesses } from "@/server/lib/businessViews";
 import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { MobileAuthConfigError } from "@/server/lib/mobileJwt";
+import { startTwoStep } from "@/server/lib/accountSecurity";
 
 /**
  * Email and password sign-in. One account per person: there is no
@@ -14,6 +15,10 @@ import { MobileAuthConfigError } from "@/server/lib/mobileJwt";
  * account signs in the same way and finds its business in `businesses`.
  * Body: { email, password, deviceId?, platform? }. A `category` sent by an
  * older client is ignored.
+ *
+ * With two-step verification on, a correct password isn't enough: a code is
+ * emailed and the answer is { two_step_required: true, challenge_id, email }
+ * (no tokens). The app sends the code to /auth/two-step to finish.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -33,6 +38,12 @@ export async function POST(req: NextRequest) {
     const passwordOk = await bcrypt.compare(password, user.password);
     if (!passwordOk) {
       return mobileError("Invalid email or password", 401);
+    }
+
+    if (user.two_step_enabled && !user.deletedAt && !user.isblocked) {
+      const challenge = await startTwoStep(user);
+      if ("ok" in challenge) return mobileError(challenge.message, challenge.status, null, challenge.code);
+      return mobileOk({ two_step_required: true, ...challenge });
     }
 
     const { accessToken, refreshToken, expiresIn } = await issueTokenPair(user, {

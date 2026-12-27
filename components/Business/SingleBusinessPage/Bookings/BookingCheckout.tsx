@@ -135,14 +135,14 @@ export default function BookingCheckout({
   return (
     <div className="   w-full">
       <div
-        className="bg-white rounded-3xl w-full h-full  shadow-2xl overflow-hidden "
+        className="w-full h-full overflow-hidden rounded-[30px] bg-white text-wha-navy shadow-[0_40px_100px_rgba(3,19,39,0.25)]"
         style={{ maxHeight: "92vh", overflowY: "auto" }}
         onClick={(e) => e.stopPropagation()}>
-        <div className="p-6 border-b border-gray-100 bg-gray-50/60">
+        <div className="p-6 border-b border-[#EDF0F6] bg-[#F7F9FE]">
           <div className="flex justify-between items-center mb-5">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-500" />
-              <h3 className="text-xl font-black text-slate-900 tracking-tight">
+              <ShieldCheck className="h-5 w-5 text-wha-green" aria-hidden="true" />
+              <h3 className="m-0 font-display text-2xl font-extrabold text-wha-navy">
                 Secure Checkout
               </h3>
             </div>
@@ -156,7 +156,7 @@ export default function BookingCheckout({
           </div>
 
           {/* Appointment Summary Card */}
-          <div className="bg-white border border-slate-100 rounded-2xl p-4 space-y-2.5 shadow-sm">
+          <div className="bg-white border border-[#E8EDF5] rounded-[18px] p-4 space-y-2.5">
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
               Appointment Details
             </p>
@@ -368,7 +368,7 @@ function BookingPaymentForm({
       />
 
       {/* Order Summary */}
-      <div className="rounded-2xl border border-slate-200 overflow-hidden text-sm">
+      <div className="rounded-[18px] border border-[#E8EDF5] overflow-hidden text-sm">
         <div className="flex items-center justify-between px-4 py-3 bg-slate-900">
           <span className="font-semibold text-white tracking-wide">
             Order Summary
@@ -397,7 +397,7 @@ function BookingPaymentForm({
       <button
         type="submit"
         disabled={isLoading || !stripe || timeLeft <= 0}
-        className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-4 rounded-2xl font-bold text-base shadow-lg transition-all active:scale-[0.98] flex justify-center items-center gap-2">
+        className="s26-lift w-full bg-wha-navy disabled:opacity-50 text-white py-4 rounded-full font-bold text-base flex justify-center items-center gap-2">
         {isLoading ? (
           <>
             <Loader2 className="animate-spin h-5 w-5" />
@@ -411,7 +411,7 @@ function BookingPaymentForm({
       </button>
 
       <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-1">
-        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+        <ShieldCheck className="h-3.5 w-3.5 text-wha-green" aria-hidden="true" />
         Secured by Stripe · End-to-end encrypted
       </p>
     </form>

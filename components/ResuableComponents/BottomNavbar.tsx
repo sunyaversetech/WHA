@@ -3,13 +3,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Search, Calendar, User } from "lucide-react";
+import { Home, Search, Calendar, User } from "lucide-react";
 import { useSession } from "next-auth/react";
 
-// "/" now renders the same content as "/search" (it's the home page), so a
-// separate "Home" tab here would just duplicate the "Search" tab.
+// "/" is What's On (the 2026 home page) and "/search" is Explore, so each
+// gets its own tab, matching the top bar's main nav.
 const NAV_LINKS = (isLoggedIn: boolean) => [
-  { name: "Search",   path: "/search",                                     icon: Search   },
+  { name: "What’s On", path: "/",                                          icon: Home     },
+  { name: "Explore",  path: "/search",                                     icon: Search   },
   { name: "Activity", path: isLoggedIn ? "/activity" : "/auth",            icon: Calendar },
   { name: "Profile",  path: isLoggedIn ? "/dashboard" : "/auth",           icon: User     },
 ];
@@ -43,25 +44,25 @@ function BottomNavLinks({
             aria-label={name}
             aria-current={active ? "page" : undefined}
             className="relative flex-1 flex flex-col items-center justify-center py-2 gap-0.5
-                       min-h-[56px] touch-manipulation
-                       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary"
+                       min-h-[58px] touch-manipulation
+                       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wha-blue"
           >
             <Icon
               size={20}
               strokeWidth={active ? 2.5 : 1.8}
               className={`transition-colors duration-150 ${
-                active ? "text-secondary" : "text-muted-foreground"
+                active ? "text-wha-navy" : "text-wha-muted"
               }`}
             />
             <span
-              className={`text-[9px] font-bold tracking-tight transition-colors duration-150 ${
-                active ? "text-secondary" : "text-muted-foreground"
+              className={`text-[11px] font-bold tracking-tight transition-colors duration-150 ${
+                active ? "text-wha-navy" : "text-wha-muted"
               }`}
             >
               {name}
             </span>
             {active && (
-              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2px] bg-secondary rounded-full" />
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[3px] bg-wha-blue rounded-full" />
             )}
           </Link>
         );
@@ -88,12 +89,14 @@ export default function BottomNav() {
   const { data: session } = useSession();
   const pathname = usePathname();
 
-  // "/" renders the same content as "/search" (it's the home page now), so
-  // the Search tab should read as active on either URL.
+  // Explore covers /search and the /events and /deals lists; What's On is
+  // the home page only.
   const isActive = (path: string) =>
-    path === "/search"
-      ? pathname === "/" || pathname.startsWith("/search")
-      : pathname.startsWith(path);
+    path === "/"
+      ? pathname === "/"
+      : path === "/search"
+        ? pathname.startsWith("/search") || pathname === "/events" || pathname === "/deals"
+        : pathname.startsWith(path);
 
   const links = NAV_LINKS(!!session);
 
@@ -107,10 +110,11 @@ export default function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50
-                 bg-white/90 backdrop-blur-xl
-                 border-t border-border
-                 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-50
+                 bg-white/90 backdrop-blur-xl backdrop-saturate-[1.4]
+                 border-t border-wha-line
+                 shadow-[0_-6px_24px_rgba(5,30,58,0.08)]
+                 pb-[env(safe-area-inset-bottom)]"
     >
       <Suspense fallback={<BottomNavLinks links={links} isActive={isActive} buildPath={(href) => href} />}>
         <CityAwareLinks links={links} isActive={isActive} />

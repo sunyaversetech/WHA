@@ -8,6 +8,7 @@ import {
   FormControl,
   FormField,
   FormItem,
+  FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -111,20 +112,20 @@ export function ProfileLocationFormField() {
       name="location"
       render={({ field }) => (
         <FormItem className="w-full">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
-              Address
-            </span>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <FormLabel className="text-sm font-bold text-wha-navy">
+              Home address
+            </FormLabel>
             <Button
               type="button"
               variant="ghost"
-              className="h-6 text-[10px] gap-1 px-1 text-[#7C3AED] hover:text-[#7C3AED] hover:bg-[#7C3AED]/10"
+              className="h-8 text-xs font-semibold gap-1 px-2 rounded-full text-wha-blue-dark hover:text-wha-blue-dark hover:bg-wha-ice-2"
               onClick={handleGetCurrentLocation}
               disabled={isLocating}>
               {isLocating ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Navigation className="h-3 w-3" />
+                <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               Use current location
             </Button>
@@ -135,8 +136,9 @@ export function ProfileLocationFormField() {
               <div className="relative">
                 <Input
                   {...field}
-                  placeholder="Search for address..."
-                  className="pr-8 bg-white border-gray-100 focus-visible:ring-[#7C3AED]"
+                  placeholder="Start typing your address"
+                  autoComplete="street-address"
+                  className="h-[52px] rounded-2xl border-[1.5px] border-wha-line bg-white pl-4 pr-10 text-[15px] text-wha-navy shadow-none focus-visible:border-wha-blue focus-visible:ring-wha-blue/30"
                   onChange={(e) => {
                     field.onChange(e.target.value);
                     fetchLocations(e.target.value);
@@ -148,24 +150,25 @@ export function ProfileLocationFormField() {
                 {field.value && (
                   <button
                     type="button"
+                    aria-label="Clear address"
                     onClick={() => {
                       setValue("location", "");
                       setValue("latitude", null);
                       setValue("longitude", null);
                       setResults([]);
                     }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    <X className="h-4 w-4" />
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-wha-muted hover:text-wha-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wha-blue">
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
             </FormControl>
 
             {showDropdown && (
-              <div className="absolute top-full left-0 right-0 z-[100] mt-1 max-h-[240px] overflow-y-auto rounded-xl border border-gray-100 bg-white shadow-xl">
+              <div className="absolute top-full left-0 right-0 z-[100] mt-1 max-h-[240px] overflow-y-auto rounded-2xl border border-wha-line bg-white shadow-[0_20px_50px_rgba(5,30,58,0.16)]">
                 {loading ? (
                   <div className="flex items-center justify-center p-6">
-                    <Loader2 className="h-5 w-5 animate-spin text-[#7C3AED]" />
+                    <Loader2 className="h-5 w-5 animate-spin text-wha-blue" aria-label="Searching" />
                   </div>
                 ) : results.length === 0 ? (
                   <div className="p-4 text-sm text-center text-muted-foreground">
@@ -178,8 +181,8 @@ export function ProfileLocationFormField() {
                         key={result.place_id}
                         type="button"
                         onClick={() => handleSelectLocation(result)}
-                        className="w-full flex items-start gap-3 rounded-lg px-3 py-2 text-sm text-left hover:bg-gray-50 transition-colors group">
-                        <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-gray-400 group-hover:text-[#7C3AED]" />
+                        className="w-full flex items-start gap-3 rounded-xl px-3 py-2 text-sm text-left text-wha-navy hover:bg-wha-ice-2 focus-visible:bg-wha-ice-2 focus-visible:outline-none transition-colors group">
+                        <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-wha-muted group-hover:text-wha-blue" aria-hidden="true" />
                         <span className="line-clamp-2">
                           {result.display_name}
                         </span>

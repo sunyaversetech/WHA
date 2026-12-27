@@ -1,0 +1,270 @@
+/* WHA Stories (blog) — 2026 design. Scoped to the blog so nothing here can
+   leak into other pages. Colours/fonts mirror the shared theme tokens. */
+
+.orb {
+  position: absolute;
+  width: 700px;
+  height: 700px;
+  left: -220px;
+  top: -260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(55, 113, 219, 0.5), rgba(55, 113, 219, 0) 68%);
+  animation: orb 16s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.floor {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -40%;
+  height: 80%;
+  background-image: linear-gradient(rgba(111, 160, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(111, 160, 255, 0.18) 1px, transparent 1px);
+  background-size: 64px 64px;
+  transform: perspective(600px) rotateX(64deg);
+  transform-origin: 50% 0;
+  animation: floor 6s linear infinite;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 40%);
+  mask-image: linear-gradient(180deg, transparent, #000 40%);
+  pointer-events: none;
+}
+
+.outline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.35);
+}
+
+.word {
+  display: inline-block;
+  animation: blurIn 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.w2 { animation-delay: 0.12s; }
+.w3 { animation-delay: 0.24s; }
+.w4 { animation-delay: 0.36s; }
+.w5 { animation-delay: 0.5s; }
+
+/* Floating stack of the latest covers on the hero's right. */
+.stack {
+  position: relative;
+  height: 520px;
+}
+.stackCard {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 4 / 5;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #0b2a4f;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45);
+  animation: float 7s ease-in-out infinite;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.stackCard:hover { transform: scale(1.04) rotate(0deg) !important; }
+.stackCard:nth-child(1) { --r: -6deg; left: 0; top: 40px; transform: rotate(-6deg); z-index: 1; }
+.stackCard:nth-child(2) { --r: 4deg; right: 0; top: 0; transform: rotate(4deg); animation-delay: -2s; z-index: 2; }
+.stackCard:nth-child(3) { --r: -2deg; left: 22%; top: 150px; transform: rotate(-2deg); animation-delay: -4s; z-index: 3; }
+
+.mask {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.marq {
+  display: flex;
+  width: max-content;
+  animation: marq 42s linear infinite;
+}
+
+.bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 150px;
+  grid-auto-flow: dense;
+  gap: 18px;
+}
+
+.tile {
+  position: relative;
+  border-radius: 32px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e8edf5;
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.5s;
+  animation: rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.tile:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 1px #dce5f3, 0 40px 80px -30px rgba(5, 30, 58, 0.35);
+}
+.tile:nth-child(2) { animation-delay: 0.06s; }
+.tile:nth-child(3) { animation-delay: 0.12s; }
+.tile:nth-child(4) { animation-delay: 0.18s; }
+.tile:nth-child(5) { animation-delay: 0.24s; }
+.tile:nth-child(6) { animation-delay: 0.3s; }
+.tile:nth-child(n + 7) { animation-delay: 0.36s; }
+
+.zoom { transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.tile:hover .zoom,
+.card:hover .zoom,
+.nextp:hover .zoom { transform: scale(1.06); }
+
+.go2 { display: flex; transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.tile:hover .go2,
+.nextp:hover .go2 { transform: translateX(6px); }
+
+.card {
+  position: relative;
+  border-radius: 32px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e8edf5;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.6s;
+}
+.card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 1px #dce5f3, 0 34px 70px -24px rgba(5, 30, 58, 0.28);
+}
+
+.mr { transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.mr:hover { transform: translateX(8px); }
+
+.lrow { transition: padding 0.5s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.4s; }
+.lrow:hover { padding-left: 22px !important; background: #ffffff; }
+.lthumb {
+  transform: scale(0.85) rotate(-4deg);
+  opacity: 0.6;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s;
+}
+.lrow:hover .lthumb { transform: scale(1) rotate(0deg); opacity: 1; }
+
+.lift { transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s, color 0.3s; }
+.lift:hover { transform: translateY(-2px); }
+
+.toc {
+  transition: color 0.3s, border-color 0.3s;
+}
+.toc:hover {
+  color: #051e3a;
+  border-left-color: #3771db !important;
+}
+
+.unfold {
+  animation: rise 1s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ── Story body: Tiptap-authored HTML ─────────────────────────────── */
+.prose {
+  font-size: 19px;
+  line-height: 1.75;
+  color: #253247;
+}
+.prose > * + * { margin-top: 1.1em; }
+/* Answer-first: the opening paragraph is the direct answer, so it's set
+   larger, with the design's drop cap. */
+.prose > p:first-child {
+  font-size: 21px;
+  color: #1b2a40;
+}
+.prose > p:first-child::first-letter {
+  font-family: var(--font-display);
+  font-weight: 800;
+  float: left;
+  font-size: 96px;
+  line-height: 0.82;
+  margin: 8px 14px 0 0;
+  color: #051e3a;
+}
+.prose h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: #051e3a;
+  margin-top: 1.8em;
+  scroll-margin-top: 110px;
+}
+.prose h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: #051e3a;
+  margin-top: 1.5em;
+  scroll-margin-top: 110px;
+}
+.prose h2 + *,
+.prose h3 + * { margin-top: 0.6em; }
+.prose a {
+  color: #2a59b2;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+.prose a:hover { color: #051e3a; }
+.prose strong { font-weight: 700; color: #051e3a; }
+.prose ul { list-style: disc; padding-left: 1.4em; }
+.prose ol { list-style: decimal; padding-left: 1.4em; }
+.prose li { padding-left: 0.25em; }
+.prose li + li { margin-top: 0.45em; }
+.prose li::marker { color: #3771db; }
+.prose li > p { margin: 0; }
+.prose blockquote {
+  margin: 1.6em 0;
+  padding: 8px 0 8px 28px;
+  border-left: 4px solid #3771db;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(22px, 2.4vw, 30px);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: #051e3a;
+}
+.prose blockquote p { margin: 0; }
+.prose img { width: 100%; border-radius: 24px; }
+.prose hr { border: 0; border-top: 1px solid #dce3ee; margin: 2.2em 0; }
+.prose code {
+  border-radius: 6px;
+  background: #eef3fd;
+  padding: 0.1em 0.4em;
+  font-family: var(--font-label);
+  font-size: 0.85em;
+}
+.prose pre {
+  overflow-x: auto;
+  border-radius: 18px;
+  background: #051e3a;
+  color: #ffffff;
+  padding: 14px 18px;
+  font-size: 14px;
+}
+.prose pre code { background: transparent; padding: 0; color: inherit; }
+
+@keyframes orb { to { transform: translate3d(120px, 60px, 0) scale(1.25); } }
+@keyframes floor { to { background-position: 0 64px; } }
+@keyframes marq { to { transform: translate3d(-50%, 0, 0); } }
+@keyframes float { 50% { transform: translate3d(0, -16px, 0) rotate(var(--r, 0deg)); } }
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 32px, 0); filter: blur(8px); } }
+@keyframes blurIn { from { opacity: 0; filter: blur(20px); transform: translate3d(-60px, 0, 0) skewX(-10deg); } }
+
+@media (max-width: 1100px) {
+  .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bento > .tile { grid-column: span 6 !important; }
+  .bento > .tile:nth-child(n + 4) { grid-column: span 3 !important; }
+}
+@media (max-width: 620px) {
+  .bento { grid-auto-rows: 130px; }
+  .bento > .tile,
+  .bento > .tile:nth-child(n + 4) { grid-column: span 6 !important; }
+  .prose { font-size: 17px; }
+  .prose > p:first-child { font-size: 19px; }
+  .prose > p:first-child::first-letter { font-size: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb, .floor, .marq, .word, .stackCard, .tile, .unfold { animation: none !important; }
+  .tile, .card, .zoom, .lift, .lrow, .lthumb, .mr, .go2 { transition: none !important; }
+}

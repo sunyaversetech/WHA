@@ -1,8 +1,9 @@
+import { CONTAINER, UNDER_HEADER } from "../Site2026/layout";
+
 // Shown while the real event data loads, built from whatever the search
-// card already had (components/cards/event-card.tsx seeds this into React
-// Query on hover/touch, under the ["eventPreview", slug] key). Mirrors the
-// real page's hero/title/venue/date layout closely enough that swapping to
-// EventDetailPage's own markup once the real data arrives doesn't jump
+// card already had (seeded into React Query under the ["eventPreview", slug]
+// key). Mirrors the real page's full-bleed hero closely enough that swapping
+// to EventDetailPage's own markup once the real data arrives doesn't jump
 // around, but isn't trying to be pixel-identical — it's a loading state.
 export type EventPreview = {
   title: string;
@@ -17,34 +18,38 @@ export default function EventPreviewShell({
   preview: EventPreview;
 }) {
   return (
-    <div className="relative md:container-modern mx-auto md:p-6 pb-20 md:pb-0 md:mt-20">
-      <div className="flex flex-col md:flex-col">
-        <div className="order-2 md:order-1 mt-4 md:mt-0 mb-4 px-6 md:px-0">
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-800">
+    <div aria-busy="true">
+      <section
+        className={`relative h-[520px] overflow-hidden bg-wha-navy text-white md:h-[640px] ${UNDER_HEADER}`}>
+        {/* Plain <img>, not next/image — this exact URL (same size/format
+           Next's optimizer already picked for the card) is what's actually
+           sitting in the browser's image cache, so this paints instantly
+           with no network request at all. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={preview.previewImageSrc}
+          alt={preview.title}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,30,58,0.25)_0%,rgba(5,30,58,0.2)_40%,rgba(5,30,58,0.92)_100%)]"
+        />
+        <div className={`${CONTAINER} absolute inset-x-0 bottom-10 flex flex-col gap-4 md:bottom-14`}>
+          <h1 className="m-0 max-w-[1000px] font-display text-[clamp(40px,7vw,96px)] font-extrabold leading-[0.95] tracking-[-0.04em]">
             {preview.title}
           </h1>
-          <div className="mt-3 flex items-center gap-2 text-base text-muted-foreground">
-            <span className="font-medium text-foreground">{preview.venue}</span>
-            <span aria-hidden>•</span>
-            <span className="font-medium text-foreground">{preview.dateLabel}</span>
-          </div>
+          <ul className="m-0 flex list-none flex-wrap gap-2.5 p-0">
+            {[preview.dateLabel, preview.venue].filter(Boolean).map((t) => (
+              <li
+                key={t}
+                className="flex h-10 items-center rounded-full bg-white/[0.14] px-4 text-sm font-bold backdrop-blur-[10px]">
+                {t}
+              </li>
+            ))}
+          </ul>
         </div>
-
-        <div className="order-1 md:order-2">
-          <div className="relative h-80 md:h-[70vh] w-full md:rounded-xl overflow-hidden bg-muted">
-            {/* Plain <img>, not next/image — this exact URL (same size/
-               format Next's optimizer already picked for the card) is
-               what's actually sitting in the browser's image cache, so
-               this paints instantly with no network request at all. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={preview.previewImageSrc}
-              alt={preview.title}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

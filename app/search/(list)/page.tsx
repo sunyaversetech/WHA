@@ -1,5 +1,5 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import BusinessesClientPage from "@/components/Business/BusinessPage";
+import ExplorePage from "@/components/Site2026/explore/ExplorePage";
 import { buildMetadata } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
 import { businessQueryKey } from "@/lib/queries/business-query";
@@ -8,14 +8,13 @@ import { getBusinessListData } from "@/server/lib/getBusinessListData";
 import { getEventsListData } from "@/server/lib/getEventsListData";
 import { toPlainObject } from "@/lib/serialize";
 
-// Same content now also renders at "/" (the home page) — canonicalize to
-// there instead of creating duplicate-content signals for Google, and
-// reuse its title/description/OG rather than the old, disagreeing copy.
+// Explore: its own page now ("/" is the What's On home page), so it is
+// canonical to itself.
 export const metadata = buildMetadata({
-  title: "Nepali Events & Businesses in Australia | What's Happening Australia",
+  title: "Explore Events, Places & Deals in Australia | What's Happening Australia",
   description:
-    "Discover upcoming Nepali concerts, festivals and community events near you, plus Nepali-owned businesses and deals across Australia.",
-  path: "/",
+    "Search events, local businesses and deals across Australia: filter by city, date and category, then book or buy tickets on WHA.",
+  path: "/search",
 });
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -29,9 +28,9 @@ export default async function BusinessesPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  // Same prefetch as app/page.tsx — identical client component, identical
-  // data needs. See its comment for why both businesses and events are
-  // prefetched regardless of which tab is active.
+  // Explore (2026 design) shows events and services together by default,
+  // so both lists are prefetched; the React Query keys match the client
+  // hooks in components/Site2026/explore/data.ts.
   const sp = await searchParams;
   const businessParams = {
     category: one(sp.category),
@@ -69,7 +68,7 @@ export default async function BusinessesPage({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <BusinessesClientPage />
+      <ExplorePage mode="search" />
     </HydrationBoundary>
   );
 }

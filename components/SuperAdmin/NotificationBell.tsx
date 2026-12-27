@@ -81,7 +81,7 @@ export default function NotificationBell() {
   };
 
   return (
-    <div ref={box} className="fixed top-4 right-6 z-50">
+    <div ref={box} className="relative">
       <button
         type="button"
         onClick={() => {
@@ -89,24 +89,25 @@ export default function NotificationBell() {
           setOpen((o) => !o);
         }}
         aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        className="relative flex h-10 w-10 items-center justify-center rounded-full border bg-white shadow-sm hover:bg-gray-50 transition-colors">
+        aria-expanded={open}
+        className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#F2F5FA] text-wha-navy hover:bg-wha-ice transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
         <Bell size={18} strokeWidth={1.75} />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-semibold flex items-center justify-center">
+          <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#C8102E] text-white text-[10px] font-semibold flex items-center justify-center">
             {unread > 99 ? "99+" : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-[min(380px,calc(100vw-2rem))] max-h-[70vh] flex flex-col rounded-xl border bg-white shadow-xl overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b">
-            <span className="text-sm font-semibold text-gray-900">Notifications</span>
+        <div className="absolute right-0 z-50 mt-2 w-[min(380px,calc(100vw-2rem))] max-h-[70vh] flex flex-col rounded-2xl border border-[#E8EDF5] bg-white shadow-[0_18px_44px_rgba(5,30,58,0.14)] overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[#EDF0F6]">
+            <span className="font-display text-base font-bold text-wha-navy">Notifications</span>
             {unread > 0 && (
               <button
                 type="button"
                 onClick={markAllRead}
-                className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                className="flex items-center gap-1 rounded text-xs font-semibold text-wha-blue-dark hover:underline focus-visible:outline-2 focus-visible:outline-wha-blue">
                 <CheckCheck size={14} />
                 Mark all read
               </button>
@@ -114,9 +115,9 @@ export default function NotificationBell() {
           </div>
           <div className="flex-1 overflow-y-auto">
             {query.isPending ? (
-              <p className="p-6 text-center text-sm text-gray-500">Loading…</p>
+              <p className="p-6 text-center text-sm text-wha-muted">Loading…</p>
             ) : items.length === 0 ? (
-              <p className="p-6 text-center text-sm text-gray-500">No notifications yet</p>
+              <p className="p-6 text-center text-sm text-wha-muted">No notifications yet</p>
             ) : (
               items.map((n) => (
                 <button
@@ -124,19 +125,19 @@ export default function NotificationBell() {
                   type="button"
                   onClick={() => openItem(n)}
                   className={cn(
-                    "w-full text-left flex gap-3 px-4 py-3 border-b last:border-b-0 transition-colors",
-                    n.is_read ? "bg-white hover:bg-gray-50" : "bg-blue-50/70 hover:bg-blue-50",
+                    "w-full text-left flex gap-3 px-4 py-3 border-b border-[#EDF0F6] last:border-b-0 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wha-blue",
+                    n.is_read ? "bg-white hover:bg-[#F7F9FE]" : "bg-wha-ice-2 hover:bg-wha-ice",
                   )}>
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wha-ice text-wha-navy">
                     <BriefcaseBusiness size={16} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className={cn("text-sm text-gray-900", !n.is_read && "font-semibold")}>{n.title}</span>
-                      {!n.is_read && <span className="h-2 w-2 rounded-full bg-blue-600" aria-label="unread" />}
+                      <span className={cn("text-sm text-wha-navy", !n.is_read && "font-semibold")}>{n.title}</span>
+                      {!n.is_read && <span className="h-2 w-2 rounded-full bg-wha-blue" aria-label="unread" />}
                     </span>
-                    <span className="block text-sm text-gray-600 leading-snug">{n.body}</span>
-                    <span className="block mt-1 text-xs text-gray-400">
+                    <span className="block text-sm text-wha-ink-2 leading-snug">{n.body}</span>
+                    <span className="block mt-1 text-xs text-wha-muted">
                       {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
                     </span>
                   </span>

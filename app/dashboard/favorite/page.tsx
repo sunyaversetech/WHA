@@ -1,3 +1,15 @@
-import FavoritesPage from "@/components/Dashboard/Favorite/Favorite";
+import AccountShell from "@/components/Account/AccountShell";
+import AccountSaved from "@/components/Account/AccountSaved";
 
-export default FavoritesPage;
+export const metadata = {
+  title: "Saved",
+  description: "Events, places and deals you've saved.",
+};
+
+export default function SavedPage() {
+  return (
+    <AccountShell>
+      <AccountSaved />
+    </AccountShell>
+  );
+}
