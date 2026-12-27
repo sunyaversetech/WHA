@@ -1708,9 +1708,9 @@ export default function ScheduleShift() {
     <div className="min-h-screen text-gray-700">
       {/* ── Page header ── */}
       <div className="flex items-center justify-between mb-5 md:mb-6">
-        <h1 className="text-xl md:text-2xl font-bold text-[#051e3a]">
+        <h2 className="m-0 font-display text-xl font-bold text-wha-navy">
           Scheduled shifts
-        </h1>
+        </h2>
         <div className="flex gap-2 md:gap-3">
           <button className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-full border border-gray-200 text-sm font-semibold text-[#051e3a] hover:bg-gray-50 transition-colors">
             Options <ChevronDown size={14} />

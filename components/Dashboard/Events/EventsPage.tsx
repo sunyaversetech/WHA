@@ -211,9 +211,9 @@ export default function EventsBackend() {
     <div className="space-y-5">
       {/* ── Page header ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl md:text-2xl font-bold text-primary">
+        <h2 className="m-0 font-display text-xl font-bold text-wha-navy">
           My events
-        </h1>
+        </h2>
         <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/dashboard/events/redemtion-table"
