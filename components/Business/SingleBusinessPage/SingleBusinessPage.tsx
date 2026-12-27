@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -44,6 +44,7 @@ import EventDrawer from "./EventDrawer";
 import DealDrawer from "./DealDrawer";
 import ServiceBookingList from "./Bookings/Bookings";
 import { CONTAINER } from "@/components/Site2026/layout";
+import { HashTabList, useUrlHash } from "@/components/Site2026/HashTabs";
 import { cn } from "@/lib/utils";
 
 /* ─────────────────── design tokens ─────────────────── */
@@ -254,10 +255,7 @@ function NewScheduleDisplay({
 }
 
 /* ── Tabs ─────────────────────────────────────────────────────
-   The open tab lives in the URL hash (#reviews, #location…) so a tab can be
-   linked to and survives a reload. Reading it through useSyncExternalStore
-   keeps the server render (no hash) and the first client render in step:
-   both start on Services. */
+   The open tab lives in the URL hash (see Site2026/HashTabs). */
 type BizTab = "services" | "team" | "reviews" | "photos" | "about" | "location";
 
 // Old in-page anchors map onto the tab that now holds that content.
@@ -272,21 +270,6 @@ const HASH_TO_TAB: Record<string, BizTab> = {
   about: "about",
   location: "location",
 };
-
-function subscribeHash(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
-}
-const readHash = () => window.location.hash.slice(1);
-const serverHash = () => "";
-
-function selectTab(tab: BizTab) {
-  const url = `${window.location.pathname}${window.location.search}#${tab}`;
-  // replaceState doesn't jump the page to the section; announce the change
-  // ourselves so the hash store picks it up.
-  window.history.replaceState(window.history.state, "", url);
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
-}
 
 function TeamCircle({ emp }: { emp: any }) {
   return (
@@ -363,7 +346,7 @@ export default function BusinessPage() {
   const [portfolioImagesExpanded, setPortfolioImagesExpanded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
-  const hash = useSyncExternalStore(subscribeHash, readHash, serverHash);
+  const hash = useUrlHash();
   const allImages = useMemo(() => {
     const imgs = data?.data?.venue_images ?? [];
     return imgs.length > 0 ? imgs : [data?.data?.image || "/placeholder.svg"];
@@ -1057,19 +1040,6 @@ export default function BusinessPage() {
     ] as { id: BizTab; label: string }[]
   ).filter((t) => tabShown[t.id]);
 
-  // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
-  const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    const i = tabs.findIndex((t) => t.id === activeTab);
-    let next = -1;
-    if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
-    else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = tabs.length - 1;
-    if (next < 0) return;
-    e.preventDefault();
-    selectTab(tabs[next].id);
-    document.getElementById(`biz-tab-${tabs[next].id}`)?.focus();
-  };
 
   const small = allImages.slice(1, 5);
   const hiddenCount = allImages.length - 1 - small.length;
@@ -1222,43 +1192,15 @@ export default function BusinessPage() {
         </div>
 
         {/* ── Tabs ── */}
-        <div
-          role="tablist"
-          aria-label={`${name} sections`}
-          className="s26-noscroll flex max-w-full gap-1.5 self-start overflow-x-auto rounded-[30px] border border-[#E8EDF5] bg-white p-1.5">
-          {tabs.map((t) => {
-            const selected = t.id === activeTab;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                id={`biz-tab-${t.id}`}
-                aria-selected={selected}
-                aria-controls={`biz-panel-${t.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => selectTab(t.id)}
-                onKeyDown={onTabKey}
-                className={cn(
-                  "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wha-blue",
-                  selected
-                    ? "bg-wha-navy text-white"
-                    : "text-wha-navy hover:bg-wha-ice",
-                )}>
-                {t.label}
-                {t.id === "reviews" && totalReviews > 0 && (
-                  <span
-                    className={cn(
-                      "text-xs font-semibold",
-                      selected ? "text-white/70" : "text-wha-muted",
-                    )}>
-                    {totalReviews}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <HashTabList
+          tabs={tabs.map((t) => ({
+            ...t,
+            count: t.id === "reviews" ? totalReviews : undefined,
+          }))}
+          active={activeTab}
+          idPrefix="biz"
+          label={`${name} sections`}
+        />
       </div>
 
       {/* ══════════ MAIN CONTENT ══════════

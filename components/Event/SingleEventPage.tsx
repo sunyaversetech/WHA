@@ -27,6 +27,7 @@ import EventDetailsSkeleton from "./SingleEventSkeleton";
 import EventPreviewShell, { type EventPreview } from "./EventPreviewShell";
 import { useAuthModal } from "../Auth/DialogLogin/use-auth-model";
 import { CONTAINER, UNDER_HEADER } from "../Site2026/layout";
+import { HashTabList, useUrlHash } from "../Site2026/HashTabs";
 
 // Leaflet needs `window` and is a meaningful chunk of JS for a below-the-
 // fold map — loaded only on the client, same as the listing page's map
@@ -106,6 +107,7 @@ export default function EventDetailPage({
   const [recoverPhone, setRecoverPhone] = useState("");
   const [recoverError, setRecoverError] = useState("");
   const [recovering, setRecovering] = useState(false);
+  const hash = useUrlHash();
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function parseErrorResponse(error: any): { message: string; code?: string } {
@@ -479,6 +481,36 @@ export default function EventDetailPage({
       </button>
     );
 
+  // ── Tabs: About (default), Location, Host, Event rules, Refund policy.
+  // Host, rules and refunds only appear when there is something to show.
+  // Support details sit in the Host tab, next to the organiser's contacts.
+  const showHost = !!(hostName || ev?.user || ev?.support_details);
+  const eventTabs = [
+    { id: "about", label: "About", show: true },
+    { id: "location", label: "Location", show: true },
+    { id: "host", label: "Host", show: showHost },
+    { id: "rules", label: "Event rules", show: !!ev?.event_rules },
+    { id: "refunds", label: "Refund policy", show: !!ev?.refund_policy },
+  ].filter((t) => t.show);
+  // Older links may point at #getting-there or #support.
+  const hashTab = hash === "getting-there" ? "location" : hash === "support" ? "host" : hash;
+  const activeTab = eventTabs.some((t) => t.id === hashTab) ? hashTab : "about";
+  const panelProps = (id: string) => ({
+    role: "tabpanel" as const,
+    id: `event-panel-${id}`,
+    "aria-labelledby": `event-tab-${id}`,
+    tabIndex: 0,
+    hidden: activeTab !== id,
+    className: "focus-visible:outline-none",
+  });
+  const textCard = (text: string) => (
+    <div className="flex flex-col gap-1 rounded-[22px] border border-[#E8EDF5] bg-white p-5 text-[15px] leading-relaxed text-[#253247]">
+      {text.split(/\r?\n/).map((line, index) => (
+        <span key={index}>{line}</span>
+      ))}
+    </div>
+  );
+
   return (
     <main className="s26-pg bg-wha-page pb-24 text-wha-navy lg:pb-0">
       {isLoading ? (
@@ -722,9 +754,19 @@ export default function EventDetailPage({
               </dl>
             </aside>
 
-            {/* ── About, getting there, host ── */}
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-12 pb-10">
-              <section aria-labelledby="about-title" className="s26-rv flex flex-col gap-3.5">
+            {/* ── Tabs: about, location, host, rules, refunds ──
+                Every panel stays in the HTML (inactive ones are only
+                hidden), so search and answer engines still read them. */}
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-8 pb-10">
+              <HashTabList
+                tabs={eventTabs}
+                active={activeTab}
+                idPrefix="event"
+                label={`${title} details`}
+              />
+
+              <div {...panelProps("about")}>
+              <section aria-labelledby="about-title" className="flex flex-col gap-3.5">
                 <h2 id="about-title" className={h2}>
                   About this event
                 </h2>
@@ -737,12 +779,16 @@ export default function EventDetailPage({
                   <p className="m-0 text-wha-muted">The organiser hasn’t added a description yet.</p>
                 )}
               </section>
+              </div>
 
-              <section aria-labelledby="getting-title" className="s26-rv flex flex-col gap-3.5">
+              <div {...panelProps("location")}>
+              <section aria-labelledby="getting-title" className="flex flex-col gap-3.5">
                 <h2 id="getting-title" className={h2}>
                   Getting there
                 </h2>
-                {ev?.latitude && ev?.longitude && (
+                {/* Leaflet can't size itself inside a hidden panel, so the
+                    map only mounts while this tab is open. */}
+                {activeTab === "location" && ev?.latitude && ev?.longitude && (
                   <div className="relative z-0 h-[260px] w-full overflow-hidden rounded-[28px] bg-wha-ice md:h-[300px]">
                     <EventLocationMap
                       latitude={ev.latitude}
@@ -764,9 +810,13 @@ export default function EventDetailPage({
                   )}
                 </p>
               </section>
+              </div>
 
+              {showHost && (
+              <div {...panelProps("host")}>
+              <div className="flex flex-col gap-8">
               {(hostName || ev?.user) && (
-                <section aria-labelledby="host-title" className="s26-rv flex flex-col gap-3.5">
+                <section aria-labelledby="host-title" className="flex flex-col gap-3.5">
                   <h2 id="host-title" className={h2}>
                     Host
                   </h2>
@@ -829,24 +879,39 @@ export default function EventDetailPage({
                 </section>
               )}
 
-              {[
-                { id: "support", title: "Support details", text: ev?.support_details },
-                { id: "rules", title: "Event rules", text: ev?.event_rules },
-                { id: "refunds", title: "Refund policy", text: ev?.refund_policy },
-              ]
-                .filter((s) => s.text)
-                .map((s) => (
-                  <section key={s.id} aria-labelledby={`${s.id}-title`} className="s26-rv flex flex-col gap-3.5">
-                    <h2 id={`${s.id}-title`} className={h2}>
-                      {s.title}
+              {ev?.support_details && (
+                <section aria-labelledby="support-title" className="flex flex-col gap-3.5">
+                  <h2 id="support-title" className={h2}>
+                    Support details
+                  </h2>
+                  {textCard(ev.support_details)}
+                </section>
+              )}
+              </div>
+              </div>
+              )}
+
+              {ev?.event_rules && (
+                <div {...panelProps("rules")}>
+                  <section aria-labelledby="rules-title" className="flex flex-col gap-3.5">
+                    <h2 id="rules-title" className={h2}>
+                      Event rules
                     </h2>
-                    <div className="flex flex-col gap-1 rounded-[22px] border border-[#E8EDF5] bg-white p-5 text-[15px] leading-relaxed text-[#253247]">
-                      {s.text!.split(/\r?\n/).map((line, index) => (
-                        <span key={index}>{line}</span>
-                      ))}
-                    </div>
+                    {textCard(ev.event_rules)}
                   </section>
-                ))}
+                </div>
+              )}
+
+              {ev?.refund_policy && (
+                <div {...panelProps("refunds")}>
+                  <section aria-labelledby="refunds-title" className="flex flex-col gap-3.5">
+                    <h2 id="refunds-title" className={h2}>
+                      Refund policy
+                    </h2>
+                    {textCard(ev.refund_policy)}
+                  </section>
+                </div>
+              )}
 
               {moreLikeThis}
             </div>

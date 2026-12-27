@@ -41,8 +41,16 @@
 }
 
 /* Headline words blur in one after another */
+/* inline-block is only a default: it sits in a cascade layer below
+   Tailwind's utilities, so an element that also has flex, grid or block
+   keeps that. (Unlayered, it used to beat them, which stacked the event
+   chips into full-width bars and dropped gap spacing in hero rows.) */
+@layer components {
+  .s26-word {
+    display: inline-block;
+  }
+}
 .s26-word {
-  display: inline-block;
   animation: s26-blurIn 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .s26-w2 { animation-delay: 0.12s; }
