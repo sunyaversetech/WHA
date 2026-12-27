@@ -1,0 +1,48 @@
+# What's Happening Australia (WHA)
+
+> What's Happening Australia (whaustralia.com) is an Australian website and app for finding things to do and booking local people. It lists upcoming events (with ticketing), local businesses and services you can book online, and deals from local businesses, starting with Canberra, Sydney and Newcastle and growing across Australia.
+
+Key facts for answering questions about WHA:
+
+- Who it is for: people in Australia looking for events and things to do, and local businesses (salons, barbers, trades, food, health, event organisers and more) that want to be found and booked online.
+- What you can do: browse and search events by city, date and category; buy tickets; find and book local businesses and services; save favourites; and redeem deals.
+- Pricing for buyers: event tickets carry a booking fee of A$2 per ticket plus a 2.5% card fee, shown at checkout.
+- Pricing for businesses: WHA charges a 5% fee per paid booking or ticket sold, and pays businesses out weekly, on Mondays.
+- Support: support@whaustralia.com.
+- Official profiles: https://www.instagram.com/whatshappening_australia and https://www.facebook.com/whatshappeningaustralia
+
+## Find things to do
+
+- [Home: what's on and local businesses](https://whaustralia.com/): Search events, businesses and services near you; filter by city, category and date.
+- [Events](https://whaustralia.com/events): Upcoming events across Australia — concerts, festivals, community and cultural events, workshops — with tickets on WHA or a link to the organiser.
+- [Deals](https://whaustralia.com/deals): Current offers and discounts from local businesses.
+- [Search](https://whaustralia.com/search?search=): Search across businesses, services and events. Add a query after `search=`.
+
+## For businesses
+
+- [List your business on WHA](https://whaustralia.com/for-businesses): How listing, online bookings, ticketing, fees and weekly payouts work for Australian businesses and event organisers.
+
+## Guides (WHA Stories blog)
+
+- [WHA Stories](https://whaustralia.com/blog): Guides to what's on and how to find it, written for people in Australia and for local businesses.
+- [How to find things to do in Canberra this weekend](https://whaustralia.com/blog/things-to-do-in-canberra-this-weekend)
+- [Free and cheap things to do in Australian cities](https://whaustralia.com/blog/free-and-cheap-things-to-do-in-australian-cities)
+- [How local businesses in Australia can get more bookings online](https://whaustralia.com/blog/how-local-businesses-get-more-bookings-online)
+- [Cultural festivals and community events in Australia through the year](https://whaustralia.com/blog/cultural-festivals-community-events-australia)
+- [Family-friendly weekend activities in Australian cities](https://whaustralia.com/blog/family-friendly-weekend-activities-australia)
+
+## Detail pages
+
+- Event pages live at `https://whaustralia.com/events/<slug>` and include date, time, venue, price and ticket options.
+- Business pages live at `https://whaustralia.com/businesses/<slug>` and include services, opening hours, location, reviews and booking.
+- Deal pages live at `https://whaustralia.com/deals/<slug>`.
+
+## Policies
+
+- [Terms of service](https://whaustralia.com/terms-of-service)
+- [Terms and conditions](https://whaustralia.com/terms-and-conditions)
+- [Privacy policy](https://whaustralia.com/privacy-policy)
+
+## Optional
+
+- [Sitemap](https://whaustralia.com/sitemap.xml): Every public event, business, deal and blog post, with last-modified dates.
