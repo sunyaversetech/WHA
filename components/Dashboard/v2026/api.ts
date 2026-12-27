@@ -270,12 +270,12 @@ export function useEarnings(enabled = true) {
   });
 }
 
-export function usePayoutAccount() {
+export function usePayoutAccount(enabled = true) {
   const id = useBizId();
   return useQuery({
     queryKey: [KEY, "payout-account", id],
     queryFn: () => mobile<PayoutAccount>(`${base(id!)}/payouts`),
-    enabled: !!id,
+    enabled: !!id && enabled,
     retry: false,
     staleTime: 60_000,
   });
