@@ -99,7 +99,7 @@ const h2 = "m-0 font-display text-[clamp(34px,4vw,56px)] font-extrabold leading-
 
 export default function ForBusinessesPage() {
   return (
-    <div className="s26-pg bg-wha-page text-wha-navy">
+    <main className="s26-pg bg-wha-page text-wha-navy">
       <JsonLd data={FAQ_JSON_LD} />
 
       <section
@@ -234,6 +234,6 @@ export default function ForBusinessesPage() {
           ))}
         </div>
       </section>
-    </div>
+    </main>
   );
 }

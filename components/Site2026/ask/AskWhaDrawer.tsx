@@ -123,7 +123,6 @@ export default function AskWhaDrawer() {
 
   // Keep the city in step with the page the visitor is on.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (urlCity) setCity(urlCity);
   }, [urlCity]);
 

@@ -151,7 +151,7 @@ export default function HomePage({ city, events, businesses }: Props) {
   const services = bizRanked.slice(0, 4);
 
   return (
-    <div className="s26-pg bg-wha-page text-wha-navy">
+    <main className="s26-pg bg-wha-page text-wha-navy">
       {/* ── Hero ── */}
       <section
         aria-labelledby="home-title"
@@ -488,6 +488,6 @@ export default function HomePage({ city, events, businesses }: Props) {
           </Link>
         </div>
       </section>
-    </div>
+    </main>
   );
 }

@@ -973,7 +973,7 @@ export default function BusinessPage() {
     "s26-lift flex h-11 w-11 items-center justify-center rounded-full border border-[#E8EDF5] bg-white text-wha-navy";
 
   return (
-    <div className="s26-pg min-h-screen bg-wha-page text-wha-navy">
+    <main className="s26-pg min-h-screen bg-wha-page text-wha-navy">
       <div className={`${CONTAINER} flex flex-col gap-7 pt-4 md:pt-6`}>
         {/* ── Gallery: big photo + up to four smaller ones (2fr 1fr 1fr) ── */}
         <div className="relative">
@@ -1275,6 +1275,6 @@ export default function BusinessPage() {
           )}
         </div>
       )}
-    </div>
+    </main>
   );
 }

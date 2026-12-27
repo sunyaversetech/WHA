@@ -480,7 +480,7 @@ export default function EventDetailPage({
     );
 
   return (
-    <div className="s26-pg bg-wha-page pb-24 text-wha-navy lg:pb-0">
+    <main className="s26-pg bg-wha-page pb-24 text-wha-navy lg:pb-0">
       {isLoading ? (
         preview ? (
           <EventPreviewShell preview={preview} />
@@ -864,6 +864,6 @@ export default function EventDetailPage({
           </div>
         </>
       )}
-    </div>
+    </main>
   );
 }

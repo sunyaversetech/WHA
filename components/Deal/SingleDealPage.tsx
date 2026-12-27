@@ -167,7 +167,7 @@ export default function DealDetailPage({ params }: { params: { id: string } }) {
     "m-0 font-display text-[28px] font-extrabold tracking-[-0.02em] md:text-[34px]";
 
   return (
-    <div className="s26-pg bg-wha-page pb-16 text-wha-navy">
+    <main className="s26-pg bg-wha-page pb-16 text-wha-navy">
       {isModalOpen && (
         <StripeCheckout
           dealId={d._id}
@@ -358,6 +358,6 @@ export default function DealDetailPage({ params }: { params: { id: string } }) {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

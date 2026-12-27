@@ -199,7 +199,7 @@ export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode })
   };
 
   return (
-    <div className="s26-pg bg-wha-page text-wha-navy">
+    <main className="s26-pg bg-wha-page text-wha-navy">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-7 px-[clamp(20px,4vw,64px)] pb-10 pt-6 md:pt-8">
         <div className="flex flex-col gap-3.5">
           <span className="s26-word font-label text-xs font-semibold uppercase tracking-[2px] text-wha-blue-dark" aria-live="polite">
@@ -362,7 +362,7 @@ export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode })
         resultLabel={countLabel}
         setParams={setParams}
       />
-    </div>
+    </main>
   );
 }
 
