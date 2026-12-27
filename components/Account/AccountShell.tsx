@@ -106,7 +106,8 @@ export default function AccountShell({
         <div
           className={cn(
             "mx-auto w-full max-w-[1280px] px-5 pb-28 sm:px-8 lg:px-14 lg:pb-16",
-            siteHeader ? "pt-24 lg:pt-[118px]" : "pt-5 lg:pt-8",
+            // The site top bar renders its own spacer, so no extra offset here.
+            "pt-5 lg:pt-8",
           )}>
           {!siteHeader && (
             <div className="mb-5 flex items-center justify-between gap-4 lg:mb-8">
@@ -137,7 +138,7 @@ export default function AccountShell({
               aria-label="Account"
               className={cn(
                 "sticky hidden w-[270px] shrink-0 flex-col gap-1 rounded-[26px] border border-wha-line bg-white p-[18px] lg:flex",
-                siteHeader ? "top-[100px]" : "top-8",
+                siteHeader ? "top-[110px]" : "top-8",
               )}>
               <div className="flex items-center gap-3 px-1.5 pt-1 pb-4">
                 <AccountAvatar name={name} image={image} />

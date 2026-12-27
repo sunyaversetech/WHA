@@ -1,5 +1,5 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import DealsPageClient from "@/components/Deal/DealsPageClient";
+import ExplorePage from "@/components/Site2026/explore/ExplorePage";
 import JsonLd from "@/components/SEO/JsonLd";
 import { breadcrumbJsonLd, buildMetadata, itemListJsonLd, SITE_NAME } from "@/lib/seo";
 import { getQueryClient } from "@/lib/get-query-client";
@@ -48,7 +48,7 @@ export default async function DealsPage({
       {listItems.length > 0 && (
         <JsonLd data={itemListJsonLd({ name: "Current deals", path: "/deals", items: listItems })} />
       )}
-      <DealsPageClient />
+      <ExplorePage mode="deals" />
     </HydrationBoundary>
   );
 }
