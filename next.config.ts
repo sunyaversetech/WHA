@@ -26,6 +26,21 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // Baseline security headers for every response. HSTS is already added by
+  // the host. No Content-Security-Policy here: Stripe, maps and the image
+  // hosts would each need allowing, and a wrong policy breaks checkout.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
   output: "standalone",
 };
 

@@ -26,6 +26,7 @@ const STATIC_ROUTES = [
   { url: "/events", changeFrequency: "hourly", priority: 0.9 },
   // Business landing page (built in the 2026 redesign).
   { url: "/for-businesses", changeFrequency: "monthly", priority: 0.7 },
+  { url: "/about", changeFrequency: "yearly", priority: 0.4 },
   { url: "/privacy-policy", changeFrequency: "yearly", priority: 0.2 },
   { url: "/terms-and-conditions", changeFrequency: "yearly", priority: 0.2 },
   { url: "/terms-of-service", changeFrequency: "yearly", priority: 0.2 },
