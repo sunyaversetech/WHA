@@ -172,6 +172,9 @@ function AccountMenu({ name, image, email }: { name: string; image?: string | nu
           <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className="flex h-10 items-center rounded-[10px] px-3 text-sm font-semibold text-wha-navy hover:bg-[#F7F9FE]">
             Business settings
           </Link>
+          <Link role="menuitem" href="/dashboard/businesses" onClick={() => setOpen(false)} className="flex h-10 items-center rounded-[10px] px-3 text-sm font-semibold text-wha-navy hover:bg-[#F7F9FE]">
+            My businesses
+          </Link>
           <Link role="menuitem" href="/" onClick={() => setOpen(false)} className="flex h-10 items-center rounded-[10px] px-3 text-sm font-semibold text-wha-navy hover:bg-[#F7F9FE]">
             Go to WHA
           </Link>

@@ -19,7 +19,7 @@ const DISCOVER = [
 
 const BUSINESS = [
   { href: "/for-businesses", label: "List your business" },
-  { href: "/auth/business/signup", label: "Create a business account" },
+  { href: "/auth/business/signup", label: "Add your business" },
   { href: "/auth/business/login", label: "Business login" },
 ];
 
@@ -48,6 +48,7 @@ export default function Footer() {
   if (
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/auth") ||
+    pathname.startsWith("/business/new") ||
     pathname.startsWith("/super-admin")
   )
     return null;

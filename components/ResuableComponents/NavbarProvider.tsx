@@ -6,7 +6,8 @@ import DashboardNavbar from "@/components/Dashboard/DashboardNavbar";
 
 const NavbarProvider = () => {
   const pathname = usePathname();
-  if (pathname.startsWith("/auth")) return null;
+  // The sign-in pages and the full-screen add-a-business form have their own top bar.
+  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new")) return null;
 
   return (
     <>

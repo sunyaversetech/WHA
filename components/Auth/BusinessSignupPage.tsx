@@ -8,10 +8,9 @@ import * as z from "zod";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useBusinessSignup } from "@/services/Auth/auth.service";
+import { useSession } from "next-auth/react";
 import {
   ChevronLeft,
-  Eye,
-  EyeOff,
   Plus,
   X,
   Check,
@@ -27,7 +26,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { INPUT } from "./LoginPage";
-import EmailVerifyGate from "./EmailVerifyGate";
 
 const LocationMap = dynamic(() => import("./LocationMap"), {
   ssr: false,
@@ -101,6 +99,8 @@ const TOTAL_STEPS = 8;
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
+// No name, email or password here: the business is added to the account of
+// the person who is signed in.
 export const signupSchema = z
   .object({
     _id: z.string().optional(),
@@ -119,18 +119,10 @@ export const signupSchema = z
     longitude: z.number().optional(),
     is24_7: z.boolean().optional(),
     image: z.any().optional(),
-    name: z.string().min(2, "Contact name is required"),
-    email: z.string().email("Please enter a valid email"),
-    password: z.string().min(6, "Minimum 6 characters"),
-    confirmPassword: z.string().min(1, "Please confirm your password"),
     accpetalltermsandcondition: z.boolean().refine((v) => v === true, {
       message: "You must accept the terms",
     }),
     category: z.literal("business"),
-  })
-  .refine((d) => d.password === d.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
   });
 
 export type SingUPFormSchema = z.infer<typeof signupSchema>;
@@ -142,13 +134,7 @@ const STEP_FIELDS: Record<number, (keyof SingUPFormSchema)[]> = {
   5: [],
   6: [],
   7: [],
-  8: [
-    "name",
-    "email",
-    "password",
-    "confirmPassword",
-    "accpetalltermsandcondition",
-  ],
+  8: ["accpetalltermsandcondition"],
 };
 
 // ─── Shared sub-components ────────────────────────────────────────────────────
@@ -207,16 +193,15 @@ function Field({
 export default function BusinessSignupPage() {
   const router = useRouter();
   const { mutate, isPending } = useBusinessSignup();
+  const { data: session, update } = useSession();
+  const [finishing, setFinishing] = useState(false);
 
   const [step, setStep] = useState(1);
-  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [schedule, setSchedule] = useState<WeekSchedule>(DEFAULT_SCHEDULE);
   const [selectedDay, setSelectedDay] = useState("mon");
   const [community, setCommunity] = useState<string[]>([]);
   const [venueImages, setVenueImages] = useState<File[]>([]);
   const [venuePreviews, setVenuePreviews] = useState<string[]>([]);
-  const [showPw, setShowPw] = useState(false);
-  const [showCpw, setShowCpw] = useState(false);
   const [imagesError, setImagesError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -238,10 +223,6 @@ export default function BusinessSignupPage() {
       city: "",
       location: "",
       is24_7: false,
-      name: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
       accpetalltermsandcondition: false,
       category: "business",
     },
@@ -250,8 +231,6 @@ export default function BusinessSignupPage() {
 
   // eslint-disable-next-line react-hooks/incompatible-library -- react-hook-form's watch() isn't safely memoizable by the React Compiler
   const is24_7 = watch("is24_7");
-  const email = watch("email");
-  const isEmailVerified = !!verifiedEmail && verifiedEmail === email;
   const progress = ((step - 1) / (TOTAL_STEPS - 1)) * 100;
 
   const goNext = async () => {
@@ -272,7 +251,7 @@ export default function BusinessSignupPage() {
 
   const goBack = () => {
     if (step <= 1) {
-      router.push("/auth/business/login");
+      router.push("/dashboard/businesses");
       return;
     }
     setStep((s) => s - 1);
@@ -358,10 +337,6 @@ export default function BusinessSignupPage() {
 
   // ── Submit ──────────────────────────────────────────────────────────────────
   const onSubmit = (data: SingUPFormSchema) => {
-    if (!isEmailVerified) {
-      toast.error("Please verify your email address first");
-      return;
-    }
     const fd = new FormData();
     fd.append("business_name", data.business_name);
     if (data.business_type) fd.append("business_type", data.business_type);
@@ -369,10 +344,6 @@ export default function BusinessSignupPage() {
     if (data.city) {
       fd.append("city", data.city);
     }
-    fd.append("email", data.email);
-    fd.append("password", data.password);
-    fd.append("category", "business");
-    fd.append("name", data.name);
     if (data.phone_number) fd.append("phone_number", data.phone_number);
     if (data.location) fd.append("location", data.location);
     if (data.latitude) fd.append("latitude", String(data.latitude));
@@ -386,15 +357,29 @@ export default function BusinessSignupPage() {
       .forEach((img, i) => fd.append(`venue_image_${i}`, img));
 
     mutate(fd as any, {
-      onSuccess: () => {
-        toast.success("Business registered successfully!");
-        router.push("/auth/business/login");
+      onSuccess: async (res: any) => {
+        toast.success("Business added. We'll review it before it goes live.");
+        const businessId = res?.businessId ?? res?.data?.businessId;
+        // Open the new business's dashboard: switch this session to act for it.
+        setFinishing(true);
+        try {
+          if (businessId) await update({ switch: { mode: "business", business_id: businessId } });
+        } finally {
+          router.push(businessId ? "/dashboard/calendar" : "/dashboard/businesses");
+        }
       },
       onError: (err: any) => {
-        toast.error(
-          err?.response?.data?.message ||
-            "Registration failed. Please try again.",
-        );
+        // The request helper throws the response body as the error's text.
+        let data: { message?: string; code?: string } = {};
+        try {
+          data = JSON.parse(err?.message ?? "");
+        } catch {
+          // not JSON: a network failure
+        }
+        toast.error(data.message || "We couldn't add your business. Please try again.");
+        // Signed out meanwhile, or the plan limit was reached in another tab.
+        if (data.code === "SIGN_IN_REQUIRED") router.push("/auth/business/signup");
+        if (data.code === "TOO_MANY_BUSINESSES") router.push("/dashboard/businesses");
       },
     });
   };
@@ -415,7 +400,7 @@ export default function BusinessSignupPage() {
       {step === 1 && (
         <StepIntro
           onContinue={() => setStep(2)}
-          onClose={() => router.push("/auth")}
+          onClose={() => router.push("/dashboard/businesses")}
         />
       )}
 
@@ -441,14 +426,10 @@ export default function BusinessSignupPage() {
             ) : (
               <Button
                 onClick={handleSubmit(onSubmit)}
-                disabled={isPending || !isEmailVerified}
+                disabled={isPending || finishing}
                 className="gap-2">
-                {isPending
-                  ? "Submitting…"
-                  : isEmailVerified
-                    ? "Complete setup"
-                    : "Verify your email"}
-                {!isPending && isEmailVerified && <ArrowRight size={15} />}
+                {isPending || finishing ? "Adding your business…" : "Add business"}
+                {!isPending && !finishing && <ArrowRight size={15} />}
               </Button>
             )}
           </div>
@@ -490,17 +471,11 @@ export default function BusinessSignupPage() {
                 />
               )}
               {step === 8 && (
-                <StepLogin
-                  register={register}
+                <StepConfirm
                   errors={errors}
                   control={control}
-                  showPw={showPw}
-                  setShowPw={setShowPw}
-                  showCpw={showCpw}
-                  setShowCpw={setShowCpw}
-                  email={email}
-                  isEmailVerified={isEmailVerified}
-                  onEmailVerified={() => setVerifiedEmail(email)}
+                  ownerName={session?.user?.name}
+                  ownerEmail={session?.user?.email}
                 />
               )}
             </div>
@@ -1330,104 +1305,26 @@ function StepImages({
   );
 }
 
-// ─── Step 9: Login Information ────────────────────────────────────────────────
+// ─── Last step: whose business this is, and the terms ────────────────────────
 
-function StepLogin({
-  register,
-  errors,
-  control,
-  showPw,
-  setShowPw,
-  showCpw,
-  setShowCpw,
-  email,
-  isEmailVerified,
-  onEmailVerified,
-}: any) {
+function StepConfirm({ errors, control, ownerName, ownerEmail }: any) {
   return (
     <div>
       <SectionHeader
         tag="Almost done"
-        title="Login information"
-        sub="Set up your contact details and account credentials to complete registration"
+        title="Add this business to your account"
+        sub="You will own this business and manage it from your WHA account. We review each new business before it goes live."
       />
 
-      <Field label="Contact name" error={errors.name?.message}>
-        <Input
-          {...register("name")}
-          placeholder="Full name"
-          className="h-12 text-base"
-          style={INPUT}
-          onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-          onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-        />
-      </Field>
-
-      <Field
-        label="Email"
-        error={errors.email?.message}
-        hint="This will be your login email address">
-        <Input
-          {...register("email")}
-          type="email"
-          placeholder="your@email.com"
-          className="h-12 text-base"
-          style={INPUT}
-          onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-          onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-        />
-        {!errors.email && email && (
-          <EmailVerifyGate
-            email={email}
-            verified={isEmailVerified}
-            onVerified={onEmailVerified}
-          />
-        )}
-      </Field>
-
-      <Field label="Password" error={errors.password?.message}>
-        <div className="relative">
-          <Input
-            {...register("password")}
-            type={showPw ? "text" : "password"}
-            placeholder="Minimum 6 characters"
-            className="h-12 text-base pr-12"
-            style={INPUT}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowPw(!showPw)}
-            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 text-slate-400 hover:text-slate-600">
-            {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
-          </Button>
-        </div>
-      </Field>
-
-      <Field label="Confirm password" error={errors.confirmPassword?.message}>
-        <div className="relative">
-          <Input
-            {...register("confirmPassword")}
-            type={showCpw ? "text" : "password"}
-            placeholder="Re-enter your password"
-            className="h-12 text-base pr-12"
-            style={INPUT}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowCpw(!showCpw)}
-            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 text-slate-400 hover:text-slate-600">
-            {showCpw ? <EyeOff size={18} /> : <Eye size={18} />}
-          </Button>
-        </div>
-      </Field>
+      <div className="mb-8 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
+        <p className="m-0 text-xs font-semibold uppercase tracking-wide text-slate-400">
+          Owner
+        </p>
+        <p className="m-0 mt-1 text-base font-semibold text-slate-900">
+          {ownerName || "Your account"}
+        </p>
+        {ownerEmail && <p className="m-0 text-sm text-slate-500">{ownerEmail}</p>}
+      </div>
 
       {/* Terms */}
       <Controller

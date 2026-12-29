@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { safeNext, withNext } from "@/lib/safe-next";
 
 const loginSchema = z.object({
   email: z.email().min(1, "Email is required"),
@@ -53,6 +54,8 @@ export default function LoginPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
+  // Where a personal sign-in should land, e.g. the add-a-business form.
+  const next = loginType === "user" ? safeNext(searchParams.get("next")) : null;
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -99,7 +102,7 @@ export default function LoginPage({
           ? "/super-admin"
           : session?.user?.category === "business"
             ? "/dashboard/calendar"
-            : "/dashboard",
+            : (next ?? "/dashboard"),
       );
       setLoading(false);
     }
@@ -202,7 +205,7 @@ export default function LoginPage({
           }}>
           Don&apos;t have an account?{" "}
           <Link
-            href={signupHref}
+            href={withNext(signupHref, next)}
             style={{
               color: "#0f172a",
               fontWeight: 700,
@@ -236,7 +239,7 @@ export default function LoginPage({
                 callbackUrl:
                   loginType === "business"
                     ? "/dashboard/calendar"
-                    : "/dashboard",
+                    : (next ?? "/dashboard"),
               })
             }
             style={{
