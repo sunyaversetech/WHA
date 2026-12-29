@@ -8,6 +8,9 @@ const UserSchema = new Schema(
     last_name: { type: String, trim: true },
     // "Send me what's happening near me each week" on mobile sign-up.
     marketing_opt_in: { type: Boolean, default: false },
+    // When the person last used the unsubscribe link in a marketing email
+    // (GET /api/unsubscribe), which also turns marketing_opt_in off.
+    marketing_unsubscribed_at: { type: Date, default: undefined },
     // "business" is legacy: businesses now live in the Business collection and
     // a person reaches them through BusinessMember. Existing business accounts
     // keep this value until the cleanup phase so web login is unchanged.
