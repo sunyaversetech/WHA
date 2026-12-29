@@ -239,6 +239,69 @@ export function useBusinessDetail() {
   });
 }
 
+// ---------------------------------------------------------------- client notes
+
+export type ClientNote = { id: string; text: string; author_name: string; created_at: string };
+
+/** Private notes this business keeps about a client (owners and admins). */
+export function useClientNotes(clientId: string | null) {
+  const biz = useBizId();
+  return useQuery({
+    queryKey: [KEY, "client-notes", biz, clientId],
+    queryFn: () => call<{ data: ClientNote[] }>(`/api/clients/${clientId}/notes`).then((d) => d.data),
+    enabled: !!biz && !!clientId,
+  });
+}
+
+export function useAddClientNote(clientId: string) {
+  const biz = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) =>
+      call<{ data: ClientNote }>(`/api/clients/${clientId}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "client-notes", biz, clientId] }),
+  });
+}
+
+export function useDeleteClientNote(clientId: string) {
+  const biz = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (noteId: string) => call<{ success: true }>(`/api/clients/${clientId}/notes/${noteId}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "client-notes", biz, clientId] }),
+  });
+}
+
+// ---------------------------------------------------------------- phone alerts
+
+/** The signed-in person's push settings (the same ones as in the app). */
+export type PushSettings = {
+  booking_updates: boolean;
+  reminders: boolean;
+  messages: boolean;
+  saved_updates: boolean;
+  weekly_picks: boolean;
+  offers: boolean;
+};
+
+const PUSH_SETTINGS = "/api/mobile/v1/me/notification-settings";
+
+export function usePushSettings() {
+  return useQuery({
+    queryKey: [KEY, "push-settings"],
+    queryFn: () => mobile<{ settings: PushSettings }>(PUSH_SETTINGS).then((d) => d.settings),
+  });
+}
+
+export function useSavePushSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<PushSettings>) =>
+      mobile<{ settings: PushSettings }>(PUSH_SETTINGS, { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: (d) => qc.setQueryData([KEY, "push-settings"], d.settings),
+  });
+}
+
 // ---------------------------------------------------------------- setup
 
 export type SetupKey = "basic" | "contact" | "photos" | "payout" | "id";

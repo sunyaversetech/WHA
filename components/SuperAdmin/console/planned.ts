@@ -15,28 +15,6 @@ export type PlannedSpec = {
 };
 
 export const PLANNED: Record<string, PlannedSpec> = {
-  bookings: {
-    title: "Bookings & orders",
-    sub: "Every booking, ticket order and deal redemption",
-    tabs: [
-      { label: "All", columns: ["Booking", "Customer", "Business", "Type", "When", "Amount", "Status"] },
-      { label: "Services", columns: ["Booking", "Customer", "Business", "Type", "When", "Amount", "Status"] },
-      { label: "Tickets", columns: ["Booking", "Customer", "Business", "Type", "When", "Amount", "Status"] },
-      { label: "Deals", columns: ["Booking", "Customer", "Business", "Type", "When", "Amount", "Status"] },
-    ],
-    will: [
-      "Search any booking by ID, customer or business",
-      "See what the customer paid, the WHA fee, card fee and what the business gets",
-      "Follow the timeline: booked, confirmed, reminded, checked in, completed",
-      "Refund in full or in part, to card or as WHA points, and choose who pays",
-      "Resend a confirmation or flag a booking as suspicious",
-    ],
-    needs: [
-      "A super-admin list of bookings, ticket purchases and deal redemptions across all businesses (filter by type, search, paging)",
-      "A booking detail route with payment breakdown and status history",
-      "Admin refund and resend-confirmation actions",
-    ],
-  },
   disputes: {
     title: "Refunds & disputes",
     sub: "Refunds a business declined and card chargebacks",
@@ -78,28 +56,6 @@ export const PLANNED: Record<string, PlannedSpec> = {
       "Admin keep / hide actions (removing a review already works through POST /api/review/delete/[id])",
     ],
   },
-  payouts: {
-    title: "Payouts",
-    sub: "Money we send to businesses every Monday",
-    superOnly: true,
-    tabs: [
-      { label: "Upcoming", columns: ["Business", "Payout day", "Bookings", "Amount", "Bank account", "Status"] },
-      { label: "Held", columns: ["Business", "Payout day", "Bookings", "Amount", "Bank account", "Status"] },
-      { label: "Failed", columns: ["Business", "Payout day", "Bookings", "Amount", "Bank account", "Status"] },
-      { label: "Paid", columns: ["Business", "Payout day", "Bookings", "Amount", "Bank account", "Status"] },
-    ],
-    tiles: ["Next payout", "Held", "Failed", "Paid this month"],
-    will: [
-      "Upcoming, held, failed and paid payouts for every business",
-      "Each payout broken down into bookings, WHA fees and card fees",
-      "Hold or release a business’s payouts with a reason",
-      "Retry a failed payout after the business fixes their bank details",
-    ],
-    needs: [
-      "A super-admin list of payouts across businesses (the Payout model exists; no admin route reads it)",
-      "Admin hold / release / retry actions",
-    ],
-  },
   fees: {
     title: "Fees & plans",
     sub: "What WHA charges, special rates and tax invoices",
@@ -120,47 +76,6 @@ export const PLANNED: Record<string, PlannedSpec> = {
       "Plan and fee settings stored on the platform and per business",
       "Fee calculation on each booking and tax invoice generation",
       "Admin routes to read and change plans and special rates",
-    ],
-  },
-  rewards: {
-    title: "Rewards points",
-    sub: "How customers earn and spend WHA points",
-    superOnly: true,
-    tabs: [
-      { label: "Rules", columns: ["Rule", "Setting", "Status"] },
-      { label: "Campaigns", columns: ["Campaign", "Bonus", "Dates", "Status"] },
-    ],
-    tiles: ["Points given out", "Points used", "Owed to customers", "Customers with points"],
-    will: [
-      "Set how many points customers earn and what they’re worth",
-      "Run bonus-points campaigns for set dates",
-      "See points issued, spent and still owed",
-      "Adjust a customer’s points with a reason",
-    ],
-    needs: [
-      "Admin totals over the PointsEntry ledger",
-      "Editable earn/spend rules and bonus campaigns",
-      "An admin route to add or remove points for a customer",
-    ],
-  },
-  reports: {
-    title: "Reports",
-    sub: "Monthly numbers for the whole marketplace",
-    tabs: [
-      { label: "Money", columns: ["Month", "Gross value", "WHA revenue", "Take rate", "Refunds", "Promo cost", "Points cost"] },
-      { label: "Customers", columns: ["Month", "New sign-ups", "Active", "Booked again", "Bookings", "Avg order"] },
-      { label: "Businesses", columns: ["Month", "New sign-ups", "Verified", "Live", "Took a booking", "Left"] },
-      { label: "Marketplace", columns: ["Month", "Searches", "Ask WHA chats", "Viewed a listing", "Booked", "Conversion"] },
-    ],
-    tiles: ["Gross value", "WHA revenue", "Refunds", "Cost of promos + points"],
-    will: [
-      "Month-by-month money, customer, business and marketplace numbers",
-      "Download any report as a spreadsheet",
-      "Admins without money access see a reduced Money report",
-    ],
-    needs: [
-      "Monthly aggregation routes over bookings, payments, users, businesses and search events",
-      "Search and listing-view tracking",
     ],
   },
   ai: {

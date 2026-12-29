@@ -45,7 +45,7 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
       { key: "verify", label: "Verification", href: "/super-admin/verification", icon: BadgeCheck },
       { key: "businesses", label: "Businesses", href: "/super-admin/businesses", icon: Building2 },
       { key: "customers", label: "Customers", href: "/super-admin/customers", icon: Users, also: ["/super-admin/users"] },
-      { key: "bookings", label: "Bookings & orders", href: "/super-admin/bookings", icon: CalendarRange, soon: true },
+      { key: "bookings", label: "Bookings & orders", href: "/super-admin/bookings", icon: CalendarRange },
       { key: "disputes", label: "Refunds & disputes", href: "/super-admin/disputes", icon: TriangleAlert, soon: true },
     ],
   },
@@ -63,15 +63,15 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
   {
     title: "Money",
     items: [
-      { key: "payouts", label: "Payouts", href: "/super-admin/payouts", icon: Wallet, soon: true },
+      { key: "payouts", label: "Payouts", href: "/super-admin/payouts", icon: Wallet },
       { key: "fees", label: "Fees & plans", href: "/super-admin/fees", icon: CircleDollarSign, soon: true },
-      { key: "rewards", label: "Rewards points", href: "/super-admin/rewards", icon: Gift, soon: true },
+      { key: "rewards", label: "Rewards points", href: "/super-admin/rewards", icon: Gift },
     ],
   },
   {
     title: "Insights & growth",
     items: [
-      { key: "reports", label: "Reports", href: "/super-admin/reports", icon: BarChart3, soon: true },
+      { key: "reports", label: "Reports", href: "/super-admin/reports", icon: BarChart3 },
       { key: "ai", label: "Ask WHA (AI)", href: "/super-admin/ai", icon: Sparkles, soon: true },
       { key: "campaigns", label: "Notifications & campaigns", href: "/super-admin/campaigns", icon: BellRing, soon: true },
       { key: "support", label: "Support tickets", href: "/super-admin/support", icon: CircleHelp, soon: true },

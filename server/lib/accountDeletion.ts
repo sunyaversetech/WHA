@@ -2,6 +2,7 @@ import User from "@/server/models/Auth.model";
 import { revokeAllRefreshTokensForUser } from "./mobileTokens";
 import { mirrorAccountToLegacyBusiness } from "./businessAccess";
 import Passkey from "@/server/models/Passkey.model";
+import ClientNote from "@/server/models/ClientNote.model";
 
 /**
  * Anonymize-in-place account deletion (the chosen approach for DELETE /me — see the
@@ -44,6 +45,9 @@ export async function anonymizeAndDeleteAccount(userId: string): Promise<boolean
 
   // Passkeys are a way in too.
   await Passkey.deleteMany({ user_id: userId });
+
+  // Notes businesses kept about this person are personal information too.
+  await ClientNote.deleteMany({ client_id: userId });
 
   await revokeAllRefreshTokensForUser(userId);
   return true;

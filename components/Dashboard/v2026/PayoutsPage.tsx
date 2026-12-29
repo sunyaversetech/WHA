@@ -7,9 +7,9 @@ import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { type Earnings, useBusinessDetail, useEarnings, usePayoutAccount, useStripeDashboardLink } from "./api";
 import { dateTime, dayLabel, money } from "./format";
+import { downloadCsv, fileSlug, type CsvCell } from "@/lib/csv";
 import {
   Btn,
-  ComingSoon,
   Drawer,
   DrawerStats,
   Notice,
@@ -36,6 +36,25 @@ const PAYOUT_TONE: Record<string, ["green" | "blue" | "amber" | "grey", string]>
   held: ["amber", "Held"],
 };
 const payoutPill = (s: string) => PAYOUT_TONE[s] ?? (["grey", s ? s[0].toUpperCase() + s.slice(1) : "—"] as const);
+
+/** Payouts as a spreadsheet: one row each, amounts in dollars. */
+function downloadStatement(payouts: Earnings["payouts"], business: string | null | undefined) {
+  const rows: CsvCell[][] = [
+    ["Week of", "Paid online (A$)", "WHA fee (A$)", "Other adjustments (A$)", "Payout (A$)", "Status", "Paid on"],
+    ...payouts.map((p) => [
+      p.week.slice(0, 10),
+      p.gross.toFixed(2),
+      p.fee.toFixed(2),
+      (Math.round((p.gross - p.fee - p.amount) * 100) / 100).toFixed(2),
+      p.amount.toFixed(2),
+      payoutPill(p.status)[1],
+      p.paid_at ? p.paid_at.slice(0, 10) : "",
+    ]),
+  ];
+  // The drawer passes no business: that file is the one payout.
+  const name = business == null && payouts.length === 1 ? `wha-payout-${payouts[0].week.slice(0, 10)}` : `wha-payouts-${fileSlug(business ?? "statement")}`;
+  downloadCsv(name, rows);
+}
 
 export default function PayoutsPage() {
   const { data: biz } = useBusinessDetail();
@@ -163,9 +182,16 @@ export default function PayoutsPage() {
         )}
       </Section>
 
-      <ComingSoon title="Statements and tax invoices">
-        Downloadable payout statements and WHA fee tax invoices need a backend route that doesn’t exist yet.
-      </ComingSoon>
+      <Section title="Statements">
+        <p className="m-0 mb-3 text-sm text-wha-muted">
+          Every payout with what was paid online, the WHA fee and the amount sent, as a spreadsheet for your records
+          or accountant. Tax invoices for WHA fees are not available yet.
+        </p>
+        <Btn disabled={!e?.payouts.length} onClick={() => e && downloadStatement(e.payouts, biz?.name ?? "statement")}>
+          Download statement (CSV)
+        </Btn>
+        {e && !e.payouts.length ? <p className="m-0 mt-2 text-[13px] text-wha-muted">No payouts yet.</p> : null}
+      </Section>
 
       {selected ? <PayoutDrawer payout={selected} bank={bank} onClose={() => setOpenId(null)} /> : null}
     </div>
@@ -188,9 +214,12 @@ function PayoutDrawer({ payout, bank, onClose }: { payout: Earnings["payouts"][n
       pill={<Pill tone={tone}>{label}</Pill>}
       subs={[bank ? `To ${bank}` : "", payout.paid_at ? `Paid ${dateTime(payout.paid_at)}` : ""]}
       footer={
-        <Btn variant="primary" onClick={onClose}>
-          Done
-        </Btn>
+        <>
+          <Btn onClick={() => downloadStatement([payout], null)}>Download CSV</Btn>
+          <Btn variant="primary" onClick={onClose}>
+            Done
+          </Btn>
+        </>
       }>
       <DrawerStats
         items={[
