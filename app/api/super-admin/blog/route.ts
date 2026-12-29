@@ -6,6 +6,8 @@ import { Blog } from "@/server/models/Blog.model";
 import { isBlogAdmin } from "@/server/lib/blogAuth";
 import { generateSlug } from "@/server/lib/slug";
 import { PUBLIC_USER_SUMMARY_FIELDS } from "@/server/lib/publicUserFields";
+import { recordAudit } from "@/server/lib/audit";
+import { sessionActor } from "@/server/lib/auditActor";
 
 export async function GET() {
   try {
@@ -82,6 +84,13 @@ export async function POST(req: NextRequest) {
       publishedAt: status === "published" ? new Date() : undefined,
     });
 
+    await recordAudit(sessionActor(session!), {
+      area: "content",
+      action: "blog.create",
+      target: { type: "blog", id: String(blog._id), label: blog.title ?? null },
+      summary: `Created the blog post ${blog.title} (${blog.status})`,
+      details: { status: blog.status, slug: blog.slug },
+    });
     return NextResponse.json(
       { status: 201, message: "Blog created successfully", error: null, data: blog },
       { status: 201 },

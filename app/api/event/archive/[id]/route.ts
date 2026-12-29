@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import Event from "@/server/models/Event.model";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
+import { recordAudit } from "@/server/lib/audit";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -76,6 +77,19 @@ export async function POST(req: Request, { params }: RouteContext) {
 
     event.archived = !event.archived;
     await event.save();
+    // Only an admin acting on someone else's event goes in the audit log.
+    if (isSuperAdmin) {
+      await recordAudit(
+        { adminId: auth.user.id, name: auth.user.name, email: auth.user.email },
+        {
+          area: "content",
+          action: event.archived ? "event.archive" : "event.unarchive",
+          target: { type: "event", id: String(event._id), label: event.title ?? null },
+          summary: `${event.archived ? "Archived" : "Unarchived"} the event ${event.title || "(no title)"}`,
+          details: { business_id: event.user ? String(event.user) : null },
+        },
+      );
+    }
 
     return NextResponse.json({
       message: event.archived ? "Event archived" : "Event unarchived",

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import FeedPlacement from "@/server/models/FeedPlacement.model";
 import { checkPlacement, invalidResponse, placementViews, requireSuperAdmin } from "@/server/lib/feedAdmin";
+import { recordAudit } from "@/server/lib/audit";
+import { actorForId } from "@/server/lib/auditActor";
 
 // Hand-picked cards for the What's On "Featured" carousel in the app.
 // GET lists them all; POST adds one:
@@ -26,5 +28,12 @@ export async function POST(req: Request) {
   if (!checked.ok) return invalidResponse(checked.error);
   const created = await FeedPlacement.create({ ...checked.value, created_by: auth.userId });
   const [view] = await placementViews([created.toObject()]);
+  await recordAudit(await actorForId(auth.userId), {
+    area: "content",
+    action: "placement.create",
+    target: { type: "placement", id: view.id, label: view.item?.title ?? null },
+    summary: `Added ${view.item?.title || `a ${view.kind}`} to the Featured carousel (${view.tag})`,
+    details: { tag: view.tag, kind: view.kind, item_id: view.item_id, active: view.active },
+  });
   return NextResponse.json({ data: view, message: "Placement added" }, { status: 201 });
 }

@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import FeedPlacement from "@/server/models/FeedPlacement.model";
 import { checkPlacement, invalidResponse, placementViews, requireSuperAdmin } from "@/server/lib/feedAdmin";
+import { recordAudit } from "@/server/lib/audit";
+import { actorForId } from "@/server/lib/auditActor";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -24,6 +26,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const updated = await FeedPlacement.findByIdAndUpdate(id, { $set: checked.value }, { returnDocument: "after", runValidators: true }).lean<any>();
   if (!updated) return notFound();
   const [view] = await placementViews([updated]);
+  await recordAudit(await actorForId(auth.userId), {
+    area: "content",
+    action: "placement.update",
+    target: { type: "placement", id: view.id, label: view.item?.title ?? null },
+    summary: `Changed the Featured carousel card for ${view.item?.title || `a ${view.kind}`}`,
+    details: { changed: Object.keys(checked.value), active: view.active },
+  });
   return NextResponse.json({ data: view, message: "Placement updated" });
 }
 
@@ -35,5 +44,12 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   await connectToDb();
   const gone = await FeedPlacement.findByIdAndDelete(id).lean();
   if (!gone) return notFound();
+  await recordAudit(await actorForId(auth.userId), {
+    area: "content",
+    action: "placement.delete",
+    target: { type: "placement", id },
+    summary: `Removed a ${(gone as any).kind ?? "card"} from the Featured carousel`,
+    details: { tag: (gone as any).tag ?? null, kind: (gone as any).kind ?? null, item_id: (gone as any).item_id ? String((gone as any).item_id) : null },
+  });
   return NextResponse.json({ data: { id }, message: "Placement removed" });
 }
