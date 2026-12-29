@@ -3,9 +3,10 @@
 // Data: .../earnings (server/lib/payouts.ts earningsView) and .../payouts
 // (the Stripe payout account), owners and admins.
 import { useState } from "react";
+import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { type Earnings, useBusinessDetail, useEarnings, usePayoutAccount, useStripeDashboardLink } from "./api";
+import { type Earnings, useBusinessDetail, useEarnings, useFeeInvoices, usePayoutAccount, useStripeDashboardLink } from "./api";
 import { dateTime, dayLabel, money } from "./format";
 import { downloadCsv, fileSlug, type CsvCell } from "@/lib/csv";
 import {
@@ -62,6 +63,7 @@ export default function PayoutsPage() {
   const earnings = useEarnings(!!biz && !staff);
   const account = usePayoutAccount(!!biz && !staff);
   const dash = useStripeDashboardLink();
+  const feeInvoices = useFeeInvoices(!!biz && !staff);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const e = earnings.data;
@@ -185,12 +187,45 @@ export default function PayoutsPage() {
       <Section title="Statements">
         <p className="m-0 mb-3 text-sm text-wha-muted">
           Every payout with what was paid online, the WHA fee and the amount sent, as a spreadsheet for your records
-          or accountant. Tax invoices for WHA fees are not available yet.
+          or accountant.
         </p>
         <Btn disabled={!e?.payouts.length} onClick={() => e && downloadStatement(e.payouts, biz?.name ?? "statement")}>
           Download statement (CSV)
         </Btn>
         {e && !e.payouts.length ? <p className="m-0 mt-2 text-[13px] text-wha-muted">No payouts yet.</p> : null}
+
+        <div className="mt-5 flex flex-col gap-2 border-t border-[#F0F3F8] pt-4">
+          <SubHeading>Invoices for WHA fees</SubHeading>
+          <p className="m-0 text-sm text-wha-muted">
+            One invoice a month for the WHA fees taken from your payouts, issued by WHA after the month ends. Open one to print it or save it as a PDF.
+          </p>
+          {feeInvoices.isPending ? (
+            <span role="status" aria-label="Loading invoices" className="block h-10 animate-pulse rounded-xl bg-[#E2E9F5]" />
+          ) : feeInvoices.isError ? (
+            <p className="m-0 text-[13px] text-wha-muted">We couldn’t load your invoices. {(feeInvoices.error as Error).message}</p>
+          ) : feeInvoices.data.length === 0 ? (
+            <p className="m-0 text-[13px] text-wha-muted">No invoices yet.</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col p-0">
+              {feeInvoices.data.map((inv) => (
+                <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#F0F3F8] py-2.5 last:border-0">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-sm font-semibold text-wha-navy">
+                      {dayLabel(`${inv.month}-01`, { month: "long", year: "numeric" })} · {inv.gst_registered ? "Tax invoice" : "Invoice"} {inv.number}
+                    </span>
+                    <span className="text-xs text-wha-muted">
+                      WHA fees {money(inv.fee_total, true)}
+                      {inv.gst_registered ? ` · includes ${money(inv.gst_included, true)} GST` : " · no GST"}
+                    </span>
+                  </span>
+                  <Link href={`/dashboard/payouts/invoices/${inv.id}`} className="text-sm font-semibold text-wha-blue-dark underline">
+                    View
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </Section>
 
       {selected ? <PayoutDrawer payout={selected} bank={bank} onClose={() => setOpenId(null)} /> : null}

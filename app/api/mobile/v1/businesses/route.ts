@@ -7,6 +7,7 @@ import { parseCreate } from "@/server/lib/businessInput";
 import { businessAllowance, businessLimitMessage } from "@/server/lib/businessPlan";
 import { createOwnedBusiness } from "@/server/lib/businessCreate";
 import { computeChecklist } from "@/server/lib/businessSetup";
+import { REGISTRATIONS_CLOSED_MESSAGE, businessRegistrationsOpen } from "@/server/lib/featureSwitches";
 
 /** The signed-in person's businesses (same list as GET /me). */
 export async function GET(req: NextRequest) {
@@ -32,6 +33,11 @@ export async function POST(req: NextRequest) {
     const auth = await requireSignedIn(req);
     if (!auth.ok) return auth.response;
     const person = auth.person;
+
+    // Platform settings → "New business registrations" (admin console).
+    if (!(await businessRegistrationsOpen())) {
+      return mobileError(REGISTRATIONS_CLOSED_MESSAGE, 403, null, "REGISTRATIONS_CLOSED");
+    }
 
     const refused = await refuseUnlessCanHoldBusiness(person, "add");
     if (refused) return refused;

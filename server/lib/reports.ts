@@ -10,7 +10,7 @@ import { Review } from "@/server/models/Review.model";
 import Favorite from "@/server/models/Favroite.model";
 import BusinessStat from "@/server/models/BusinessStat.model";
 import { addDays, auTimeZone, dayStart, localDate } from "./feedTime";
-import { WHA_FEE_PERCENT } from "./payouts";
+import { feePercentFor } from "./payouts";
 
 // A business's reports for the app: KPIs (with the change on the period
 // before), a chart and breakdown lists per tab, over today, 7 days, 30 days
@@ -123,8 +123,8 @@ export async function buildReport(business: any, tab: ReportTab, range: ReportRa
   const [sales, claims, reviews, allReviews] = await Promise.all([
     events.length ? EventTicketPurchase.find({ event: { $in: events.map((e) => e._id) }, status: { $ne: "refunded" }, createdAt: { $gte: all.from, $lt: all.to } }).lean<any[]>() : [],
     dealsOf.length ? Redemption.find({ deal: { $in: dealsOf.map((d) => d._id) }, $or: [{ createdAt: { $gte: all.from, $lt: all.to } }, { verifiedAt: { $gte: all.from, $lt: all.to } }] }).lean<any[]>() : [],
-    Review.find({ business_id: { $in: reviewKeys }, created_at: { $gte: all.from, $lt: all.to } }).lean<any[]>(),
-    Review.find({ business_id: { $in: reviewKeys } }).select("rating").lean<any[]>(),
+    Review.find({ business_id: { $in: reviewKeys }, hidden: { $ne: true }, created_at: { $gte: all.from, $lt: all.to } }).lean<any[]>(),
+    Review.find({ business_id: { $in: reviewKeys }, hidden: { $ne: true } }).select("rating").lean<any[]>(),
   ]);
 
   // ── measures over a span ──
@@ -213,9 +213,12 @@ export async function buildReport(business: any, tab: ReportTab, range: ReportRa
 
   switch (tab) {
     case "Sales": {
+      // The business's fee rate today (its special rate if it has one), the
+      // same rate its next payout uses.
+      const feePercent = await feePercentFor(id, now);
       kpis = [
         kpi("Total sales", cur.sales, prev.sales, money),
-        kpi("After WHA fees", cur.sales - (cur.appSales + cur.ticketSales) * (WHA_FEE_PERCENT / 100), prev.sales - (prev.appSales + prev.ticketSales) * (WHA_FEE_PERCENT / 100), money),
+        kpi("After WHA fees", cur.sales - (cur.appSales + cur.ticketSales) * (feePercent / 100), prev.sales - (prev.appSales + prev.ticketSales) * (feePercent / 100), money),
         kpi("Avg booking", cur.live.length ? (cur.appSales + cur.venueSales) / Math.max(1, cur.live.length) : 0, prev.live.length ? (prev.appSales + prev.venueSales) / Math.max(1, prev.live.length) : 0, money),
         kpi("Refunds", cur.refunds, prev.refunds, money),
       ];

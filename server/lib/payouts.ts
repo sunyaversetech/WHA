@@ -8,11 +8,13 @@ import Payout from "@/server/models/Payout.model";
 import { getStripe, stripeConfigured } from "./stripeClient";
 import { notifyBusiness } from "./notify";
 import { addDays, auTimeZone, dayStart, eventWindow, localDate } from "./feedTime";
+import { overridePercentFor } from "./fees";
 import logger from "@/lib/logger";
 
 // Weekly payouts (POST /api/cron/payouts, Mondays): each business with a
 // Stripe payout account gets a transfer for paid bookings that are over and
-// ticket sales for events that have ended, minus WHA's 5% fee. Sales made in
+// ticket sales for events that have ended, minus WHA's 5% fee (or the
+// business's special rate, see feePercentFor). Sales made in
 // the app and on the website both count, but only from PAYOUTS_START_DATE:
 // anything sold before that is settled the way it was before. Nothing is paid
 // twice: each booking or sale records its payout.
@@ -23,7 +25,20 @@ const TZ = "Australia/Sydney";
 
 const cents = (aud: number) => Math.round(aud * 100);
 const aud = (c: number) => Math.round(c) / 100;
-const feeOf = (gross: number) => aud(Math.round((cents(gross) * WHA_FEE_PERCENT) / 100));
+const feeOf = (gross: number, percent: number = WHA_FEE_PERCENT) => aud(Math.round((cents(gross) * percent) / 100));
+
+/**
+ * The WHA fee percent for one business at a moment: its special rate when one
+ * is in force (Fees & plans → Special rates), else WHA_FEE_PERCENT. Payouts
+ * and the earnings screen both use this, so previews match what is paid.
+ */
+export async function feePercentFor(businessId: string, at: Date = new Date()): Promise<number> {
+  return (await overridePercentFor(businessId, at)) ?? WHA_FEE_PERCENT;
+}
+
+/** FEE_NOTE for any rate; the same text as FEE_NOTE at the default rate. */
+export const feeNote = (percent: number) =>
+  `WHA fee is ${percent}% per paid booking or ticket. Payouts go out every Monday for completed bookings and past events.`;
 
 /** When payouts start counting sales (env PAYOUTS_START_DATE, YYYY-MM-DD); null: payouts are off. */
 export function payoutsStart(): Date | null {
@@ -48,8 +63,13 @@ export function bookingKept(b: any): number {
 
 type Item = { type: "booking" | "ticket"; id: mongoose.Types.ObjectId; title: string; gross: number; fee: number; net: number };
 
-/** Paid, finished and not yet paid out, for one business. */
-export async function dueItems(businessId: string, now: Date, start: Date): Promise<Item[]> {
+/**
+ * Paid, finished and not yet paid out, for one business. `feePercent` is the
+ * business's rate (feePercentFor); when a caller has not looked it up, it is
+ * looked up here.
+ */
+export async function dueItems(businessId: string, now: Date, start: Date, feePercent?: number): Promise<Item[]> {
+  const percent = feePercent ?? (await feePercentFor(businessId, now));
   const [bookings, events] = await Promise.all([
     Booking.find({
       business_id: businessId,
@@ -79,11 +99,11 @@ export async function dueItems(businessId: string, now: Date, start: Date): Prom
   const items: Item[] = [];
   for (const b of bookings) {
     const gross = bookingKept(b);
-    if (gross > 0) items.push({ type: "booking", id: b._id, title: services.get(String(b.service_id)) ?? "Booking", gross, fee: feeOf(gross), net: aud(cents(gross) - cents(feeOf(gross))) });
+    if (gross > 0) items.push({ type: "booking", id: b._id, title: services.get(String(b.service_id)) ?? "Booking", gross, fee: feeOf(gross, percent), net: aud(cents(gross) - cents(feeOf(gross, percent))) });
   }
   for (const s of sales) {
     const gross = Number(s.ticketTotal) || 0;
-    if (gross > 0) items.push({ type: "ticket", id: s._id, title: titles.get(String(s.event)) ?? "Tickets", gross, fee: feeOf(gross), net: aud(cents(gross) - cents(feeOf(gross))) });
+    if (gross > 0) items.push({ type: "ticket", id: s._id, title: titles.get(String(s.event)) ?? "Tickets", gross, fee: feeOf(gross, percent), net: aud(cents(gross) - cents(feeOf(gross, percent))) });
   }
   return items;
 }
@@ -116,7 +136,9 @@ export async function payBusiness(business: any, now: Date, start: Date): Promis
   const existing: any = await Payout.findOne({ business_id: id, week }).lean();
   if (existing?.status === "paid" || existing?.status === "pending") return { business_id: id, status: "done", amount: existing.amount };
 
-  const items = await dueItems(id, now, start);
+  // The rate in force now: one lookup per business per run.
+  const feePercent = await feePercentFor(id, now);
+  const items = await dueItems(id, now, start, feePercent);
   if (!items.length) return { business_id: id, status: "nothing" };
   const gross = aud(items.reduce((n, i) => n + cents(i.gross), 0));
   const fee = aud(items.reduce((n, i) => n + cents(i.fee), 0));
@@ -163,7 +185,7 @@ export async function payBusiness(business: any, now: Date, start: Date): Promis
       {
         kind: "payout_sent",
         title: "Payout sent",
-        body: `A$${amount.toFixed(2)} is on its way to your bank account (after WHA's ${WHA_FEE_PERCENT}% fee).`,
+        body: `A$${amount.toFixed(2)} is on its way to your bank account (after WHA's ${feePercent}% fee).`,
         href: "/biz/earnings",
         related_id: String(payout._id),
         dedupe_key: `payout_sent:${payout._id}`,
@@ -207,6 +229,7 @@ export async function earningsView(business: any, now = new Date()) {
   const monday = mondayOf(now);
   const weekStart = dayStart(monday, TZ);
   const start = payoutsStart();
+  const feePercent = await feePercentFor(id, now);
   const events = await Event.find({ user: id }).select("_id title").limit(2000).lean<any[]>();
   const titles = new Map(events.map((e) => [String(e._id), e.title]));
   const [bookings, sales, payouts] = await Promise.all([
@@ -237,10 +260,10 @@ export async function earningsView(business: any, now = new Date()) {
   let ready = 0;
   let later = 0;
   if (start) {
-    const due = await dueItems(id, now, start);
+    const due = await dueItems(id, now, start, feePercent);
     ready = aud(due.reduce((n, i) => n + cents(i.net), 0));
     const upcoming = bookings.filter((b) => !b.payout_id && new Date(b.created_at) >= start && new Date(b.end_time) > now && b.payment_status !== "refunded");
-    later = aud(upcoming.reduce((n, b) => n + cents(bookingKept(b)) - Math.round((cents(bookingKept(b)) * WHA_FEE_PERCENT) / 100), 0));
+    later = aud(upcoming.reduce((n, b) => n + cents(bookingKept(b)) - Math.round((cents(bookingKept(b)) * feePercent) / 100), 0));
   }
 
   type Tx = { title: string; sub: string; amount: number; tone: "in" | "out" | "payout"; at: string };
@@ -262,8 +285,8 @@ export async function earningsView(business: any, now = new Date()) {
   return {
     payouts_set_up: !!(business.payouts?.stripe_account_id && business.payouts?.payouts_enabled),
     payouts_on: !!start,
-    fee_percent: WHA_FEE_PERCENT,
-    note: FEE_NOTE,
+    fee_percent: feePercent,
+    note: feeNote(feePercent),
     week: {
       start: monday,
       total: aud(days.reduce((n, d) => n + cents(byDay.get(d)!), 0)),

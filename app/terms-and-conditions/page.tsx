@@ -1,5 +1,10 @@
 import LegalLayout from "@/components/Legal/LegalLayout";
 import { buildMetadata, SITE_NAME } from "@/lib/seo";
+import { legalEffectiveDate } from "@/server/lib/legalDocs";
+
+// Rebuilt every five minutes, so a version published in the admin console
+// (Platform settings → Legal) shows its effective date here soon after.
+export const revalidate = 300;
 
 export const metadata = buildMetadata({
   title: `Terms and Conditions | ${SITE_NAME}`,
@@ -8,11 +13,13 @@ export const metadata = buildMetadata({
   path: "/terms-and-conditions",
 });
 
-export default function TermsAndConditionsPage() {
+export default async function TermsAndConditionsPage() {
+  // The published version's date, or the date written here in code.
+  const effectiveDate = await legalEffectiveDate("legal.terms");
   return (
     <LegalLayout
       title="Terms and Conditions"
-      effectiveDate="5 August 2026"
+      effectiveDate={effectiveDate}
       intro="These Terms and Conditions ('Terms') govern your access to and use of whaustralia.com and any related applications and services operated by What’s Happening Australia (WHA Inc.) ('WHA', 'we', 'us', or 'our') (together, the 'Platform'). By creating an account, browsing, booking a service, or listing a business on the Platform, you agree to be bound by these Terms. If you are registering on behalf of a business, you also agree to our Terms of Service, which contain additional terms specific to bookings and marketplace transactions. If you do not agree, please do not use the Platform.">
       <h2 id="acceptance">1. Acceptance of these Terms</h2>
       <p>

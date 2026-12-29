@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import SuperOnly from "@/components/SuperAdmin/console/SuperOnly";
+import SettingsAdmin from "@/components/SuperAdmin/Settings/SettingsAdmin";
 
 export const metadata: Metadata = { title: "Platform settings · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="settings" />;
+  return (
+    <SuperOnly title="Platform settings">
+      <SettingsAdmin />
+    </SuperOnly>
+  );
 }

@@ -1,5 +1,10 @@
 import LegalLayout from "@/components/Legal/LegalLayout";
 import { buildMetadata, SITE_NAME } from "@/lib/seo";
+import { legalEffectiveDate } from "@/server/lib/legalDocs";
+
+// Rebuilt every five minutes, so a version published in the admin console
+// (Platform settings → Legal) shows its effective date here soon after.
+export const revalidate = 300;
 
 export const metadata = buildMetadata({
   title: `Privacy Policy | ${SITE_NAME}`,
@@ -8,11 +13,13 @@ export const metadata = buildMetadata({
   path: "/privacy-policy",
 });
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  // The published version's date, or the date written here in code.
+  const effectiveDate = await legalEffectiveDate("legal.privacy");
   return (
     <LegalLayout
       title="Privacy Policy"
-      effectiveDate="5 August 2026"
+      effectiveDate={effectiveDate}
       intro="What’s Happening Australia (WHA Inc.) ('WHA', 'we', 'us', or 'our') operates a booking marketplace that connects individual customers ('Users') with local businesses ('Business Partners' or 'Businesses') who list and offer bookable services, deals, and events. This Privacy Policy explains what personal information we collect from Users and Business Partners, why we collect it, how we use and share it, and the choices and rights you have. It applies to whaustralia.com, our mobile-optimised web app, and any related services (together, the 'Platform').">
       <h2 id="who-this-applies-to">1. Who this policy applies to</h2>
       <p>

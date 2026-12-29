@@ -10,6 +10,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { FeeInvoiceDetail } from "@/server/lib/feeInvoices";
 
 export class ApiError extends Error {
   status: number;
@@ -405,6 +406,44 @@ export function useEarnings(enabled = true) {
     enabled: !!id && enabled,
     retry: false,
     staleTime: 60_000,
+  });
+}
+
+/** One invoice from WHA for its fees in a month (GET /api/business/fee-invoices). */
+export type FeeInvoiceRow = {
+  id: string;
+  number: string;
+  /** YYYY-MM */
+  month: string;
+  period_from: string;
+  period_to: string;
+  fee_total: number;
+  gst_included: number;
+  gst_registered: boolean;
+  payouts: number;
+  issued_at: string | null;
+};
+
+/** The acting business's invoices for WHA fees, newest first. */
+export function useFeeInvoices(enabled = true) {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "fee-invoices", id],
+    queryFn: () => call<{ data: FeeInvoiceRow[] }>("/api/business/fee-invoices").then((r) => r.data),
+    enabled: !!id && enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** One of the acting business's invoices in full, for the printable page. */
+export function useFeeInvoice(invoiceId: string) {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "fee-invoice", id, invoiceId],
+    queryFn: () => call<{ data: Omit<FeeInvoiceDetail, "issued_by_name"> }>(`/api/business/fee-invoices/${invoiceId}`).then((r) => r.data),
+    enabled: !!id && !!invoiceId,
+    retry: false,
   });
 }
 

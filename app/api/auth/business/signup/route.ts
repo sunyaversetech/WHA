@@ -5,6 +5,7 @@ import { businessAllowance, businessLimitMessage } from "@/server/lib/businessPl
 import { businessNameTaken, freeSlugFor } from "@/server/lib/businessInput";
 import { createOwnedBusiness } from "@/server/lib/businessCreate";
 import { toBusinessSummary } from "@/server/lib/businessViews";
+import { REGISTRATIONS_CLOSED_MESSAGE, businessRegistrationsOpen } from "@/server/lib/featureSwitches";
 
 // Add a business from the website. A business is not a login of its own: the
 // signed-in person adds it and becomes its owner, exactly as in the app
@@ -35,6 +36,11 @@ export async function POST(req: NextRequest) {
       return refuse(401, "Sign in to your WHA account to add a business.", "SIGN_IN_REQUIRED");
     }
     const person = auth.user;
+
+    // Platform settings → "New business registrations" (admin console).
+    if (!(await businessRegistrationsOpen())) {
+      return refuse(403, REGISTRATIONS_CLOSED_MESSAGE, "REGISTRATIONS_CLOSED");
+    }
 
     const notAllowed = await cannotHoldBusinessReason(person, "add");
     if (notAllowed) return refuse(403, notAllowed.message, notAllowed.code);
