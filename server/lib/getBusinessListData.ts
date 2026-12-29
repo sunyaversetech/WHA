@@ -293,7 +293,7 @@ export async function getBusinessListData(rawParams: BusinessQueryParams) {
   const businessHexIds = businesses.map((b: any) => b._id.toString());
 
   const [reviews, services] = await Promise.all([
-    Review.find({ business_id: { $in: businessSlugs } }).lean(),
+    Review.find({ business_id: { $in: businessSlugs }, hidden: { $ne: true } }).lean(),
     Service.find({ business_id: { $in: businessHexIds } }).lean(),
   ]);
 

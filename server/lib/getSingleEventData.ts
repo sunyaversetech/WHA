@@ -25,7 +25,7 @@ export async function getSingleEventData(slug: string) {
 
   if (!event) return null;
 
-  const reviews = await Review.find({ business_id: event._id })
+  const reviews = await Review.find({ business_id: event._id, hidden: { $ne: true } })
     .sort({ createdAt: -1 })
     .lean();
 

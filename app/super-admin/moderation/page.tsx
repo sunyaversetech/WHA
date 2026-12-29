@@ -1,9 +1,14 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import ModerationAdmin from "@/components/SuperAdmin/Moderation/ModerationAdmin";
 
 export const metadata: Metadata = { title: "Reviews & reports · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="moderation" />;
+  // Suspense: the screen reads ?report= from the address.
+  return (
+    <Suspense fallback={null}>
+      <ModerationAdmin />
+    </Suspense>
+  );
 }

@@ -13,6 +13,10 @@ export interface IReview extends Document {
   rating: number;
   comment: string;
   replies: IReviewReply[];
+  hidden?: boolean;
+  hidden_reason?: string;
+  hidden_by?: mongoose.Types.ObjectId;
+  hidden_at?: Date;
   created_at: Date;
   updated_at: Date;
 }
@@ -55,6 +59,12 @@ const ReviewSchema: Schema<IReview> = new Schema(
       ],
       default: [],
     },
+    // Hidden by a WHA admin (Reviews & reports): gone from public pages and
+    // the business's rating, still there for admins. Unset means not hidden.
+    hidden: { type: Boolean, default: undefined },
+    hidden_reason: { type: String, default: undefined, maxlength: 500 },
+    hidden_by: { type: Schema.Types.ObjectId, ref: "User", default: undefined },
+    hidden_at: { type: Date, default: undefined },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },
