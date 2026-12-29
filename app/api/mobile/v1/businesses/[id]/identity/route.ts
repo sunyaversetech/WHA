@@ -38,8 +38,11 @@ export async function POST(req: NextRequest, { params }: Props) {
     const access = await requireMember(req, id, { roles: ["owner"] });
     if (!access.ok) return access.response;
     const { business, person } = access;
-    // Optional { return_to }: where the app wants Stripe to send it back.
-    const returnTo = appReturnTarget((await req.json().catch(() => null))?.return_to);
+    // Optional { return_to }: where the app wants Stripe to send it back, or
+    // "web" when the check was started from the website's setup page.
+    const wanted = (await req.json().catch(() => null))?.return_to;
+    const fromWeb = wanted === "web";
+    const returnTo = fromWeb ? null : appReturnTarget(wanted);
 
     const latest = await refreshIdentity(await latestIdentity(id));
     if (latest?.status === "verified") {
@@ -87,7 +90,9 @@ export async function POST(req: NextRequest, { params }: Props) {
       options: { document: { allowed_types: ["driving_license", "passport", "id_card"] } },
       ...(person.email ? { provided_details: { email: person.email } } : {}),
       metadata: { business_id: id, user_id: person.id },
-      return_url: stripeReturnUrl("identity", id, "done", { origin: requestOrigin(req), to: returnTo }),
+      return_url: fromWeb
+        ? `${requestOrigin(req)}/dashboard/setup?id_check=done`
+        : stripeReturnUrl("identity", id, "done", { origin: requestOrigin(req), to: returnTo }),
     });
     // Only Stripe's native Identity SDK needs this key, and only accounts with that
     // SDK switched on can make one. The app opens session.url, so carry on without it.

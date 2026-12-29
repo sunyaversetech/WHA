@@ -7,13 +7,17 @@
 //
 // Phone, ABN and the description are saved straight from this page
 // (PATCH /api/mobile/v1/businesses/:id). Photos and opening hours are edited
-// in Settings, which this page links to.
+// in Settings, which this page links to. The optional owner ID check runs on
+// Stripe's page (POST /api/mobile/v1/businesses/:id/identity) and comes back
+// here with ?id_check=done.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
+  useBizId,
   useBusinessSetup,
   useRequestVerification,
   useSaveSetup,
@@ -173,6 +177,113 @@ function AboutForm({ setup }: { setup: BusinessSetup }) {
   );
 }
 
+// ---------------------------------------------------------------- owner ID
+
+type IdCheck = {
+  status: "requires_input" | "processing" | "verified" | "canceled" | string;
+  last_error_code: string | null;
+} | null;
+
+/** Call the owner ID route, which answers in the app's { data, error } envelope. */
+async function idCall<T>(businessId: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/mobile/v1/businesses/${businessId}/identity`, {
+    ...init,
+    headers: { "Content-Type": "application/json" },
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.error?.message || "We couldn't reach the ID check. Try again.");
+  return body.data as T;
+}
+
+/**
+ * The optional owner ID check. Stripe collects and checks the photo ID on its
+ * own page; WHA only learns whether it passed.
+ */
+function OwnerIdStep({ done }: { done: boolean }) {
+  const id = useBizId();
+  const qc = useQueryClient();
+  // Back from Stripe: read the outcome once (the GET brings it up to date).
+  const [returned] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("id_check") === "done");
+
+  const { data, isPending, refetch, isFetching } = useQuery({
+    queryKey: ["biz2026", "owner-id", id],
+    queryFn: () => idCall<{ verification: IdCheck }>(id!).then((d) => d.verification),
+    enabled: !!id,
+    staleTime: 0,
+  });
+
+  useEffect(() => {
+    if (!returned) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("id_check");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, [returned]);
+
+  // The checklist tick comes from the setup query: refresh it when the outcome changes.
+  const status = data?.status ?? null;
+  useEffect(() => {
+    if (status) qc.invalidateQueries({ queryKey: ["biz2026", "setup"] });
+  }, [status, qc]);
+
+  const start = useMutation({
+    mutationFn: () =>
+      idCall<{ session: { url: string | null } | null; reused: boolean }>(id!, {
+        method: "POST",
+        body: JSON.stringify({ return_to: "web" }),
+      }),
+    onSuccess: (d) => {
+      if (d.session?.url) {
+        window.location.assign(d.session.url);
+        return;
+      }
+      // Already verified for another of this person's businesses.
+      toast.success("Your ID is already verified.");
+      refetch();
+    },
+    onError: (err: Error) => {
+      toast.error(err.message);
+      refetch();
+    },
+  });
+
+  const verified = status === "verified";
+  const checking = status === "processing";
+
+  return (
+    <StepRow title={TITLES.id} done={done || verified} optional>
+      {isPending ? (
+        <span className="block h-5 w-48 animate-pulse rounded bg-[#E2E9F5]" />
+      ) : verified ? (
+        <p className="m-0 text-sm text-wha-muted">The owner’s ID is verified.</p>
+      ) : checking ? (
+        <>
+          <p className="m-0 text-sm text-wha-muted">Your ID is being checked. This usually takes a few minutes.</p>
+          <div>
+            <Btn size="sm" onClick={() => refetch()} disabled={isFetching}>
+              {isFetching ? "Checking…" : "Check again"}
+            </Btn>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="m-0 text-sm text-wha-muted">
+            Confirm you’re the owner with a photo ID (driver licence, passport or ID card). The check runs on Stripe’s
+            secure page, and WHA never sees your document. You can do this later.
+          </p>
+          {returned || data?.last_error_code ? (
+            <p className="m-0 text-sm text-[#B45309]">The check wasn’t finished or didn’t go through. You can try again.</p>
+          ) : null}
+          <div>
+            <Btn size="sm" onClick={() => start.mutate()} disabled={start.isPending}>
+              {start.isPending ? "Opening…" : status ? "Try again" : "Verify my ID"}
+            </Btn>
+          </div>
+        </>
+      )}
+    </StepRow>
+  );
+}
+
 export default function SetupPage() {
   const { data: setup, isLoading, isError, error, refetch } = useBusinessSetup();
   const request = useRequestVerification();
@@ -195,6 +306,7 @@ export default function SetupPage() {
   const photosItem = item("photos");
   const contactItem = item("contact");
   const payoutItem = item("payout");
+  const idItem = item("id");
 
   const submit = () =>
     request.mutate(undefined, {
@@ -229,6 +341,15 @@ export default function SetupPage() {
           {b.verification?.rejection_reason ? `: ${b.verification.rejection_reason}` : "."} Update the profile below
           and request verification again.
         </Notice>
+      )}
+
+      {/* Once the business is in review or live, the optional ID check is still on offer. */}
+      {!editable && idItem && !idItem.done && (
+        <Section title="Optional">
+          <ul className="m-0 flex list-none flex-col p-0">
+            <OwnerIdStep done={false} />
+          </ul>
+        </Section>
       )}
 
       {editable && (
@@ -285,6 +406,8 @@ export default function SetupPage() {
                 </div>
               </StepRow>
             )}
+
+            {idItem && <OwnerIdStep done={idItem.done} />}
           </ul>
 
           <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-[#EDF0F6] pt-5">
