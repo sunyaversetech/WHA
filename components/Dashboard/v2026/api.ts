@@ -112,6 +112,8 @@ export type BusinessDetail = {
   image: string | null;
   role: "owner" | "admin" | "staff";
   status: string;
+  /** Carried over from an old business account: public while in review. */
+  legacy?: boolean;
   booking_model: string;
   city: string | null;
   address: string | null;
@@ -234,6 +236,68 @@ export function useBusinessDetail() {
     queryFn: () => mobile<{ business: BusinessDetail }>(base(id!)).then((d) => d.business),
     enabled: !!id,
     staleTime: 60_000,
+  });
+}
+
+// ---------------------------------------------------------------- setup
+
+export type SetupKey = "basic" | "contact" | "photos" | "payout" | "id";
+export type Checklist = {
+  items: { key: SetupKey; done: boolean; required: boolean; missing: string[] }[];
+  required_done: number;
+  required_total: number;
+  can_submit: boolean;
+};
+/** The fields of GET /businesses/:id the setup page reads, beyond BusinessDetail. */
+export type SetupBusiness = BusinessDetail & {
+  about: string;
+  phone: string | null;
+  email: string | null;
+  abn?: string | null;
+  photos: string[];
+  categories: string[];
+  verification: { submitted_at: string | null; reviewed_at: string | null; rejection_reason: string | null };
+};
+export type BusinessSetup = { business: SetupBusiness; checklist: Checklist };
+
+/**
+ * The business with its go-live checklist (the app's "Business setup"). Always
+ * refetched on mount, so it is current after photos are added in Settings.
+ */
+export function useBusinessSetup() {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "setup", id],
+    queryFn: () => mobile<BusinessSetup>(base(id!)),
+    enabled: !!id,
+    staleTime: 0,
+  });
+}
+
+/** Save profile fields from the setup page; the answer carries the new checklist. */
+export function useSaveSetup() {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      mobile<BusinessSetup>(base(id!), { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: (d) => {
+      qc.setQueryData([KEY, "setup", id], d);
+      qc.setQueryData([KEY, "business", id], d.business);
+    },
+  });
+}
+
+/** Request verification: the business goes to review. */
+export function useRequestVerification() {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => mobile<BusinessSetup>(`${base(id!)}/submit`, { method: "POST" }),
+    onSuccess: (d) => {
+      qc.setQueryData([KEY, "setup", id], d);
+      qc.setQueryData([KEY, "business", id], d.business);
+    },
   });
 }
 

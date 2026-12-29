@@ -41,6 +41,9 @@ const STATUS: Record<string, { label: string; className: string }> = {
   rejected: { label: "Changes needed", className: "bg-[#FDECEC] text-[#A32222]" },
 };
 
+/** Registered but not yet sent for verification (or sent back). */
+const needsSetup = (b: Business) => b.status === "draft" || b.status === "rejected";
+
 const ROLE: Record<Business["role"], string> = { owner: "Owner", admin: "Admin", staff: "Staff" };
 
 async function fetchBusinesses(): Promise<Payload> {
@@ -71,7 +74,7 @@ export default function MyBusinesses() {
     try {
       const session = await update({ switch: { mode: "business", business_id: b.id } });
       if (session?.user?.mode === "business" && session.user.id === b.id) {
-        router.push("/dashboard/calendar");
+        router.push(needsSetup(b) ? "/dashboard/setup" : "/dashboard/calendar");
         return;
       }
       toast.error("We couldn't open that business. Please try again.");
@@ -186,7 +189,7 @@ export default function MyBusinesses() {
                         onClick={() => open(b)}
                         disabled={switching !== null}
                         className={quietBtn}>
-                        {switching === b.id ? "Opening…" : "Open dashboard"}
+                        {switching === b.id ? "Opening…" : needsSetup(b) ? "Finish setup" : "Open dashboard"}
                       </button>
                     ) : (
                       <span className="text-[13px] text-wha-muted">

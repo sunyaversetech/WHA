@@ -3,6 +3,7 @@
 // taking-bookings chip, New menu, notifications, account) and the page.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { Bell, Menu, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { type Pause, useBusinessDetail, usePauseBookings } from "./api";
 import { BizNotifications, type NotifItem } from "./BizNotifications";
 import { BizSearch } from "./BizSearch";
-import { Btn, Notice } from "./ui";
+import { Btn, BtnLink, Notice } from "./ui";
 
 const NEW_ITEMS = [
   { label: "New booking", href: "/dashboard/calendar" },
@@ -235,6 +236,7 @@ const slugify = (s?: string | null) => s?.toLowerCase().replace(/[^a-z0-9]/g, ""
 export default function BizShell({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession();
   const { data: biz } = useBusinessDetail();
+  const pathname = usePathname();
   const resume = usePauseBookings();
   const [navOpen, setNavOpen] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -273,6 +275,29 @@ export default function BizShell({ children }: { children: React.ReactNode }) {
   const businessSlug = biz?.slug || slugify(biz?.name ?? session?.user?.business_name);
   const canPause = biz ? biz.role !== "staff" : false;
   const paused = pauseActive(biz?.pause);
+
+  // A new business is a draft until its owner finishes the profile and
+  // requests verification; say so on every dashboard page until it is live.
+  const onSetupPage = pathname.startsWith("/dashboard/setup");
+  const setupLink = canPause ? (
+    <BtnLink href="/dashboard/setup" size="sm">
+      {biz?.status === "in_review" ? "View" : "Finish setup"}
+    </BtnLink>
+  ) : undefined;
+  const setupNotice =
+    biz?.status === "draft" ? (
+      <Notice tone="amber" action={setupLink}>
+        {biz.name} isn’t live yet. Finish its profile and request verification so clients can find it.
+      </Notice>
+    ) : biz?.status === "rejected" ? (
+      <Notice tone="red" action={setupLink}>
+        {biz.name} wasn’t approved. Update its profile and request verification again.
+      </Notice>
+    ) : biz?.status === "in_review" && !biz.legacy ? (
+      <Notice tone="blue" action={setupLink}>
+        {biz.name} is being reviewed. It goes live once it is approved.
+      </Notice>
+    ) : null;
 
   const doResume = () =>
     resume.mutate(null, {
@@ -354,6 +379,7 @@ export default function BizShell({ children }: { children: React.ReactNode }) {
               </Notice>
             </div>
           ) : null}
+          {setupNotice && !onSetupPage ? <div className="mb-5">{setupNotice}</div> : null}
           {children}
         </main>
       </div>
