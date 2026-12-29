@@ -26,6 +26,7 @@ function buildUserObject(user: any) {
     business_type: user.business_type,
     verified: user.verified,
     active_business_id: user.active_business_id ? String(user.active_business_id) : null,
+    admin_role: user.category === "super-admin" ? (user.admin_role === "admin" ? "admin" : "super") : null,
   };
 }
 
@@ -90,6 +91,10 @@ export const authOptions: NextAuthOptions = {
             role: { $in: ["owner", "admin"] },
           });
           if (!runsBusiness) return null;
+        }
+        if (user.category === "super-admin") {
+          // Shown in the console's admin team list.
+          await User.updateOne({ _id: user._id }, { $set: { last_login_at: new Date() } }).catch(() => null);
         }
         return {
           ...buildUserObject(user),
@@ -173,6 +178,7 @@ export const authOptions: NextAuthOptions = {
         token.phone_number = (user as any).phone_number ?? "";
         token.business_type = (user as any).business_type ?? null;
         token.person_id = user.id;
+        token.admin_role = (user as any).admin_role ?? null;
         token.active_business_id = (user as any).active_business_id ?? null;
         token.mode =
           (user as any).mode ??
@@ -208,6 +214,8 @@ export const authOptions: NextAuthOptions = {
           token.phone_number = dbUser.phone_number ?? "";
           token.business_type = dbUser.business_type ?? null;
           token.person_id = dbUser._id.toString();
+          // Console role, re-read each time so a change applies at once.
+          token.admin_role = dbUser.category === "super-admin" ? (dbUser.admin_role === "admin" ? "admin" : "super") : null;
           token.active_business_id = dbUser.active_business_id
             ? dbUser.active_business_id.toString()
             : null;
@@ -296,6 +304,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).phone_number = token.phone_number;
         (session.user as any).business_type = token.business_type;
         (session.user as any).person_id = token.person_id;
+        (session.user as any).admin_role = token.admin_role ?? null;
         (session.user as any).mode = token.mode;
         (session.user as any).business_id = token.business_id ?? null;
       }

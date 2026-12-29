@@ -31,6 +31,8 @@ export type ConsoleNavItem = {
   icon: LucideIcon;
   /** No backend yet: the page explains what it will do. */
   soon?: boolean;
+  /** Only for the "super" role; hidden from limited admins (see SuperOnly). */
+  superOnly?: boolean;
   /** Other paths that should highlight this item. */
   also?: string[];
 };
@@ -63,9 +65,9 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
   {
     title: "Money",
     items: [
-      { key: "payouts", label: "Payouts", href: "/super-admin/payouts", icon: Wallet },
-      { key: "fees", label: "Fees & plans", href: "/super-admin/fees", icon: CircleDollarSign, soon: true },
-      { key: "rewards", label: "Rewards points", href: "/super-admin/rewards", icon: Gift },
+      { key: "payouts", label: "Payouts", href: "/super-admin/payouts", icon: Wallet, superOnly: true },
+      { key: "fees", label: "Fees & plans", href: "/super-admin/fees", icon: CircleDollarSign, soon: true, superOnly: true },
+      { key: "rewards", label: "Rewards points", href: "/super-admin/rewards", icon: Gift, superOnly: true },
     ],
   },
   {
@@ -80,9 +82,9 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
   {
     title: "Admin",
     items: [
-      { key: "team", label: "Admin team & roles", href: "/super-admin/team", icon: ShieldHalf, soon: true },
+      { key: "team", label: "Admin team & roles", href: "/super-admin/team", icon: ShieldHalf, soon: true, superOnly: true },
       { key: "audit", label: "Audit log", href: "/super-admin/audit", icon: ListChecks, soon: true },
-      { key: "settings", label: "Platform settings", href: "/super-admin/settings", icon: Settings, soon: true },
+      { key: "settings", label: "Platform settings", href: "/super-admin/settings", icon: Settings, soon: true, superOnly: true },
     ],
   },
 ];

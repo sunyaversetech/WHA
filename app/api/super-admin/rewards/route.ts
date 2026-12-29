@@ -29,7 +29,7 @@ function stateOf(e: any, now: Date): "pending" | "landed" | "void" | "held" | "s
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await requireSuperAdmin();
+    const auth = await requireSuperAdmin({ superOnly: true });
     if (!auth.ok) return auth.response;
 
     const q = req.nextUrl.searchParams;

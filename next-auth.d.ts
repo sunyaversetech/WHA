@@ -18,6 +18,8 @@ declare module "next-auth" {
       /** "business": `id` is the business the session acts for. */
       mode?: "personal" | "business";
       business_id?: string | null;
+      /** Console role of a "super-admin" account; null for everyone else. */
+      admin_role?: "super" | "admin" | null;
     } & DefaultSession["user"];
   }
 
@@ -48,5 +50,6 @@ declare module "next-auth/jwt" {
     mode?: "personal" | "business";
     business_id?: string | null;
     active_business_id?: string | null;
+    admin_role?: "super" | "admin" | null;
   }
 }

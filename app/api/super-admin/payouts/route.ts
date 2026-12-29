@@ -44,7 +44,7 @@ async function byStatus(match: Record<string, unknown>): Promise<Record<PayoutSt
 }
 
 export async function GET(req: NextRequest) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireSuperAdmin({ superOnly: true });
   if (!auth.ok) return auth.response;
 
   const q = req.nextUrl.searchParams;

@@ -15,6 +15,11 @@ const UserSchema = new Schema(
       type: String,
       enum: ["user", "business", "super-admin"],
     },
+    // Console role for a "super-admin" account: "super" (everything) or
+    // "admin" (no money, team or settings). Unset on older accounts: "super".
+    admin_role: { type: String, enum: ["super", "admin"], default: undefined },
+    // When this account last signed in to the admin console.
+    last_login_at: { type: Date, default: null },
     // The business this person last acted for. The website has no business
     // switcher, so web business sessions use this one.
     active_business_id: { type: Schema.Types.ObjectId, ref: "Business", default: null },

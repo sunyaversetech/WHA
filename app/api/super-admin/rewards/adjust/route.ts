@@ -5,6 +5,7 @@ import User from "@/server/models/Auth.model";
 import { requireSuperAdmin } from "@/server/lib/superAdminAuth";
 import { MAX_ADJUSTMENT_POINTS, POINT_VALUE_AUD, adjustPoints } from "@/server/lib/points";
 import logger from "@/lib/logger";
+import { recordAudit } from "@/server/lib/audit";
 
 // POST { user_id, points, reason }: add (points > 0) or remove (points < 0)
 // reward points for one person. The ledger entry records the admin and the
@@ -14,7 +15,7 @@ const invalid = (field: string, message: string) => NextResponse.json({ error: m
 
 export async function POST(req: Request) {
   try {
-    const auth = await requireSuperAdmin();
+    const auth = await requireSuperAdmin({ superOnly: true });
     if (!auth.ok) return auth.response;
 
     const body = await req.json().catch(() => null);
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     if (why.length < 3 || why.length > 200) return invalid("reason", "Give a reason of 3 to 200 characters");
 
     await connectToDb();
-    const user: any = await User.findOne({ _id: user_id, deletedAt: null }).select("_id").lean();
+    const user: any = await User.findOne({ _id: user_id, deletedAt: null }).select("_id email").lean();
     if (!user) return NextResponse.json({ error: "Customer not found", field: "user_id" }, { status: 404 });
 
     const result = await adjustPoints(user_id, points, { admin_id: auth.adminId, reason: why });
@@ -52,6 +53,13 @@ export async function POST(req: Request) {
     }
 
     logger.info({ admin: auth.adminId, user: user_id, points, entry: result.entry_id }, "Admin adjusted reward points");
+    await recordAudit(auth, {
+      area: "money",
+      action: "points.adjust",
+      target: { type: "customer", id: user_id, label: user.email ?? null },
+      summary: `${points > 0 ? "Added" : "Removed"} ${Math.abs(points).toLocaleString("en-AU")} points: ${why}`,
+      details: { points, balance_after: result.balance, entry_id: result.entry_id },
+    });
     return NextResponse.json(
       {
         data: {
