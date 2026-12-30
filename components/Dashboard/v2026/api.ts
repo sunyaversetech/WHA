@@ -458,6 +458,15 @@ export function usePayoutAccount(enabled = true) {
   });
 }
 
+/** A Stripe link to connect a bank account (owner only); Stripe returns to the Payouts page. */
+export function usePayoutSetupLink() {
+  const id = useBizId();
+  return useMutation({
+    mutationFn: () =>
+      mobile<{ url: string }>(`${base(id!)}/payouts/onboarding`, { method: "POST", body: JSON.stringify({ return_to: "web" }) }),
+  });
+}
+
 export function useStripeDashboardLink() {
   const id = useBizId();
   return useMutation({

@@ -4,9 +4,10 @@
 // (the Stripe payout account), owners and admins.
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { type Earnings, useBusinessDetail, useEarnings, useFeeInvoices, usePayoutAccount, useStripeDashboardLink } from "./api";
+import { type Earnings, useBusinessDetail, useEarnings, useFeeInvoices, usePayoutAccount, usePayoutSetupLink, useStripeDashboardLink } from "./api";
 import { dateTime, dayLabel, money } from "./format";
 import { downloadCsv, fileSlug, type CsvCell } from "@/lib/csv";
 import {
@@ -72,6 +73,27 @@ export default function PayoutsPage() {
   const loading = !biz || (!staff && earnings.isPending);
   const selected = e?.payouts.find((p) => p.id === openId) ?? null;
 
+  // Stripe sends the owner back here with ?setup=done (finished or left) or
+  // ?setup=refresh (the link expired). Coming back is a full page load, so
+  // the account state below is already fresh.
+  const setup = usePayoutSetupLink();
+  const returned = useSearchParams().get("setup");
+
+  const owner = biz?.role === "owner";
+  const ready = !!(acc?.connected && acc.payouts_enabled);
+  // Not started, or started but Stripe still needs answers before it will pay out.
+  const needsSetup = !!acc && (!acc.connected || !acc.details_submitted);
+  const startSetup = () =>
+    setup.mutate(undefined, {
+      onSuccess: (d) => window.location.assign(d.url),
+      onError: (err: Error) => toast.error(err.message),
+    });
+  const setupBtn = (label: string) => (
+    <Btn variant="primary" size="sm" onClick={startSetup} disabled={setup.isPending}>
+      {setup.isPending ? "Opening Stripe…" : label}
+    </Btn>
+  );
+
   const openStripe = () =>
     dash.mutate(undefined, {
       onSuccess: (d) => window.open(d.url, "_blank", "noopener"),
@@ -93,7 +115,7 @@ export default function PayoutsPage() {
         title="Payouts"
         sub="Money WHA sends to your bank"
         actions={
-          biz?.role === "owner" && acc?.connected ? (
+          biz?.role === "owner" && acc?.connected && acc.details_submitted ? (
             <Btn onClick={openStripe} disabled={dash.isPending}>
               <ExternalLink size={16} aria-hidden="true" />
               {dash.isPending ? "Opening…" : "Stripe dashboard"}
@@ -103,12 +125,33 @@ export default function PayoutsPage() {
       />
 
       {earnings.isError ? <Notice tone="red">We couldn’t load your earnings. {(earnings.error as Error).message}</Notice> : null}
-      {e && !e.payouts_set_up ? (
-        <Notice tone="amber">
-          Payouts aren’t set up yet. Connect your bank account in the WHA for Business app to get paid for bookings and tickets paid online.
+      {account.isError ? <Notice tone="red">We couldn’t load your payout account. {(account.error as Error).message}</Notice> : null}
+      {returned === "done" && ready ? <Notice tone="green">Payouts are set up. WHA will send your earnings to your bank each week.</Notice> : null}
+      {returned === "refresh" && owner ? (
+        <Notice tone="amber" action={setupBtn("Continue setup")}>
+          That Stripe link expired before setup was finished.
         </Notice>
       ) : null}
-      {acc?.action_required ? <Notice tone="amber">Stripe needs more details before it can keep sending payouts. Open the Stripe dashboard to finish.</Notice> : null}
+      {needsSetup && returned !== "refresh" ? (
+        owner ? (
+          <Notice tone="amber" action={setupBtn(acc?.connected ? "Continue setup" : "Set up payouts")}>
+            {acc?.connected
+              ? "Payout setup isn’t finished. Stripe still needs a few details before WHA can pay you."
+              : "Payouts aren’t set up yet. Connect your bank account to get paid for bookings and tickets paid online. Setup is done securely with Stripe and takes a few minutes."}
+          </Notice>
+        ) : (
+          <Notice tone="amber">Payouts aren’t set up yet. Only the owner of this business can connect the bank account.</Notice>
+        )
+      ) : null}
+      {acc && !needsSetup && !ready && !acc.action_required ? (
+        <Notice tone="blue">Stripe is checking your details. Payouts start once that’s done; there’s nothing more you need to do right now.</Notice>
+      ) : null}
+      {acc && !needsSetup && acc.action_required ? (
+        <Notice tone="amber" action={owner ? setupBtn("Add details") : undefined}>
+          Stripe needs more details before it can {ready ? "keep sending" : "start sending"} payouts.
+          {owner ? "" : " Ask the owner of this business to add them."}
+        </Notice>
+      ) : null}
 
       <StatGrid>
         <StatTile k="Next payout" loading={loading} v={e ? money(e.next_payout.amount, true) : "—"} sub={e ? `${dayLabel(e.next_payout.date)}${bank ? ` · ${bank}` : ""}` : ""} />
