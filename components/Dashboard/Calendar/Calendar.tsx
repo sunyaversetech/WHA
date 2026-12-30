@@ -1952,6 +1952,7 @@ function AppointmentWizard({
   const [notes, setNotes] = useState("");
   const [slots, setSlots] = useState<string[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState("");
   const [slotFetchKey, setSlotFetchKey] = useState(0);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [error, setError] = useState("");
@@ -2009,18 +2010,31 @@ function AppointmentWizard({
     if (!serviceId) return;
     let active = true;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // "for=staff": the business filling its own calendar, so the rules for
+    // customers (notice, pauses, being live) don't hide times.
     const p = new URLSearchParams({
       date: d,
       service_id: serviceId,
       timezone: tz,
+      for: "staff",
     });
     if (empId) p.set("employee_id", empId);
+    setSlotsError("");
     fetch(`/api/bookings/available-slots?${p}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active && data.success) setSlots(data.available_slots || []);
+        if (!active) return;
+        if (data.success) setSlots(data.available_slots || []);
+        else
+          setSlotsError(
+            data.code === "PAST_DATE"
+              ? "That date has passed. Pick today or a later date."
+              : data.message || data.error || "We couldn’t load the times for this date. Please try again.",
+          );
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setSlotsError("We couldn’t load the times for this date. Check your connection and try again.");
+      })
       .finally(() => {
         if (active) setSlotsLoading(false);
       });
@@ -2397,10 +2411,15 @@ function AppointmentWizard({
                       <Loader2 size={14} className="animate-spin" />
                       <span>Fetching available times…</span>
                     </div>
+                  ) : slotsError ? (
+                    <p role="alert" className="rounded-xl bg-[#FDECEC] px-3 py-2.5 text-sm font-semibold text-[#8A1C1C]">
+                      {slotsError}
+                    </p>
                   ) : slots.length === 0 ? (
                     <p className="text-sm text-gray-500 py-4">
-                      No available times for this date. Try a different day or
-                      employee.
+                      No free times on this date. The team member may not be
+                      rostered on, or the day is fully booked. Try another day
+                      or team member.
                     </p>
                   ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">

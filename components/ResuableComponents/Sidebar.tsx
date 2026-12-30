@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useBizReviews, useBusinessDetail } from "@/components/Dashboard/v2026/api";
+import BusinessSwitcher from "@/components/Dashboard/v2026/BusinessSwitcher";
 
 type NavItem = {
   key: string;
@@ -73,14 +74,6 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
 
   const name = biz?.name ?? session?.user?.business_name ?? session?.user?.name ?? "Your business";
   const city = biz?.city ?? null;
-  const ini = name
-    .replace(/[^A-Za-z ]/g, "")
-    .split(" ")
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
   const pageSlug = biz?.slug || nameSlug(name);
 
   return (
@@ -92,20 +85,7 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
         <span className="font-label text-xs font-semibold tracking-[1.4px] text-[#9DB6E3]">WHA FOR BUSINESS</span>
       </div>
 
-      <div className="mb-3.5 mt-1.5 flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 p-2.5">
-        {biz?.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={biz.image} alt="" className="h-[34px] w-[34px] shrink-0 rounded-[10px] bg-white object-cover" />
-        ) : (
-          <span aria-hidden="true" className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-white text-xs font-bold text-wha-navy">
-            {ini || "W"}
-          </span>
-        )}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold">{name}</span>
-          {city ? <span className="truncate text-xs text-[#A9B8CF]">{city}</span> : null}
-        </span>
-      </div>
+      <BusinessSwitcher currentId={biz?.id ?? null} name={name} city={city} image={biz?.image} />
 
       <nav aria-label="Business navigation" className="flex flex-col gap-1">
         {BIZ_NAV.map((item) => {
