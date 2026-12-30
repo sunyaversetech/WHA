@@ -5,6 +5,8 @@ import { Redis } from "@upstash/redis";
 // Edge-safe: verifyAccessToken imports ONLY `jose`, nothing Mongoose-dependent — see
 // the comment at the top of that file. Never import mobileTokens.ts here instead.
 import { verifyAccessToken } from "@/server/lib/mobileJwt";
+// Host rules for business websites; no database imports (see that file).
+import { classifyHost, freeSiteUrl, hostOf, siteHostCacheKey } from "@/server/lib/siteHost";
 
 const redisClient = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL!,
@@ -90,8 +92,76 @@ async function embedFramePolicy(request: NextRequest, slug: string): Promise<str
   }
 }
 
+// ---- Business websites ----
+// <slug>.whaustralia.com and businesses' own domains are rewritten to
+// /site/:slug. A custom domain's slug comes from /api/site/resolve and is kept
+// in Redis for a few minutes (a domain with no live site for a minute).
+const SITE_HOST_SECONDS = 300;
+const SITE_HOST_MISS_SECONDS = 60;
+const MISSING_SITE = "__none";
+
+async function slugForCustomHost(request: NextRequest, host: string): Promise<string | null> {
+  const hasRedis = !!process.env.UPSTASH_REDIS_REST_URL && !!process.env.UPSTASH_REDIS_REST_TOKEN;
+  const key = siteHostCacheKey(host);
+  try {
+    if (hasRedis) {
+      const kept = await redisClient.get<string>(key);
+      if (typeof kept === "string") return kept === MISSING_SITE ? null : kept;
+    }
+    const url = new URL("/api/site/resolve", request.url);
+    url.searchParams.set("host", host);
+    const res = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
+    const json = res.ok ? ((await res.json()) as { slug?: unknown }) : null;
+    const slug = typeof json?.slug === "string" ? json.slug : null;
+    if (hasRedis && res.ok) {
+      await redisClient.set(key, slug ?? MISSING_SITE, { ex: slug ? SITE_HOST_SECONDS : SITE_HOST_MISS_SECONDS }).catch(() => null);
+    }
+    return slug;
+  } catch {
+    return null;
+  }
+}
+
+/** Paths a business website's host serves as-is: the app's API, its assets and the widget. */
+function siteHostPassThrough(pathname: string): boolean {
+  if (pathname.startsWith("/api/") || pathname.startsWith("/_next/") || pathname.startsWith("/embed")) return true;
+  if (pathname === "/robots.txt" || pathname === "/sitemap.xml") return false;
+  return /\.[a-z0-9]{2,5}$/i.test(pathname);
+}
+
+/** null to carry on as WHA; otherwise the response for a business website's host. */
+async function businessSite(request: NextRequest): Promise<NextResponse | null> {
+  const host = hostOf(request.headers.get("x-forwarded-host") ?? request.headers.get("host"));
+  const site = classifyHost(host);
+  const { pathname } = request.nextUrl;
+
+  if (site.kind === "main") {
+    // /site/:slug on WHA itself is only for the dashboard's previews; anyone
+    // else is sent to the business's own address so there's one copy to index.
+    if (pathname.startsWith("/site/") && request.nextUrl.searchParams.get("preview") !== "1") {
+      const slug = decodeURIComponent(pathname.split("/")[2] ?? "");
+      const dest =
+        host === "localhost"
+          ? `${request.nextUrl.protocol}//${slug}.localhost${request.nextUrl.port ? `:${request.nextUrl.port}` : ""}/`
+          : freeSiteUrl(slug);
+      return dest ? NextResponse.redirect(dest, 308) : new NextResponse("Not found", { status: 404 });
+    }
+    return null;
+  }
+
+  if (siteHostPassThrough(pathname)) return null;
+  const slug = site.kind === "sub" ? site.slug : await slugForCustomHost(request, site.host);
+  const url = request.nextUrl.clone();
+  url.pathname = `/site/${encodeURIComponent(slug ?? MISSING_SITE)}${pathname === "/" ? "" : pathname}`;
+  const res = NextResponse.rewrite(url);
+  res.headers.set("X-Robots-Tag", slug ? "all" : "noindex");
+  return res;
+}
+
 export async function proxy(request: NextRequest) {
   const origin = request.headers.get("origin");
+  const site = await businessSite(request);
+  if (site) return site;
   if (request.nextUrl.pathname.startsWith("/embed/")) {
     let slug = request.nextUrl.pathname.split("/")[2] ?? "";
     try {
@@ -155,11 +225,14 @@ export async function proxy(request: NextRequest) {
         { status: 429, headers: { "Content-Type": "application/json" } },
       ), origin);
     }
+    return withCors(NextResponse.next(), origin);
   }
 
-  return withCors(NextResponse.next(), origin);
+  // Every other WHA page: untouched (the proxy only runs on them to spot business-website hosts).
+  return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/embed/:path*"],
+  // Every path, for business-website hosts; static build assets skip the proxy.
+  matcher: ["/((?!_next/static|_next/image).*)"],
 };

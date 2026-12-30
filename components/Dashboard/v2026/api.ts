@@ -11,6 +11,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { FeeInvoiceDetail } from "@/server/lib/feeInvoices";
+import type { SiteView } from "@/server/lib/siteAdmin";
+import type { SiteDoc } from "@/lib/site/doc";
 
 export class ApiError extends Error {
   status: number;
@@ -566,4 +568,63 @@ export function useReplyToReview() {
       call(`/api/review/reply/${reviewId}`, { method: "POST", body: JSON.stringify({ reply }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "reviews"] }),
   });
+}
+
+// ---------------------------------------------------------------- website
+
+export type { SiteView };
+
+export function useSite() {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "site", id],
+    queryFn: () => mobile<SiteView>(`${base(id!)}/site`),
+    enabled: !!id,
+  });
+}
+
+function useSiteMutation<V>(fn: (id: string, vars: V) => Promise<SiteView>) {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: V) => fn(id!, vars),
+    onSuccess: (data) => qc.setQueryData([KEY, "site", id], data),
+  });
+}
+
+export const useSaveSite = () =>
+  useSiteMutation((id, doc: SiteDoc) => mobile<SiteView>(`${base(id)}/site`, { method: "PUT", body: JSON.stringify({ doc }) }));
+
+export const usePublishSite = () =>
+  useSiteMutation((id, published: boolean) =>
+    mobile<SiteView>(`${base(id)}/site/publish`, { method: "POST", body: JSON.stringify({ published }) }),
+  );
+
+export const useConnectDomain = () =>
+  useSiteMutation((id, domain: string) => mobile<SiteView>(`${base(id)}/site/domain`, { method: "POST", body: JSON.stringify({ domain }) }));
+
+export const useCheckDomain = () => useSiteMutation<void>((id) => mobile<SiteView>(`${base(id)}/site/domain`));
+
+export const useRemoveDomain = () =>
+  useSiteMutation<void>((id) => mobile<SiteView>(`${base(id)}/site/domain`, { method: "DELETE" }));
+
+/** Uploads a file straight to S3 with a signed form; resolves to its public URL. */
+export function useSiteUpload() {
+  const id = useBizId();
+  return async (file: File, kind: "image" | "video"): Promise<string> => {
+    if (!id) throw new Error("Sign in as the business to upload.");
+    const signed = await mobile<{ url: string; fields: Record<string, string>; public_url: string }>(`${base(id)}/site/upload`, {
+      method: "POST",
+      body: JSON.stringify({ kind, content_type: file.type, size: file.size }),
+    });
+    const form = new FormData();
+    for (const [k, v] of Object.entries(signed.fields)) form.append(k, v);
+    form.append("file", file);
+    const res = await fetch(signed.url, { method: "POST", body: form });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(/EntityTooLarge/.test(text) ? "That file is too big." : "The upload didn't finish. Try again.");
+    }
+    return signed.public_url;
+  };
 }
