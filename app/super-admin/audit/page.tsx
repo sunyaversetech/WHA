@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import AuditScreen from "@/components/SuperAdmin/Audit/AuditScreen";
 
 export const metadata: Metadata = { title: "Audit log · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="audit" />;
+  return <AuditScreen />;
 }

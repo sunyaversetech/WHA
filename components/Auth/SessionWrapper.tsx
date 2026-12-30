@@ -3,6 +3,7 @@ import { SessionProvider, useSession } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import LoadingPage from "@/components/ResuableComponents/Loading";
+import { ADD_BUSINESS_PATH, nextFromLocation } from "@/lib/safe-next";
 
 // Routes whose content must never flash to a logged-out visitor before the
 // session resolves. Everywhere else, gating on session status blocked every
@@ -26,7 +27,12 @@ const AuthGuard = ({ children }: { children: React.ReactNode }) => {
     }
 
     if (status === "authenticated" && pathname.startsWith("/auth")) {
-      router.push("/dashboard");
+      // Signed in already: go where they were heading (?next=). Someone who
+      // opens the business sign-up while signed in goes straight to the form.
+      router.push(
+        nextFromLocation() ??
+          (pathname.startsWith("/auth/business/signup") ? ADD_BUSINESS_PATH : "/dashboard"),
+      );
     }
 
     if (

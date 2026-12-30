@@ -3,6 +3,8 @@ import { findBusinessForAdmin, writeBusiness } from "@/server/lib/businessAccess
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { NextResponse } from "next/server";
+import { recordAudit } from "@/server/lib/audit";
+import { sessionActor } from "@/server/lib/auditActor";
 
 export async function POST(req: Request) {
   try {
@@ -22,6 +24,14 @@ export async function POST(req: Request) {
     // upsert, which could create a stray account for an unknown id.)
     const newSponsor = await writeBusiness(String(business._id), {
       isSponsor: sponser === true || sponser === "true",
+    });
+    const sponsored = sponser === true || sponser === "true";
+    await recordAudit(sessionActor(session), {
+      area: "accounts",
+      action: sponsored ? "business.sponsor" : "business.unsponsor",
+      target: { type: "business", id: String(business._id), label: business.business_name ?? null },
+      summary: `${sponsored ? "Marked" : "Unmarked"} ${business.business_name || "a business"} as a sponsor`,
+      details: { sponsor: sponsored },
     });
     return NextResponse.json(
       { data: newSponsor, message: "Sponsor Updated successfully" },

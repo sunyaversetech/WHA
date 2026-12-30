@@ -5,6 +5,8 @@ import { connectToDb } from "@/lib/db";
 import { Blog } from "@/server/models/Blog.model";
 import { isBlogAdmin } from "@/server/lib/blogAuth";
 import { PUBLIC_USER_SUMMARY_FIELDS } from "@/server/lib/publicUserFields";
+import { recordAudit } from "@/server/lib/audit";
+import { sessionActor } from "@/server/lib/auditActor";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -82,6 +84,13 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     await existing.save();
+    await recordAudit(sessionActor(session!), {
+      area: "content",
+      action: "blog.update",
+      target: { type: "blog", id: String(existing._id), label: existing.title ?? null },
+      summary: `Changed the blog post ${existing.title} (${existing.status})`,
+      details: { changed: Object.keys(body ?? {}).slice(0, 20), status: existing.status },
+    });
 
     return NextResponse.json({
       status: 200,
@@ -103,7 +112,16 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
 
     await connectToDb();
     const { id } = await params;
-    await Blog.findByIdAndDelete(id);
+    const deleted = await Blog.findByIdAndDelete(id);
+    if (deleted) {
+      await recordAudit(sessionActor(session!), {
+        area: "content",
+        action: "blog.delete",
+        target: { type: "blog", id: String(deleted._id), label: deleted.title ?? null },
+        summary: `Deleted the blog post ${deleted.title || "(no title)"}`,
+        details: { status: deleted.status ?? null, slug: deleted.slug ?? null },
+      });
+    }
 
     return NextResponse.json({
       status: 200,

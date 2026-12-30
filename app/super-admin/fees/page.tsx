@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import SuperOnly from "@/components/SuperAdmin/console/SuperOnly";
+import FeesAdmin, { type FeesTab } from "@/components/SuperAdmin/Fees/FeesAdmin";
 
 export const metadata: Metadata = { title: "Fees & plans · Admin" };
 
-// Designed, not connected: no backend for this section yet.
-export default function Page() {
-  return <PlannedSection id="fees" />;
+const TABS: FeesTab[] = ["plans", "rates", "invoices"];
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const { tab } = await searchParams;
+  const initial = TABS.find((t) => t === tab) ?? "plans";
+  return (
+    <SuperOnly title="Fees & plans">
+      <FeesAdmin initialTab={initial} />
+    </SuperOnly>
+  );
 }

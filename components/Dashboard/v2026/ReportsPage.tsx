@@ -3,7 +3,8 @@
 // (server/lib/reports.ts) for owners and admins.
 import { useState } from "react";
 import { type Report, useBusinessDetail, useReport } from "./api";
-import { ChipChoice, ComingSoon, Notice, PageHeader, Section, StatGrid, StatTile, Tabs } from "./ui";
+import { downloadCsv, fileSlug, type CsvCell } from "@/lib/csv";
+import { Btn, ChipChoice, Notice, PageHeader, Section, StatGrid, StatTile, Tabs } from "./ui";
 
 const RANGES = [
   { value: "today", label: "Today" },
@@ -14,6 +15,26 @@ const RANGES = [
 type Range = (typeof RANGES)[number]["value"];
 const DEFAULT_TABS = ["Overview", "Sales", "Bookings", "Team", "Deals", "Reviews", "Page"];
 
+/** The report on screen as a spreadsheet: totals, the chart's series, then each list. */
+function exportReport(report: Report, business: string | undefined, rangeLabel: string) {
+  const rows: CsvCell[][] = [
+    [`${report.tab} report`, business ?? ""],
+    ["Period", rangeLabel],
+    [],
+    ["Total", "Value", "Change vs the period before (%)"],
+    ...report.kpis.map((k) => [k.label, k.text, k.delta_pct == null ? "" : k.up ? k.delta_pct : -k.delta_pct]),
+  ];
+  if (report.chart) {
+    rows.push([], [report.chart.title, report.chart.total], ["When", "Value"]);
+    for (const b of report.chart.bars) rows.push([b.full || b.label, b.text]);
+  }
+  for (const l of report.lists) {
+    rows.push([], [l.title, l.note], ["Item", "Detail", "Value"]);
+    for (const r of l.rows) rows.push([r.k, r.sub, r.v]);
+  }
+  downloadCsv(`wha-${fileSlug(report.tab)}-report-${fileSlug(rangeLabel)}`, rows);
+}
+
 export default function ReportsPage() {
   const { data: biz } = useBusinessDetail();
   const staff = biz?.role === "staff";
@@ -22,6 +43,7 @@ export default function ReportsPage() {
   const { data, isPending, error } = useReport(tab, range, !!biz && !staff);
   const tabs = data?.tabs ?? DEFAULT_TABS;
   const loading = !biz || (!staff && isPending);
+  const rangeLabel = RANGES.find((r) => r.value === range)?.label ?? range;
 
   return (
     <div className="flex flex-col gap-5">
@@ -84,9 +106,14 @@ export default function ReportsPage() {
             </div>
           ) : null}
 
-          <ComingSoon title="Export to CSV">
-            A spreadsheet export for your accountant needs a backend route that doesn’t exist yet.
-          </ComingSoon>
+          <div className="flex flex-wrap items-center gap-3">
+            <Btn disabled={loading || !data} onClick={() => data && exportReport(data, biz?.name, rangeLabel)}>
+              Download CSV
+            </Btn>
+            <span className="text-[13px] text-wha-muted">
+              The {tab} report for {rangeLabel.toLowerCase()}, as a spreadsheet.
+            </span>
+          </div>
         </>
       )}
     </div>

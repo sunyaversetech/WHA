@@ -10,6 +10,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { FeeInvoiceDetail } from "@/server/lib/feeInvoices";
 
 export class ApiError extends Error {
   status: number;
@@ -112,6 +113,8 @@ export type BusinessDetail = {
   image: string | null;
   role: "owner" | "admin" | "staff";
   status: string;
+  /** Carried over from an old business account: public while in review. */
+  legacy?: boolean;
   booking_model: string;
   city: string | null;
   address: string | null;
@@ -237,6 +240,131 @@ export function useBusinessDetail() {
   });
 }
 
+// ---------------------------------------------------------------- client notes
+
+export type ClientNote = { id: string; text: string; author_name: string; created_at: string };
+
+/** Private notes this business keeps about a client (owners and admins). */
+export function useClientNotes(clientId: string | null) {
+  const biz = useBizId();
+  return useQuery({
+    queryKey: [KEY, "client-notes", biz, clientId],
+    queryFn: () => call<{ data: ClientNote[] }>(`/api/clients/${clientId}/notes`).then((d) => d.data),
+    enabled: !!biz && !!clientId,
+  });
+}
+
+export function useAddClientNote(clientId: string) {
+  const biz = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) =>
+      call<{ data: ClientNote }>(`/api/clients/${clientId}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "client-notes", biz, clientId] }),
+  });
+}
+
+export function useDeleteClientNote(clientId: string) {
+  const biz = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (noteId: string) => call<{ success: true }>(`/api/clients/${clientId}/notes/${noteId}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "client-notes", biz, clientId] }),
+  });
+}
+
+// ---------------------------------------------------------------- phone alerts
+
+/** The signed-in person's push settings (the same ones as in the app). */
+export type PushSettings = {
+  booking_updates: boolean;
+  reminders: boolean;
+  messages: boolean;
+  saved_updates: boolean;
+  weekly_picks: boolean;
+  offers: boolean;
+};
+
+const PUSH_SETTINGS = "/api/mobile/v1/me/notification-settings";
+
+export function usePushSettings() {
+  return useQuery({
+    queryKey: [KEY, "push-settings"],
+    queryFn: () => mobile<{ settings: PushSettings }>(PUSH_SETTINGS).then((d) => d.settings),
+  });
+}
+
+export function useSavePushSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<PushSettings>) =>
+      mobile<{ settings: PushSettings }>(PUSH_SETTINGS, { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: (d) => qc.setQueryData([KEY, "push-settings"], d.settings),
+  });
+}
+
+// ---------------------------------------------------------------- setup
+
+export type SetupKey = "basic" | "contact" | "photos" | "payout" | "id";
+export type Checklist = {
+  items: { key: SetupKey; done: boolean; required: boolean; missing: string[] }[];
+  required_done: number;
+  required_total: number;
+  can_submit: boolean;
+};
+/** The fields of GET /businesses/:id the setup page reads, beyond BusinessDetail. */
+export type SetupBusiness = BusinessDetail & {
+  about: string;
+  phone: string | null;
+  email: string | null;
+  abn?: string | null;
+  photos: string[];
+  categories: string[];
+  verification: { submitted_at: string | null; reviewed_at: string | null; rejection_reason: string | null };
+};
+export type BusinessSetup = { business: SetupBusiness; checklist: Checklist };
+
+/**
+ * The business with its go-live checklist (the app's "Business setup"). Always
+ * refetched on mount, so it is current after photos are added in Settings.
+ */
+export function useBusinessSetup() {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "setup", id],
+    queryFn: () => mobile<BusinessSetup>(base(id!)),
+    enabled: !!id,
+    staleTime: 0,
+  });
+}
+
+/** Save profile fields from the setup page; the answer carries the new checklist. */
+export function useSaveSetup() {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      mobile<BusinessSetup>(base(id!), { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: (d) => {
+      qc.setQueryData([KEY, "setup", id], d);
+      qc.setQueryData([KEY, "business", id], d.business);
+    },
+  });
+}
+
+/** Request verification: the business goes to review. */
+export function useRequestVerification() {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => mobile<BusinessSetup>(`${base(id!)}/submit`, { method: "POST" }),
+    onSuccess: (d) => {
+      qc.setQueryData([KEY, "setup", id], d);
+      qc.setQueryData([KEY, "business", id], d.business);
+    },
+  });
+}
+
 /** pause: null resumes; otherwise { kind, from?, to? } as PATCH /businesses/:id takes it. */
 export function usePauseBookings() {
   const id = useBizId();
@@ -281,6 +409,44 @@ export function useEarnings(enabled = true) {
   });
 }
 
+/** One invoice from WHA for its fees in a month (GET /api/business/fee-invoices). */
+export type FeeInvoiceRow = {
+  id: string;
+  number: string;
+  /** YYYY-MM */
+  month: string;
+  period_from: string;
+  period_to: string;
+  fee_total: number;
+  gst_included: number;
+  gst_registered: boolean;
+  payouts: number;
+  issued_at: string | null;
+};
+
+/** The acting business's invoices for WHA fees, newest first. */
+export function useFeeInvoices(enabled = true) {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "fee-invoices", id],
+    queryFn: () => call<{ data: FeeInvoiceRow[] }>("/api/business/fee-invoices").then((r) => r.data),
+    enabled: !!id && enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** One of the acting business's invoices in full, for the printable page. */
+export function useFeeInvoice(invoiceId: string) {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "fee-invoice", id, invoiceId],
+    queryFn: () => call<{ data: Omit<FeeInvoiceDetail, "issued_by_name"> }>(`/api/business/fee-invoices/${invoiceId}`).then((r) => r.data),
+    enabled: !!id && !!invoiceId,
+    retry: false,
+  });
+}
+
 export function usePayoutAccount(enabled = true) {
   const id = useBizId();
   return useQuery({
@@ -289,6 +455,15 @@ export function usePayoutAccount(enabled = true) {
     enabled: !!id && enabled,
     retry: false,
     staleTime: 60_000,
+  });
+}
+
+/** A Stripe link to connect a bank account (owner only); Stripe returns to the Payouts page. */
+export function usePayoutSetupLink() {
+  const id = useBizId();
+  return useMutation({
+    mutationFn: () =>
+      mobile<{ url: string }>(`${base(id!)}/payouts/onboarding`, { method: "POST", body: JSON.stringify({ return_to: "web" }) }),
   });
 }
 

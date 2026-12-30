@@ -1,18 +1,19 @@
 "use client";
 // Clients (design: page "clients"): everyone who has booked, with segments,
 // a few totals and a client drawer. Data: GET /api/clients and
-// GET /api/clients/:id. Private notes and messaging have no backend yet.
+// GET /api/clients/:id. Private notes: /api/clients/:id/notes.
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ClientType, useGetClientDetail, useGetClients } from "@/services/client.service";
 import { bookingStatus, dateTime, money, shortDate } from "./format";
 import { useNow } from "./hooks";
+import { toast } from "sonner";
+import { useAddClientNote, useClientNotes, useDeleteClientNote } from "./api";
 import {
   Avatar,
   Btn,
   BtnLink,
-  ComingSoon,
   Drawer,
   DrawerStats,
   KV,
@@ -177,6 +178,78 @@ export default function ClientsPage() {
   );
 }
 
+/** Notes only this business's owners and admins see; the client never does. */
+function ClientNotes({ clientId }: { clientId: string }) {
+  const { data: notes, isPending, error } = useClientNotes(clientId);
+  const add = useAddClientNote(clientId);
+  const remove = useDeleteClientNote(clientId);
+  const [text, setText] = useState("");
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = text.trim();
+    if (!value) return;
+    add.mutate(value, {
+      onSuccess: () => setText(""),
+      onError: (err: Error) => toast.error(err.message),
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <SubHeading>Private notes</SubHeading>
+      <p className="m-0 text-xs text-wha-muted">Only owners and admins of your business see these. The client doesn’t.</p>
+      <form onSubmit={submit} className="flex flex-col gap-2">
+        <label htmlFor="client-note" className="sr-only">
+          Add a private note
+        </label>
+        <textarea
+          id="client-note"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={1000}
+          rows={2}
+          placeholder="E.g. prefers afternoon appointments"
+          className="w-full rounded-xl border-[1.5px] border-wha-line bg-white px-3.5 py-2.5 text-sm text-wha-navy outline-none focus:border-wha-blue"
+        />
+        <div>
+          <Btn type="submit" size="sm" variant="primary" disabled={add.isPending || !text.trim()}>
+            {add.isPending ? "Saving…" : "Add note"}
+          </Btn>
+        </div>
+      </form>
+      {error ? (
+        <Notice tone="amber">{(error as Error).message || "We couldn’t load the notes."}</Notice>
+      ) : isPending ? (
+        <span className="h-12 animate-pulse rounded-xl bg-[#E2E9F5]" />
+      ) : notes && notes.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {notes.map((n) => (
+            <li key={n.id} className="flex flex-col gap-1.5 rounded-xl border border-[#EDF0F6] px-3 py-2.5">
+              <span className="whitespace-pre-wrap break-words text-sm text-wha-navy">{n.text}</span>
+              <span className="flex items-center gap-3 text-xs text-wha-muted">
+                <span className="flex-1">
+                  {n.author_name} · {shortDate(n.created_at)}
+                </span>
+                <button
+                  type="button"
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(n.id, { onError: (err: Error) => toast.error(err.message) })}
+                  aria-label="Delete this note"
+                  className="border-0 bg-transparent p-0 text-xs font-semibold text-[#B42318] hover:underline disabled:opacity-60">
+                  Delete
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 text-sm text-wha-muted">No notes yet.</p>
+      )}
+    </div>
+  );
+}
+
 function ClientDrawer({ id, summary, now, onClose }: { id: string; summary: ClientType | null; now: number; onClose: () => void }) {
   const { data, isLoading, error } = useGetClientDetail(id);
   const client = data?.data?.client;
@@ -248,9 +321,8 @@ function ClientDrawer({ id, summary, now, onClose }: { id: string; summary: Clie
           })
         )}
       </div>
-      <ComingSoon title="Private notes and messages">
-        Notes only your team sees, and messaging a client from here, need a backend that doesn’t exist yet. You can message a client from one of their bookings.
-      </ComingSoon>
+      <ClientNotes clientId={id} />
+      <p className="m-0 text-[13px] text-wha-muted">To message this client, open one of their bookings above.</p>
     </Drawer>
   );
 }

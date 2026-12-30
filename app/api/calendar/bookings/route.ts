@@ -38,7 +38,8 @@ export async function GET(request: Request) {
   const status_filter = searchParams.get("status_filter"); // new: include exactly this status
   const timezone     = searchParams.get("timezone") || "UTC";
   const page         = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-  const limit        = Math.max(1, Math.min(50, parseInt(searchParams.get("limit") || "10", 10)));
+  // The calendar asks for a whole week or month at once (limit=1000); lists page by 50.
+  const limit        = Math.max(1, Math.min(1000, parseInt(searchParams.get("limit") || "10", 10)));
   const skip         = (page - 1) * limit;
 
   await connectToDb();

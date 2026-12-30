@@ -4,7 +4,8 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { connectToDb } from "@/lib/db";
 import User from "@/server/models/Auth.model";
 import BusinessMember from "@/server/models/BusinessMember.model";
-import { resolveActingBusiness } from "@/server/lib/businessAccess";
+import { isObjectIdString, resolveActingBusiness } from "@/server/lib/businessAccess";
+import { listPersonBusinesses } from "@/server/lib/businessViews";
 import bcrypt from "bcryptjs";
 
 function buildUserObject(user: any) {
@@ -25,6 +26,7 @@ function buildUserObject(user: any) {
     business_type: user.business_type,
     verified: user.verified,
     active_business_id: user.active_business_id ? String(user.active_business_id) : null,
+    admin_role: user.category === "super-admin" ? (user.admin_role === "admin" ? "admin" : "super") : null,
   };
 }
 
@@ -89,6 +91,10 @@ export const authOptions: NextAuthOptions = {
             role: { $in: ["owner", "admin"] },
           });
           if (!runsBusiness) return null;
+        }
+        if (user.category === "super-admin") {
+          // Shown in the console's admin team list.
+          await User.updateOne({ _id: user._id }, { $set: { last_login_at: new Date() } }).catch(() => null);
         }
         return {
           ...buildUserObject(user),
@@ -156,7 +162,7 @@ export const authOptions: NextAuthOptions = {
       return baseUrl;
     },
 
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (user) {
         token.mongodbId = user.id;
         token.googleId = (user as any).googleId ?? null;
@@ -172,6 +178,7 @@ export const authOptions: NextAuthOptions = {
         token.phone_number = (user as any).phone_number ?? "";
         token.business_type = (user as any).business_type ?? null;
         token.person_id = user.id;
+        token.admin_role = (user as any).admin_role ?? null;
         token.active_business_id = (user as any).active_business_id ?? null;
         token.mode =
           (user as any).mode ??
@@ -186,9 +193,13 @@ export const authOptions: NextAuthOptions = {
       // Re-hydrate from DB on token refresh (keeps profile changes live)
       if (!user && token.email) {
         await connectToDb();
-        const dbUser = (await User.findOne({
-          email: token.email,
-        }).lean()) as any;
+        // By the person's id where the token has one: two accounts can share
+        // an email (an old business account and a personal one).
+        const dbUser = (
+          token.person_id && isObjectIdString(token.person_id)
+            ? await User.findById(token.person_id).lean()
+            : await User.findOne({ email: token.email }).lean()
+        ) as any;
         if (dbUser) {
           token.mongodbId = dbUser._id.toString();
           token.category = dbUser.category;
@@ -203,6 +214,8 @@ export const authOptions: NextAuthOptions = {
           token.phone_number = dbUser.phone_number ?? "";
           token.business_type = dbUser.business_type ?? null;
           token.person_id = dbUser._id.toString();
+          // Console role, re-read each time so a change applies at once.
+          token.admin_role = dbUser.category === "super-admin" ? (dbUser.admin_role === "admin" ? "admin" : "super") : null;
           token.active_business_id = dbUser.active_business_id
             ? dbUser.active_business_id.toString()
             : null;
@@ -213,15 +226,46 @@ export const authOptions: NextAuthOptions = {
         }
       }
 
+      // Switching between the personal account and a business the person
+      // runs: `useSession().update({ switch: { mode, business_id } })`. This is
+      // the only client data the token takes, and nothing is taken on trust:
+      // the business must be one this person is an owner or admin of.
+      const wanted = trigger === "update" ? (session as any)?.switch : null;
+      if (wanted && token.person_id && token.category !== "super-admin") {
+        if (wanted.mode === "personal") {
+          // An old business account has no personal side to go back to.
+          if (token.category === "user") {
+            token.mode = "personal";
+            token.business_id = null;
+          }
+        } else if (wanted.mode === "business" && isObjectIdString(wanted.business_id)) {
+          const target = await resolveActingBusiness(
+            { id: token.person_id as string, category: token.category as string, active_business_id: null },
+            wanted.business_id,
+          );
+          if (target.ok && (target.role === "owner" || target.role === "admin")) {
+            token.mode = "business";
+            token.business_id = wanted.business_id;
+            token.active_business_id = wanted.business_id;
+            // Remembered as the business this person last acted for.
+            await User.updateOne({ _id: token.person_id }, { $set: { active_business_id: wanted.business_id } });
+          }
+        }
+      }
+
       if (token.mode === "business" && token.category !== "super-admin") {
-        const acting = await resolveActingBusiness(
-          {
-            id: token.person_id as string,
-            category: token.category as string,
-            active_business_id: (token.active_business_id as string) ?? null,
-          },
-          (token.business_id as string) ?? null,
-        );
+        const person = {
+          id: token.person_id as string,
+          category: token.category as string,
+          active_business_id: (token.active_business_id as string) ?? null,
+        };
+        let acting = await resolveActingBusiness(person, (token.business_id as string) ?? null);
+        // The business they last acted for is gone (closed, or they left it),
+        // or none was ever set: fall back to the first one they still run.
+        if (!acting.ok) {
+          const next = (await listPersonBusinesses(person)).find((b) => b.role === "owner" || b.role === "admin");
+          if (next) acting = await resolveActingBusiness(person, next.id);
+        }
         if (acting.ok) {
           const b = acting.business;
           token.business_id = b._id.toString();
@@ -260,6 +304,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).phone_number = token.phone_number;
         (session.user as any).business_type = token.business_type;
         (session.user as any).person_id = token.person_id;
+        (session.user as any).admin_role = token.admin_role ?? null;
         (session.user as any).mode = token.mode;
         (session.user as any).business_id = token.business_id ?? null;
       }

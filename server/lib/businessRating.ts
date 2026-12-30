@@ -22,7 +22,7 @@ export async function refreshBusinessRating(key: unknown): Promise<void> {
     const doc: any = await Business.findById(b._id).select("slug business_name").lean();
     if (!doc) return;
     const [row] = await Review.aggregate([
-      { $match: { business_id: { $in: reviewKeys(doc) } } },
+      { $match: { business_id: { $in: reviewKeys(doc) }, hidden: { $ne: true } } },
       { $group: { _id: null, sum: { $sum: "$rating" }, n: { $sum: 1 } } },
     ]);
     const n = row?.n ?? 0;

@@ -3,13 +3,15 @@
 // Data: .../earnings (server/lib/payouts.ts earningsView) and .../payouts
 // (the Stripe payout account), owners and admins.
 import { useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { type Earnings, useBusinessDetail, useEarnings, usePayoutAccount, useStripeDashboardLink } from "./api";
+import { type Earnings, useBusinessDetail, useEarnings, useFeeInvoices, usePayoutAccount, usePayoutSetupLink, useStripeDashboardLink } from "./api";
 import { dateTime, dayLabel, money } from "./format";
+import { downloadCsv, fileSlug, type CsvCell } from "@/lib/csv";
 import {
   Btn,
-  ComingSoon,
   Drawer,
   DrawerStats,
   Notice,
@@ -37,12 +39,32 @@ const PAYOUT_TONE: Record<string, ["green" | "blue" | "amber" | "grey", string]>
 };
 const payoutPill = (s: string) => PAYOUT_TONE[s] ?? (["grey", s ? s[0].toUpperCase() + s.slice(1) : "—"] as const);
 
+/** Payouts as a spreadsheet: one row each, amounts in dollars. */
+function downloadStatement(payouts: Earnings["payouts"], business: string | null | undefined) {
+  const rows: CsvCell[][] = [
+    ["Week of", "Paid online (A$)", "WHA fee (A$)", "Other adjustments (A$)", "Payout (A$)", "Status", "Paid on"],
+    ...payouts.map((p) => [
+      p.week.slice(0, 10),
+      p.gross.toFixed(2),
+      p.fee.toFixed(2),
+      (Math.round((p.gross - p.fee - p.amount) * 100) / 100).toFixed(2),
+      p.amount.toFixed(2),
+      payoutPill(p.status)[1],
+      p.paid_at ? p.paid_at.slice(0, 10) : "",
+    ]),
+  ];
+  // The drawer passes no business: that file is the one payout.
+  const name = business == null && payouts.length === 1 ? `wha-payout-${payouts[0].week.slice(0, 10)}` : `wha-payouts-${fileSlug(business ?? "statement")}`;
+  downloadCsv(name, rows);
+}
+
 export default function PayoutsPage() {
   const { data: biz } = useBusinessDetail();
   const staff = biz?.role === "staff";
   const earnings = useEarnings(!!biz && !staff);
   const account = usePayoutAccount(!!biz && !staff);
   const dash = useStripeDashboardLink();
+  const feeInvoices = useFeeInvoices(!!biz && !staff);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const e = earnings.data;
@@ -50,6 +72,27 @@ export default function PayoutsPage() {
   const bank = acc?.bank ? `${acc.bank.bank_name ?? "Bank"} ·· ${acc.bank.last4}` : null;
   const loading = !biz || (!staff && earnings.isPending);
   const selected = e?.payouts.find((p) => p.id === openId) ?? null;
+
+  // Stripe sends the owner back here with ?setup=done (finished or left) or
+  // ?setup=refresh (the link expired). Coming back is a full page load, so
+  // the account state below is already fresh.
+  const setup = usePayoutSetupLink();
+  const returned = useSearchParams().get("setup");
+
+  const owner = biz?.role === "owner";
+  const ready = !!(acc?.connected && acc.payouts_enabled);
+  // Not started, or started but Stripe still needs answers before it will pay out.
+  const needsSetup = !!acc && (!acc.connected || !acc.details_submitted);
+  const startSetup = () =>
+    setup.mutate(undefined, {
+      onSuccess: (d) => window.location.assign(d.url),
+      onError: (err: Error) => toast.error(err.message),
+    });
+  const setupBtn = (label: string) => (
+    <Btn variant="primary" size="sm" onClick={startSetup} disabled={setup.isPending}>
+      {setup.isPending ? "Opening Stripe…" : label}
+    </Btn>
+  );
 
   const openStripe = () =>
     dash.mutate(undefined, {
@@ -72,7 +115,7 @@ export default function PayoutsPage() {
         title="Payouts"
         sub="Money WHA sends to your bank"
         actions={
-          biz?.role === "owner" && acc?.connected ? (
+          biz?.role === "owner" && acc?.connected && acc.details_submitted ? (
             <Btn onClick={openStripe} disabled={dash.isPending}>
               <ExternalLink size={16} aria-hidden="true" />
               {dash.isPending ? "Opening…" : "Stripe dashboard"}
@@ -82,12 +125,33 @@ export default function PayoutsPage() {
       />
 
       {earnings.isError ? <Notice tone="red">We couldn’t load your earnings. {(earnings.error as Error).message}</Notice> : null}
-      {e && !e.payouts_set_up ? (
-        <Notice tone="amber">
-          Payouts aren’t set up yet. Connect your bank account in the WHA for Business app to get paid for bookings and tickets paid online.
+      {account.isError ? <Notice tone="red">We couldn’t load your payout account. {(account.error as Error).message}</Notice> : null}
+      {returned === "done" && ready ? <Notice tone="green">Payouts are set up. WHA will send your earnings to your bank each week.</Notice> : null}
+      {returned === "refresh" && owner ? (
+        <Notice tone="amber" action={setupBtn("Continue setup")}>
+          That Stripe link expired before setup was finished.
         </Notice>
       ) : null}
-      {acc?.action_required ? <Notice tone="amber">Stripe needs more details before it can keep sending payouts. Open the Stripe dashboard to finish.</Notice> : null}
+      {needsSetup && returned !== "refresh" ? (
+        owner ? (
+          <Notice tone="amber" action={setupBtn(acc?.connected ? "Continue setup" : "Set up payouts")}>
+            {acc?.connected
+              ? "Payout setup isn’t finished. Stripe still needs a few details before WHA can pay you."
+              : "Payouts aren’t set up yet. Connect your bank account to get paid for bookings and tickets paid online. Setup is done securely with Stripe and takes a few minutes."}
+          </Notice>
+        ) : (
+          <Notice tone="amber">Payouts aren’t set up yet. Only the owner of this business can connect the bank account.</Notice>
+        )
+      ) : null}
+      {acc && !needsSetup && !ready && !acc.action_required ? (
+        <Notice tone="blue">Stripe is checking your details. Payouts start once that’s done; there’s nothing more you need to do right now.</Notice>
+      ) : null}
+      {acc && !needsSetup && acc.action_required ? (
+        <Notice tone="amber" action={owner ? setupBtn("Add details") : undefined}>
+          Stripe needs more details before it can {ready ? "keep sending" : "start sending"} payouts.
+          {owner ? "" : " Ask the owner of this business to add them."}
+        </Notice>
+      ) : null}
 
       <StatGrid>
         <StatTile k="Next payout" loading={loading} v={e ? money(e.next_payout.amount, true) : "—"} sub={e ? `${dayLabel(e.next_payout.date)}${bank ? ` · ${bank}` : ""}` : ""} />
@@ -163,9 +227,49 @@ export default function PayoutsPage() {
         )}
       </Section>
 
-      <ComingSoon title="Statements and tax invoices">
-        Downloadable payout statements and WHA fee tax invoices need a backend route that doesn’t exist yet.
-      </ComingSoon>
+      <Section title="Statements">
+        <p className="m-0 mb-3 text-sm text-wha-muted">
+          Every payout with what was paid online, the WHA fee and the amount sent, as a spreadsheet for your records
+          or accountant.
+        </p>
+        <Btn disabled={!e?.payouts.length} onClick={() => e && downloadStatement(e.payouts, biz?.name ?? "statement")}>
+          Download statement (CSV)
+        </Btn>
+        {e && !e.payouts.length ? <p className="m-0 mt-2 text-[13px] text-wha-muted">No payouts yet.</p> : null}
+
+        <div className="mt-5 flex flex-col gap-2 border-t border-[#F0F3F8] pt-4">
+          <SubHeading>Invoices for WHA fees</SubHeading>
+          <p className="m-0 text-sm text-wha-muted">
+            One invoice a month for the WHA fees taken from your payouts, issued by WHA after the month ends. Open one to print it or save it as a PDF.
+          </p>
+          {feeInvoices.isPending ? (
+            <span role="status" aria-label="Loading invoices" className="block h-10 animate-pulse rounded-xl bg-[#E2E9F5]" />
+          ) : feeInvoices.isError ? (
+            <p className="m-0 text-[13px] text-wha-muted">We couldn’t load your invoices. {(feeInvoices.error as Error).message}</p>
+          ) : feeInvoices.data.length === 0 ? (
+            <p className="m-0 text-[13px] text-wha-muted">No invoices yet.</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col p-0">
+              {feeInvoices.data.map((inv) => (
+                <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#F0F3F8] py-2.5 last:border-0">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-sm font-semibold text-wha-navy">
+                      {dayLabel(`${inv.month}-01`, { month: "long", year: "numeric" })} · {inv.gst_registered ? "Tax invoice" : "Invoice"} {inv.number}
+                    </span>
+                    <span className="text-xs text-wha-muted">
+                      WHA fees {money(inv.fee_total, true)}
+                      {inv.gst_registered ? ` · includes ${money(inv.gst_included, true)} GST` : " · no GST"}
+                    </span>
+                  </span>
+                  <Link href={`/dashboard/payouts/invoices/${inv.id}`} className="text-sm font-semibold text-wha-blue-dark underline">
+                    View
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Section>
 
       {selected ? <PayoutDrawer payout={selected} bank={bank} onClose={() => setOpenId(null)} /> : null}
     </div>
@@ -188,9 +292,12 @@ function PayoutDrawer({ payout, bank, onClose }: { payout: Earnings["payouts"][n
       pill={<Pill tone={tone}>{label}</Pill>}
       subs={[bank ? `To ${bank}` : "", payout.paid_at ? `Paid ${dateTime(payout.paid_at)}` : ""]}
       footer={
-        <Btn variant="primary" onClick={onClose}>
-          Done
-        </Btn>
+        <>
+          <Btn onClick={() => downloadStatement([payout], null)}>Download CSV</Btn>
+          <Btn variant="primary" onClick={onClose}>
+            Done
+          </Btn>
+        </>
       }>
       <DrawerStats
         items={[

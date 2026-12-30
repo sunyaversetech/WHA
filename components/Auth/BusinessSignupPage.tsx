@@ -8,15 +8,12 @@ import * as z from "zod";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useBusinessSignup } from "@/services/Auth/auth.service";
+import { useSession } from "next-auth/react";
 import {
   ChevronLeft,
-  Eye,
-  EyeOff,
-  Plus,
   X,
   Check,
   ArrowRight,
-  Upload,
   MoveLeft,
 } from "lucide-react";
 import { BUSINESS_CATEGORIES } from "@/lib/data/business-categories";
@@ -24,10 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { INPUT } from "./LoginPage";
-import EmailVerifyGate from "./EmailVerifyGate";
 
 const LocationMap = dynamic(() => import("./LocationMap"), {
   ssr: false,
@@ -47,69 +42,21 @@ interface NominatimResult {
   lon: string;
 }
 
-type TimeSlot = { from: string; to: string };
-type DaySchedule = { open: boolean; slots: TimeSlot[] };
-type WeekSchedule = Record<string, DaySchedule>;
-
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const COMMUNITIES = [
-  "Nepali",
-  "Indian",
-  "Bhutanese",
-  "Chinese",
-  "Filipino",
-  "Vietnamese",
-  "Other Asian",
-  "Middle Eastern",
-  "African",
-  "European",
-  "Latin American",
-];
-const NOT_SPECIFIED = "Not Specified";
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-
-const TIME_OPTS: { value: string; label: string }[] = (() => {
-  const opts = [];
-  for (let h = 0; h < 24; h++) {
-    for (let m = 0; m < 60; m += 30) {
-      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-      const ap = h < 12 ? "AM" : "PM";
-      opts.push({
-        value: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
-        label: `${h12}:${String(m).padStart(2, "0")} ${ap}`,
-      });
-    }
-  }
-  return opts;
-})();
-
-const DEFAULT_SCHEDULE: WeekSchedule = DAY_KEYS.reduce(
-  (acc, k, i) => ({
-    ...acc,
-    [k]: {
-      open: i < 5,
-      slots: i < 5 ? [{ from: "09:00", to: "18:00" }] : [],
-    },
-  }),
-  {} as WeekSchedule,
-);
-
-const TOTAL_STEPS = 8;
+// Intro, then: name and category, address, confirm. Everything else (phone,
+// ABN, photos, opening hours) is filled in afterwards from the dashboard's
+// setup checklist, before requesting verification.
+const TOTAL_STEPS = 4;
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
+// No name, email or password here: the business is added to the account of
+// the person who is signed in.
 export const signupSchema = z
   .object({
     _id: z.string().optional(),
     business_name: z.string().min(2, "Business name is required"),
-    phone_number: z
-      .string()
-      .min(10, "Valid phone number required")
-      .max(10, "Valid phone number required"),
-    business_type: z.enum(["employee_based", "item_based"]).optional(),
     business_category: z.string().min(1, "Please select a category"),
     city: z.string().optional(),
     location: z
@@ -117,38 +64,18 @@ export const signupSchema = z
       .min(1, "Please select your business address from the dropdown"),
     latitude: z.number().optional(),
     longitude: z.number().optional(),
-    is24_7: z.boolean().optional(),
-    image: z.any().optional(),
-    name: z.string().min(2, "Contact name is required"),
-    email: z.string().email("Please enter a valid email"),
-    password: z.string().min(6, "Minimum 6 characters"),
-    confirmPassword: z.string().min(1, "Please confirm your password"),
     accpetalltermsandcondition: z.boolean().refine((v) => v === true, {
       message: "You must accept the terms",
     }),
     category: z.literal("business"),
-  })
-  .refine((d) => d.password === d.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
   });
 
 export type SingUPFormSchema = z.infer<typeof signupSchema>;
 
 const STEP_FIELDS: Record<number, (keyof SingUPFormSchema)[]> = {
-  2: ["business_name", "phone_number"],
-  3: ["business_category"],
-  4: ["city", "location"],
-  5: [],
-  6: [],
-  7: [],
-  8: [
-    "name",
-    "email",
-    "password",
-    "confirmPassword",
-    "accpetalltermsandcondition",
-  ],
+  2: ["business_name", "business_category"],
+  3: ["city", "location"],
+  4: ["accpetalltermsandcondition"],
 };
 
 // ─── Shared sub-components ────────────────────────────────────────────────────
@@ -207,51 +134,31 @@ function Field({
 export default function BusinessSignupPage() {
   const router = useRouter();
   const { mutate, isPending } = useBusinessSignup();
+  const { data: session, update } = useSession();
+  const [finishing, setFinishing] = useState(false);
 
   const [step, setStep] = useState(1);
-  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
-  const [schedule, setSchedule] = useState<WeekSchedule>(DEFAULT_SCHEDULE);
-  const [selectedDay, setSelectedDay] = useState("mon");
-  const [community, setCommunity] = useState<string[]>([]);
-  const [venueImages, setVenueImages] = useState<File[]>([]);
-  const [venuePreviews, setVenuePreviews] = useState<string[]>([]);
-  const [showPw, setShowPw] = useState(false);
-  const [showCpw, setShowCpw] = useState(false);
-  const [imagesError, setImagesError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     register,
     handleSubmit,
     control,
     trigger,
-    watch,
     setValue,
     formState: { errors },
   } = useForm<SingUPFormSchema>({
     resolver: zodResolver(signupSchema),
     defaultValues: {
       business_name: "",
-      phone_number: "",
-      business_type: undefined as any,
       business_category: "",
       city: "",
       location: "",
-      is24_7: false,
-      name: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
       accpetalltermsandcondition: false,
       category: "business",
     },
     mode: "onChange",
   });
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- react-hook-form's watch() isn't safely memoizable by the React Compiler
-  const is24_7 = watch("is24_7");
-  const email = watch("email");
-  const isEmailVerified = !!verifiedEmail && verifiedEmail === email;
   const progress = ((step - 1) / (TOTAL_STEPS - 1)) * 100;
 
   const goNext = async () => {
@@ -260,141 +167,52 @@ export default function BusinessSignupPage() {
       const ok = await trigger(fields);
       if (!ok) return;
     }
-    if (step === 7) {
-      if (venueImages.length < 3) {
-        setImagesError("Please upload at least 3 images (up to 10)");
-        return;
-      }
-      setImagesError(null);
-    }
     setStep((s) => Math.min(s + 1, TOTAL_STEPS));
   };
 
   const goBack = () => {
     if (step <= 1) {
-      router.push("/auth/business/login");
+      router.push("/dashboard/businesses");
       return;
     }
     setStep((s) => s - 1);
   };
 
-  // ── Schedule helpers ────────────────────────────────────────────────────────
-  const toggleDay = (key: string) =>
-    setSchedule((p) => ({
-      ...p,
-      [key]: {
-        open: !p[key].open,
-        slots: !p[key].open ? [{ from: "09:00", to: "18:00" }] : [],
-      },
-    }));
-
-  const addSlot = (key: string) => {
-    if (schedule[key].slots.length >= 2) return;
-    setSchedule((p) => ({
-      ...p,
-      [key]: {
-        ...p[key],
-        slots: [...p[key].slots, { from: "18:00", to: "21:00" }],
-      },
-    }));
-  };
-
-  const removeSlot = (key: string, i: number) =>
-    setSchedule((p) => {
-      const slots = p[key].slots.filter((_, j) => j !== i);
-      return { ...p, [key]: { open: slots.length > 0, slots } };
-    });
-
-  const updateSlot = (key: string, i: number, f: "from" | "to", v: string) =>
-    setSchedule((p) => {
-      const slots = [...p[key].slots];
-      slots[i] = { ...slots[i], [f]: v };
-      return { ...p, [key]: { ...p[key], slots } };
-    });
-
-  // ── Image helpers ───────────────────────────────────────────────────────────
-  const handleImages = (files: FileList | null) => {
-    if (!files) return;
-    const MAX_MB = 5 * 1024 * 1024;
-    const valid: File[] = [];
-    Array.from(files).forEach((f) => {
-      if (f.size > MAX_MB) {
-        toast.error(`"${f.name}" is larger than 5 MB — skipped`);
-      } else {
-        valid.push(f);
-      }
-    });
-    const incoming = valid.slice(0, 10 - venueImages.length);
-    if (!incoming.length) return;
-    setVenueImages((p) => {
-      const next = [...p, ...incoming];
-      if (next.length >= 3) setImagesError(null);
-      return next;
-    });
-    setVenuePreviews((p) => [
-      ...p,
-      ...incoming.map((f) => URL.createObjectURL(f)),
-    ]);
-    if (!venueImages.length && incoming.length) setValue("image", incoming[0]);
-  };
-
-  const removeImg = (i: number) => {
-    setVenueImages((p) => {
-      const next = p.filter((_, j) => j !== i);
-      setValue("image", next[0] ?? null);
-      if (next.length < 3) setImagesError("Please upload at least 3 images");
-      return next;
-    });
-    setVenuePreviews((p) => p.filter((_, j) => j !== i));
-  };
-
-  const toggleCommunity = (c: string) =>
-    setCommunity((p) => {
-      if (p.includes(c)) return p.filter((x) => x !== c);
-      if (c === NOT_SPECIFIED) return [NOT_SPECIFIED];
-      if (p.includes(NOT_SPECIFIED) || p.length >= 3) return p;
-      return [...p, c];
-    });
-
   // ── Submit ──────────────────────────────────────────────────────────────────
   const onSubmit = (data: SingUPFormSchema) => {
-    if (!isEmailVerified) {
-      toast.error("Please verify your email address first");
-      return;
-    }
     const fd = new FormData();
     fd.append("business_name", data.business_name);
-    if (data.business_type) fd.append("business_type", data.business_type);
     fd.append("business_category", data.business_category);
-    if (data.city) {
-      fd.append("city", data.city);
-    }
-    fd.append("email", data.email);
-    fd.append("password", data.password);
-    fd.append("category", "business");
-    fd.append("name", data.name);
-    if (data.phone_number) fd.append("phone_number", data.phone_number);
-    if (data.location) fd.append("location", data.location);
+    if (data.city) fd.append("city", data.city);
+    fd.append("location", data.location);
     if (data.latitude) fd.append("latitude", String(data.latitude));
     if (data.longitude) fd.append("longitude", String(data.longitude));
-    if (data.is24_7) fd.append("is24_7", "true");
-    if (community.length) fd.append("community", JSON.stringify(community));
-    fd.append("schedule", JSON.stringify(schedule));
-    if (venueImages[0]) fd.append("image", venueImages[0]);
-    venueImages
-      .slice(1)
-      .forEach((img, i) => fd.append(`venue_image_${i}`, img));
 
     mutate(fd as any, {
-      onSuccess: () => {
-        toast.success("Business registered successfully!");
-        router.push("/auth/business/login");
+      onSuccess: async (res: any) => {
+        toast.success("Business added. Now finish its profile.");
+        const businessId = res?.businessId ?? res?.data?.businessId;
+        // Open the new business's dashboard: switch this session to act for it.
+        setFinishing(true);
+        try {
+          if (businessId) await update({ switch: { mode: "business", business_id: businessId } });
+        } finally {
+          // The setup checklist: finish the profile, then request verification.
+          router.push(businessId ? "/dashboard/setup" : "/dashboard/businesses");
+        }
       },
       onError: (err: any) => {
-        toast.error(
-          err?.response?.data?.message ||
-            "Registration failed. Please try again.",
-        );
+        // The request helper throws the response body as the error's text.
+        let data: { message?: string; code?: string } = {};
+        try {
+          data = JSON.parse(err?.message ?? "");
+        } catch {
+          // not JSON: a network failure
+        }
+        toast.error(data.message || "We couldn't add your business. Please try again.");
+        // Signed out meanwhile, or the plan limit was reached in another tab.
+        if (data.code === "SIGN_IN_REQUIRED") router.push("/auth/business/signup");
+        if (data.code === "TOO_MANY_BUSINESSES") router.push("/dashboard/businesses");
       },
     });
   };
@@ -415,11 +233,11 @@ export default function BusinessSignupPage() {
       {step === 1 && (
         <StepIntro
           onContinue={() => setStep(2)}
-          onClose={() => router.push("/auth")}
+          onClose={() => router.push("/dashboard/businesses")}
         />
       )}
 
-      {/* Steps 2–9 */}
+      {/* Steps 2–4 */}
       {step > 1 && (
         <>
           {/* Fixed top bar */}
@@ -441,14 +259,10 @@ export default function BusinessSignupPage() {
             ) : (
               <Button
                 onClick={handleSubmit(onSubmit)}
-                disabled={isPending || !isEmailVerified}
+                disabled={isPending || finishing}
                 className="gap-2">
-                {isPending
-                  ? "Submitting…"
-                  : isEmailVerified
-                    ? "Complete setup"
-                    : "Verify your email"}
-                {!isPending && isEmailVerified && <ArrowRight size={15} />}
+                {isPending || finishing ? "Adding your business…" : "Add business"}
+                {!isPending && !finishing && <ArrowRight size={15} />}
               </Button>
             )}
           </div>
@@ -457,50 +271,20 @@ export default function BusinessSignupPage() {
           <div className="pt-20 min-h-screen">
             <div className="max-w-175 mx-auto px-6 py-10 pb-24">
               {step === 2 && (
-                <StepEssentials register={register} errors={errors} />
+                <>
+                  <StepEssentials register={register} errors={errors} />
+                  <StepCategory control={control} errors={errors} />
+                </>
               )}
-              {step === 3 && <StepCategory control={control} errors={errors} />}
-              {step === 4 && (
+              {step === 3 && (
                 <StepLocation errors={errors} setValue={setValue} />
               )}
-              {step === 5 && (
-                <StepHours
-                  schedule={schedule}
-                  selectedDay={selectedDay}
-                  setSelectedDay={setSelectedDay}
-                  toggleDay={toggleDay}
-                  addSlot={addSlot}
-                  removeSlot={removeSlot}
-                  updateSlot={updateSlot}
-                  is24_7={!!is24_7}
-                  setIs24_7={(v) => setValue("is24_7", v)}
-                />
-              )}
-              {step === 6 && (
-                <StepCommunity community={community} toggle={toggleCommunity} />
-              )}
-              {step === 7 && (
-                <StepImages
-                  previews={venuePreviews}
-                  count={venueImages.length}
-                  onUpload={handleImages}
-                  onRemove={removeImg}
-                  fileInputRef={fileInputRef}
-                  error={imagesError}
-                />
-              )}
-              {step === 8 && (
-                <StepLogin
-                  register={register}
+              {step === 4 && (
+                <StepConfirm
                   errors={errors}
                   control={control}
-                  showPw={showPw}
-                  setShowPw={setShowPw}
-                  showCpw={showCpw}
-                  setShowCpw={setShowCpw}
-                  email={email}
-                  isEmailVerified={isEmailVerified}
-                  onEmailVerified={() => setVerifiedEmail(email)}
+                  ownerName={session?.user?.name}
+                  ownerEmail={session?.user?.email}
                 />
               )}
             </div>
@@ -556,18 +340,18 @@ function StepIntro({
           {[
             {
               n: 1,
-              t: "Tell us about your business",
-              d: "Share some basic info, like your venue name, location and opening hours",
+              t: "Tell us the basics",
+              d: "Your business name, its category and its address. It takes about a minute",
             },
             {
               n: 2,
-              t: "Stand out online",
-              d: "Add images of your location, select some venue highlights and craft a compelling description",
+              t: "Finish your profile",
+              d: "From your dashboard, add a phone number, ABN, a short description and at least three photos",
             },
             {
               n: 3,
-              t: "Accept online bookings",
-              d: "With a complete profile you're ready to start taking online bookings on the WHA marketplace",
+              t: "Request verification",
+              d: "We review your business, and once it is approved it goes live and can take bookings",
             },
           ].map(({ n, t, d }) => (
             <div key={n} className="flex gap-4 items-start">
@@ -592,12 +376,12 @@ function StepEssentials({ register, errors }: any) {
   return (
     <div>
       <SectionHeader
-        tag="Account setup"
-        title="Venue essentials"
-        sub="Add the display name you'd like to be known by and how clients can get in touch with you"
+        tag="Your business"
+        title="What is your business called?"
+        sub="The name clients will see on WHA. You can add your phone number, photos and opening hours after this."
       />
       <Field
-        label="Location display name"
+        label="Business name"
         error={errors.business_name?.message}
         hint="Public name visible to your clients when booking online. E.g. Trendy Salon Sydney">
         <Input
@@ -609,25 +393,6 @@ function StepEssentials({ register, errors }: any) {
           onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
         />
       </Field>
-      <Field
-        label="Business phone number"
-        error={errors.phone_number?.message}
-        hint="The contact number provided for clients to call if there is a problem">
-        <div className="flex gap-2.5">
-          <div className="border border-slate-200 rounded-md w-24 shrink-0 flex items-center justify-center text-sm text-slate-500 font-semibold bg-slate-50">
-            🇦🇺 +61
-          </div>
-          <Input
-            {...register("phone_number")}
-            type="tel"
-            placeholder="4xx xxx xxx"
-            className="flex-1 h-12 text-base"
-            style={INPUT}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-          />
-        </div>
-      </Field>
     </div>
   );
 }
@@ -637,11 +402,9 @@ function StepEssentials({ register, errors }: any) {
 function StepCategory({ control, errors }: any) {
   return (
     <div>
-      <SectionHeader
-        tag="Account setup"
-        title="Select your business category"
-        sub="Choose the category that best describes your business"
-      />
+      <p className="mb-3 mt-8 text-sm font-semibold text-slate-900">
+        Which category fits best?
+      </p>
       <Controller
         name="business_category"
         control={control}
@@ -928,506 +691,26 @@ function StepLocation({
   );
 }
 
-// ─── Step 6: Opening Hours ────────────────────────────────────────────────────
-function StepHours({
-  schedule,
-  selectedDay,
-  setSelectedDay,
-  toggleDay,
-  addSlot,
-  removeSlot,
-  updateSlot,
-  is24_7,
-  setIs24_7,
-}: {
-  schedule: WeekSchedule;
-  selectedDay: string;
-  setSelectedDay: (d: string) => void;
-  toggleDay: (k: string) => void;
-  addSlot: (k: string) => void;
-  removeSlot: (k: string, i: number) => void;
-  updateSlot: (k: string, i: number, f: "from" | "to", v: string) => void;
-  is24_7: boolean;
-  setIs24_7: (v: boolean) => void;
-}) {
-  const day = schedule[selectedDay];
+// ─── Last step: whose business this is, and the terms ────────────────────────
 
-  return (
-    <div>
-      <SectionHeader
-        title="Add your opening hours"
-        sub="Let clients know your standard opening hours. These will be displayed on your profile."
-      />
-
-      {/* 24/7 toggle */}
-      <div
-        className={cn(
-          "flex items-center justify-between p-4 border-2 rounded-xl mb-7",
-          is24_7
-            ? "border-primary/30 bg-primary/5"
-            : "border-slate-200 bg-white",
-        )}>
-        <div>
-          <p className="font-bold text-slate-900 text-[15px]">Open 24/7</p>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Your business is open all day, every day
-          </p>
-        </div>
-        <Switch checked={is24_7} onCheckedChange={setIs24_7} />
-      </div>
-
-      {!is24_7 && (
-        <>
-          {/* Day tabs */}
-          <div className="flex gap-2 mb-6 flex-wrap">
-            {DAYS.map((d, i) => {
-              const key = DAY_KEYS[i];
-              const sel = selectedDay === key;
-              const isOpen = schedule[key].open;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSelectedDay(key)}
-                  className={cn(
-                    "px-3.5 py-2 rounded-full border-2 text-sm font-bold transition-all",
-                    sel
-                      ? "border-primary bg-primary text-white"
-                      : isOpen
-                        ? "border-slate-200 bg-white text-slate-900 hover:border-slate-300"
-                        : "border-slate-200 bg-slate-50 text-slate-400",
-                  )}>
-                  {d}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Selected day detail */}
-          <div className="border-2 border-slate-200 rounded-2xl p-6">
-            <div
-              className={cn(
-                "flex items-center justify-between",
-                day.open ? "mb-5" : "mb-0",
-              )}>
-              <div>
-                <p className="font-bold text-base text-slate-900">
-                  {DAYS[DAY_KEYS.indexOf(selectedDay)]}
-                </p>
-                <p
-                  className={cn(
-                    "text-sm font-semibold mt-0.5",
-                    day.open ? "text-emerald-500" : "text-slate-400",
-                  )}>
-                  {day.open ? "Open" : "Closed"}
-                </p>
-              </div>
-              <Switch
-                checked={day.open}
-                onCheckedChange={() => toggleDay(selectedDay)}
-              />
-            </div>
-
-            {day.open && (
-              <div className="flex flex-col gap-3">
-                {day.slots.map((slot, i) => (
-                  <div key={i} className="flex items-center gap-2.5">
-                    <select
-                      value={slot.from}
-                      onChange={(e) =>
-                        updateSlot(selectedDay, i, "from", e.target.value)
-                      }
-                      className="flex-1 border border-slate-200 rounded-lg px-3 py-3 text-base md:text-sm text-slate-900 bg-white cursor-pointer focus:outline-none focus:border-primary transition-colors">
-                      {TIME_OPTS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-slate-400 font-semibold shrink-0 text-sm">
-                      To
-                    </span>
-                    <select
-                      value={slot.to}
-                      onChange={(e) =>
-                        updateSlot(selectedDay, i, "to", e.target.value)
-                      }
-                      className="flex-1 border border-slate-200 rounded-lg px-3 py-3 text-base md:text-sm text-slate-900 bg-white cursor-pointer focus:outline-none focus:border-primary transition-colors">
-                      {TIME_OPTS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => removeSlot(selectedDay, i)}
-                      className="text-slate-400 hover:text-slate-600 transition-colors p-1 shrink-0">
-                      <X size={18} />
-                    </button>
-                  </div>
-                ))}
-                {day.slots.length < 2 && (
-                  <button
-                    type="button"
-                    onClick={() => addSlot(selectedDay)}
-                    className="flex items-center gap-2 text-primary font-semibold text-sm py-1.5 hover:opacity-80 transition-opacity">
-                    <Plus size={16} /> Add another shift
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-// ─── Step 7: Community ────────────────────────────────────────────────────────
-
-function CommunityButton({
-  c,
-  community,
-  toggle,
-  disabled,
-}: {
-  c: string;
-  community: string[];
-  toggle: (c: string) => void;
-  disabled: boolean;
-}) {
-  const active = community.includes(c);
-  return (
-    <button
-      key={c}
-      type="button"
-      onClick={() => !disabled && toggle(c)}
-      className={cn(
-        "border-2 rounded-xl p-3.5 transition-all flex items-center justify-between gap-2",
-        active
-          ? "border-primary bg-primary/5"
-          : "border-slate-200 bg-white hover:border-slate-300",
-        disabled && "opacity-40 cursor-not-allowed",
-      )}>
-      <span
-        className={cn(
-          "text-sm text-left",
-          active ? "font-bold text-primary" : "font-medium text-slate-900",
-        )}>
-        {c}
-      </span>
-      {active && (
-        <div className="w-4.5 h-4.5 rounded-full bg-primary flex items-center justify-center shrink-0">
-          <Check size={10} className="text-white" strokeWidth={3} />
-        </div>
-      )}
-    </button>
-  );
-}
-
-function StepCommunity({
-  community,
-  toggle,
-}: {
-  community: string[];
-  toggle: (c: string) => void;
-}) {
-  const notSpecifiedSelected = community.includes(NOT_SPECIFIED);
-  const othersSelected = community.some((c) => c !== NOT_SPECIFIED);
-
-  return (
-    <div>
-      <SectionHeader
-        tag="WHA Communities"
-        title="Select your community"
-        sub="Help customers from your community find you. Select up to 3 communities."
-      />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5">
-        {COMMUNITIES.map((c) => {
-          const active = community.includes(c);
-          const disabled =
-            notSpecifiedSelected || (community.length >= 3 && !active);
-          return (
-            <CommunityButton
-              key={c}
-              c={c}
-              community={community}
-              toggle={toggle}
-              disabled={disabled}
-            />
-          );
-        })}
-      </div>
-
-      <div className="mt-4 border-t border-slate-200 pt-4">
-        <p className="text-xs text-slate-400 mb-2.5 uppercase tracking-widest font-semibold">
-          Or
-        </p>
-        <CommunityButton
-          c={NOT_SPECIFIED}
-          community={community}
-          toggle={toggle}
-          disabled={othersSelected}
-        />
-      </div>
-
-      <p className="text-sm text-slate-400 mt-4">
-        {community.length}/{notSpecifiedSelected ? 1 : 3} selected
-      </p>
-    </div>
-  );
-}
-
-// ─── Step 8: Venue Images ─────────────────────────────────────────────────────
-
-function StepImages({
-  previews,
-  count,
-  onUpload,
-  onRemove,
-  fileInputRef,
-  error,
-}: {
-  previews: string[];
-  count: number;
-  onUpload: (f: FileList | null) => void;
-  onRemove: (i: number) => void;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  error?: string | null;
-}) {
-  return (
-    <div>
-      <SectionHeader
-        title="Add venue images"
-        sub="Quality images help attract clients. Add at least 3 images (up to 10, max 5 MB each). The first image becomes your cover."
-      />
-
-      {/* Guidelines */}
-      <div className="bg-slate-50 rounded-2xl p-5 mb-7 border border-slate-100">
-        <p className="font-bold text-slate-900 mb-3.5 text-[15px]">
-          Venue image guidelines
-        </p>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
-          {[
-            { ok: true, t: "Clear interior images of your space" },
-            { ok: false, t: "Stock images" },
-            { ok: true, t: "At least 3 images required (up to 10)" },
-            { ok: false, t: "Logos and brand images" },
-            { ok: true, t: "High resolution (916 × 500 px)" },
-            { ok: false, t: "Max 5 MB per image" },
-          ].map(({ ok, t }) => (
-            <span
-              key={t}
-              className={cn(
-                "text-sm flex items-center gap-1.5",
-                ok ? "text-emerald-700" : "text-red-700",
-              )}>
-              {ok ? "✅" : "❌"} {t}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between mb-3">
-        <span
-          className={cn(
-            "text-sm font-semibold",
-            count === 0
-              ? "text-slate-400"
-              : count < 3
-                ? "text-amber-500"
-                : "text-emerald-500",
-          )}>
-          {count} / 10 images
-          {count > 0 && count < 3 && ` — ${3 - count} more required`}
-          {count >= 3 && " — minimum reached ✓"}
-        </span>
-        {count === 10 && (
-          <span className="text-xs text-slate-400">Maximum reached</span>
-        )}
-      </div>
-      {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
-
-      {/* Upload area */}
-      {count < 10 && (
-        <div
-          onClick={() => fileInputRef.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            onUpload(e.dataTransfer.files);
-          }}
-          className="border-2 border-dashed border-slate-200 rounded-2xl p-12 text-center cursor-pointer mb-6 bg-slate-50 hover:border-primary hover:bg-primary/5 transition-all group">
-          <Upload
-            size={36}
-            className="text-slate-400 group-hover:text-primary/60 mx-auto mb-3.5 transition-colors"
-          />
-          <p className="font-bold text-base text-slate-900 mb-1">
-            Drag and drop your images here
-          </p>
-          <p className="text-sm text-slate-400 mb-4">Or click to browse</p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={(e) => {
-              e.stopPropagation();
-              fileInputRef.current?.click();
-            }}>
-            Choose a file
-          </Button>
-          <p className="text-xs text-slate-400 mt-3.5">
-            File type: jpg, png · Min 916 × 500 px · Max 5 MB per image
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            onChange={(e) => onUpload(e.target.files)}
-          />
-        </div>
-      )}
-
-      {/* Preview grid */}
-      {previews.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-          {previews.map((src, i) => (
-            <div
-              key={i}
-              className="relative aspect-4/3 rounded-xl overflow-hidden border border-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={src}
-                alt={`Uploaded photo preview ${i + 1}`}
-                className="w-full h-full object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => onRemove(i)}
-                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 flex items-center justify-center">
-                <X size={13} className="text-white" />
-              </button>
-              {i === 0 && (
-                <span className="absolute bottom-1.5 left-1.5 bg-primary text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
-                  Cover
-                </span>
-              )}
-            </div>
-          ))}
-          {count < 10 && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="aspect-4/3 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center hover:border-primary hover:bg-primary/5 transition-all">
-              <Plus size={24} className="text-slate-400" />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Step 9: Login Information ────────────────────────────────────────────────
-
-function StepLogin({
-  register,
-  errors,
-  control,
-  showPw,
-  setShowPw,
-  showCpw,
-  setShowCpw,
-  email,
-  isEmailVerified,
-  onEmailVerified,
-}: any) {
+function StepConfirm({ errors, control, ownerName, ownerEmail }: any) {
   return (
     <div>
       <SectionHeader
         tag="Almost done"
-        title="Login information"
-        sub="Set up your contact details and account credentials to complete registration"
+        title="Add this business to your account"
+        sub="You will own this business and manage it from your WHA account. Next you'll finish its profile, then request verification so it can go live."
       />
 
-      <Field label="Contact name" error={errors.name?.message}>
-        <Input
-          {...register("name")}
-          placeholder="Full name"
-          className="h-12 text-base"
-          style={INPUT}
-          onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-          onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-        />
-      </Field>
-
-      <Field
-        label="Email"
-        error={errors.email?.message}
-        hint="This will be your login email address">
-        <Input
-          {...register("email")}
-          type="email"
-          placeholder="your@email.com"
-          className="h-12 text-base"
-          style={INPUT}
-          onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-          onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-        />
-        {!errors.email && email && (
-          <EmailVerifyGate
-            email={email}
-            verified={isEmailVerified}
-            onVerified={onEmailVerified}
-          />
-        )}
-      </Field>
-
-      <Field label="Password" error={errors.password?.message}>
-        <div className="relative">
-          <Input
-            {...register("password")}
-            type={showPw ? "text" : "password"}
-            placeholder="Minimum 6 characters"
-            className="h-12 text-base pr-12"
-            style={INPUT}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowPw(!showPw)}
-            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 text-slate-400 hover:text-slate-600">
-            {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
-          </Button>
-        </div>
-      </Field>
-
-      <Field label="Confirm password" error={errors.confirmPassword?.message}>
-        <div className="relative">
-          <Input
-            {...register("confirmPassword")}
-            type={showCpw ? "text" : "password"}
-            placeholder="Re-enter your password"
-            className="h-12 text-base pr-12"
-            style={INPUT}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "#0f172a")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "#e2e8f0")}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowCpw(!showCpw)}
-            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 text-slate-400 hover:text-slate-600">
-            {showCpw ? <EyeOff size={18} /> : <Eye size={18} />}
-          </Button>
-        </div>
-      </Field>
+      <div className="mb-8 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
+        <p className="m-0 text-xs font-semibold uppercase tracking-wide text-slate-400">
+          Owner
+        </p>
+        <p className="m-0 mt-1 text-base font-semibold text-slate-900">
+          {ownerName || "Your account"}
+        </p>
+        {ownerEmail && <p className="m-0 text-sm text-slate-500">{ownerEmail}</p>}
+      </div>
 
       {/* Terms */}
       <Controller

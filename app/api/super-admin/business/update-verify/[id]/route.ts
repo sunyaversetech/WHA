@@ -4,6 +4,8 @@ import { connectToDb } from "@/lib/db";
 import { findBusinessForAdmin, rejectBusiness, setBusinessVerified } from "@/server/lib/businessAccess";
 import { notifyReviewDecision } from "@/server/lib/businessNotify";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { recordAudit } from "@/server/lib/audit";
+import { sessionActor } from "@/server/lib/auditActor";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -37,15 +39,31 @@ export async function POST(req: NextRequest) {
   // Owners of businesses created in the app hear the decision; legacy
   // businesses are toggled from the web table as before, without messages.
   const notify = !business.verification?.legacy;
+  const businessName = business.business_name || "a business";
+  const auditTarget = { type: "business", id: String(business._id), label: business.business_name ?? null };
 
   if (action === "reject") {
     await rejectBusiness(String(business._id), reasonText, reviewer);
     if (notify) await notifyReviewDecision(business, "rejected", reasonText);
+    await recordAudit(sessionActor(session), {
+      area: "accounts",
+      action: "business.reject",
+      target: auditTarget,
+      summary: `Rejected ${businessName}: ${reasonText}`,
+      details: { status_before: business.status ?? null, owner_told: notify },
+    });
     return NextResponse.json(business);
   }
   // Verified means live; unverified goes back to review. Mirrored to a legacy account.
   const approve = action === "approve" || verified === true || verified === "true";
   await setBusinessVerified(String(business._id), approve, reviewer);
   if (approve && !wasLive && notify) await notifyReviewDecision(business, "approved");
+  await recordAudit(sessionActor(session), {
+    area: "accounts",
+    action: approve ? "business.approve" : "business.unverify",
+    target: auditTarget,
+    summary: approve ? `Approved ${businessName}` : `Took ${businessName} off live and sent it back to review`,
+    details: { status_before: business.status ?? null, owner_told: approve && !wasLive && notify },
+  });
   return NextResponse.json(business);
 }

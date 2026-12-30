@@ -61,18 +61,27 @@ export async function requireMember(
 
 /**
  * Who may own or join a business: not a super-admin or guest, and with a
- * verified email (or a Google or Apple sign-in). Returns the refusal, or null.
+ * verified email (or a Google or Apple sign-in). Returns why not, or null.
  */
-export async function refuseUnlessCanHoldBusiness(person: AuthUser, action: "add" | "join"): Promise<NextResponse | null> {
+export async function cannotHoldBusinessReason(
+  person: AuthUser,
+  action: "add" | "join",
+): Promise<{ message: string; code: "NOT_ALLOWED" | "EMAIL_NOT_VERIFIED" } | null> {
   if (person.category === "super-admin") {
     const what = action === "add" ? "own" : "join";
-    return mobileError(`Admin accounts cannot ${what} businesses`, 403, null, "NOT_ALLOWED");
+    return { message: `Admin accounts cannot ${what} businesses`, code: "NOT_ALLOWED" };
   }
   const account: any = await User.findById(person.id).select("provider emailVerified googleId appleId").lean();
   const verified = !!account?.emailVerified || !!account?.googleId || !!account?.appleId;
   if (!account || account.provider === "guest" || !verified) {
     const what = action === "add" ? "adding a business" : "joining a business";
-    return mobileError(`Verify your email before ${what}`, 403, null, "EMAIL_NOT_VERIFIED");
+    return { message: `Verify your email before ${what}`, code: "EMAIL_NOT_VERIFIED" };
   }
   return null;
+}
+
+/** The same check, as the mobile error response (or null when allowed). */
+export async function refuseUnlessCanHoldBusiness(person: AuthUser, action: "add" | "join"): Promise<NextResponse | null> {
+  const reason = await cannotHoldBusinessReason(person, action);
+  return reason ? mobileError(reason.message, 403, null, reason.code) : null;
 }

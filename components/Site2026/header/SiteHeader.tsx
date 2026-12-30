@@ -212,10 +212,14 @@ function AccountButton() {
 
   const isBusiness = session.user?.category === "business";
   const links = isBusiness
-    ? [{ href: "/dashboard/calendar", label: "Dashboard" }]
+    ? [
+        { href: "/dashboard/calendar", label: "Dashboard" },
+        { href: "/dashboard/businesses", label: "My businesses" },
+      ]
     : [
         { href: "/dashboard", label: "Your account" },
         { href: "/activity", label: "My activity" },
+        { href: "/dashboard/businesses", label: "My businesses" },
       ];
 
   return (

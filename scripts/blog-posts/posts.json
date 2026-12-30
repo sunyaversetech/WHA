@@ -95,5 +95,24 @@
     ],
     "coverImage": "/og-image.png",
     "coverImageIsPlaceholder": true
+  },
+  {
+    "slug": "events-tonight-in-canberra-30-december-2026",
+    "file": "events-tonight-in-canberra-30-december-2026.html",
+    "title": "Events Tonight in Canberra: Wednesday 30 December 2026",
+    "excerpt": "What's on in Canberra tonight, Wednesday 30 December 2026: trivia and karaoke in the city, social pickleball, a festive tasting menu, the summer's big exhibitions, and what to expect for New Year's Eve tomorrow.",
+    "category": "Things to do",
+    "tags": ["Canberra", "events tonight", "things to do", "what's on", "New Year's Eve", "ACT"],
+    "seo_description": "Events tonight in Canberra, Wed 30 December 2026: trivia, karaoke, pickleball, summer exhibitions and tomorrow's New Year's Eve fireworks.",
+    "seo_keywords": [
+      "events tonight in Canberra",
+      "what's on in Canberra tonight",
+      "Canberra events today",
+      "things to do in Canberra tonight",
+      "Canberra 30 December 2026",
+      "Canberra New Year's Eve 2026"
+    ],
+    "coverImage": "/og-image.png",
+    "coverImageIsPlaceholder": true
   }
 ]

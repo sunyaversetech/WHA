@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import ReportsAdmin from "@/components/SuperAdmin/Reports/ReportsAdmin";
 
 export const metadata: Metadata = { title: "Reports · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="reports" />;
+  return <ReportsAdmin />;
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAskWha } from "@/components/Site2026/ask/use-ask-wha";
+import { SOCIAL_PROFILES, SUPPORT_EMAIL } from "@/lib/seo";
 
 // The 2026 footer: deep-navy band with the brand line, three link columns
 // and the giant outlined wordmark. Same routes as before, plus the new
@@ -18,14 +19,21 @@ const DISCOVER = [
 
 const BUSINESS = [
   { href: "/for-businesses", label: "List your business" },
-  { href: "/auth/business/signup", label: "Create a business account" },
+  { href: "/auth/business/signup", label: "Add your business" },
   { href: "/auth/business/login", label: "Business login" },
 ];
 
 const LEGAL = [
+  { href: "/about", label: "About WHA" },
   { href: "/privacy-policy", label: "Privacy Policy" },
   { href: "/terms-and-conditions", label: "Terms and Conditions" },
   { href: "/terms-of-service", label: "Terms of Service" },
+];
+
+// Same two profiles the Organization schema declares (lib/seo.ts).
+const SOCIAL = [
+  { href: SOCIAL_PROFILES[0], label: "Instagram" },
+  { href: SOCIAL_PROFILES[1], label: "Facebook" },
 ];
 
 const heading = "font-label text-[11px] font-semibold uppercase tracking-[2px] text-white";
@@ -40,6 +48,7 @@ export default function Footer() {
   if (
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/auth") ||
+    pathname.startsWith("/business/new") ||
     pathname.startsWith("/super-admin")
   )
     return null;
@@ -57,6 +66,16 @@ export default function Footer() {
             <p className="m-0 max-w-[320px] leading-relaxed">
               Find what’s on and book local people you’ll love, across Australia.
             </p>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={`self-start ${link}`}>
+              {SUPPORT_EMAIL}
+            </a>
+            <div className="flex gap-4">
+              {SOCIAL.map((s) => (
+                <a key={s.href} href={s.href} target="_blank" rel="noopener noreferrer" className={link}>
+                  {s.label}
+                </a>
+              ))}
+            </div>
           </div>
           <nav aria-label="Discover" className="flex flex-col gap-2.5">
             <span className={heading}>Discover</span>

@@ -102,3 +102,29 @@ export async function bookableSlots(
     slot_remaining: Object.fromEntries(Object.entries(result.slot_remaining).filter(([k]) => keep.has(k))),
   };
 }
+
+/**
+ * Times the business itself may put an appointment in (walk-ins, phone
+ * bookings): the same slot engine, so working hours, existing bookings and
+ * blocked time still count, but none of the customer rules. A business that
+ * is still a draft, paused, or asks for notice can fill its own calendar.
+ */
+export async function staffSlots(
+  service: any,
+  opts: Omit<ComputeSlotsOptions, "step_minutes">,
+): Promise<SlotResult> {
+  const b: any = await Business.findById(String(service.business_id)).select("booking_rules").lean().catch(() => null);
+  const step = b?.booking_rules?.slot_interval_minutes;
+  const result = await computeAvailableSlotsForService(service, {
+    ...opts,
+    step_minutes: typeof step === "number" ? step : SLOT_STEP_MINUTES,
+  });
+  const now = Date.now();
+  const available_slots = result.available_slots.filter((s) => new Date(s).getTime() > now);
+  if (!result.slot_remaining) return { available_slots };
+  const keep = new Set(available_slots);
+  return {
+    available_slots,
+    slot_remaining: Object.fromEntries(Object.entries(result.slot_remaining).filter(([k]) => keep.has(k))),
+  };
+}

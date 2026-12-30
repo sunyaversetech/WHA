@@ -67,7 +67,7 @@ export async function GET(req: NextRequest, { params }: Props) {
         createdAt: -1,
       });
 
-    const review = await Review.find({ business_id: business._id }).sort({
+    const review = await Review.find({ business_id: business._id, hidden: { $ne: true } }).sort({
       createdAt: -1,
     });
 

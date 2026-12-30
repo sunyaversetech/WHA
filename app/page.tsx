@@ -1,14 +1,15 @@
 import { redirect } from "next/navigation";
+import { unstable_cache } from "next/cache";
 import HomePage from "@/components/Site2026/home/HomePage";
 // Old marketing landing page — kept for future reference, not deleted.
 // import LandingPage from "@/components/LandingPage/LandingPage";
-import { buildMetadata } from "@/lib/seo";
+import { buildMetadata, seoCity } from "@/lib/seo";
 import { getBusinessListData } from "@/server/lib/getBusinessListData";
 import { getEventsListData } from "@/server/lib/getEventsListData";
 import { toPlainObject } from "@/lib/serialize";
 
 export const metadata = buildMetadata({
-  title: "What's Happening Australia — Events, Things to Do & Local Businesses",
+  title: "What's Happening Australia — Events & Things to Do",
   description:
     "Things to do in Canberra, Sydney and across Australia: concerts, festivals, Nepali and multicultural community events, local businesses to book, and deals.",
   path: "/",
@@ -29,6 +30,28 @@ const SEARCH_PARAMS = [
   "radius", "swLat", "swLng", "neLat", "neLng", "from", "to", "date", "time",
 ];
 
+const EMPTY = { category: "", search: "", community: "", lat: "", lng: "", radius: "" };
+
+// A database hiccup shouldn't take the home page down: each list falls
+// back to empty, and the page simply leaves those sections out.
+async function loadHomeData(city: string) {
+  const [businessData, eventsData] = await Promise.all([
+    getBusinessListData({ ...EMPTY, service: "", city, swLat: "", swLng: "", neLat: "", neLng: "" }),
+    getEventsListData({ ...EMPTY, city, from: "", to: "" }),
+  ]);
+  return {
+    events: toPlainObject(eventsData.data ?? []),
+    businesses: toPlainObject(businessData.data ?? []),
+  };
+}
+
+// The two list queries are the slow part of this page, and they are the
+// same for every visitor to a given city — so keep the result for five
+// minutes instead of asking the database on every request. A failed load
+// throws, so it is never stored. The page itself stays dynamic (it reads
+// searchParams); only the data is cached.
+const loadHomeDataCached = unstable_cache(loadHomeData, ["home-data"], { revalidate: 300 });
+
 export default async function Home({
   searchParams,
 }: {
@@ -45,21 +68,14 @@ export default async function Home({
   }
 
   const city = one(sp.city);
-  const empty = { category: "", search: "", community: "", lat: "", lng: "", radius: "" };
+  // Only the bare page and the supported cities share a cached copy; any
+  // other ?city= value is loaded directly, so junk values can't fill the cache.
+  const cacheable = !city || seoCity(city) !== null;
+  const { events, businesses } = await (cacheable
+    ? loadHomeDataCached(city.toLowerCase().trim())
+    : loadHomeData(city)
+  ).catch(() => ({ events: [], businesses: [] }));
 
-  // A database hiccup shouldn't take the home page down: each list falls
-  // back to empty, and the page simply leaves those sections out.
-  const [businessData, eventsData] = await Promise.all([
-    getBusinessListData({ ...empty, service: "", city, swLat: "", swLng: "", neLat: "", neLng: "" }).catch(() => ({ data: [] })),
-    getEventsListData({ ...empty, city, from: "", to: "" }).catch(() => ({ data: [] })),
-  ]);
-
-  return (
-    <HomePage
-      city={city}
-      events={toPlainObject(eventsData.data ?? [])}
-      businesses={toPlainObject(businessData.data ?? [])}
-    />
-  );
+  return <HomePage city={city} events={events} businesses={businesses} />;
   // return <LandingPage />;
 }

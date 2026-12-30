@@ -31,6 +31,8 @@ export type ConsoleNavItem = {
   icon: LucideIcon;
   /** No backend yet: the page explains what it will do. */
   soon?: boolean;
+  /** Only for the "super" role; hidden from limited admins (see SuperOnly). */
+  superOnly?: boolean;
   /** Other paths that should highlight this item. */
   also?: string[];
 };
@@ -45,8 +47,8 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
       { key: "verify", label: "Verification", href: "/super-admin/verification", icon: BadgeCheck },
       { key: "businesses", label: "Businesses", href: "/super-admin/businesses", icon: Building2 },
       { key: "customers", label: "Customers", href: "/super-admin/customers", icon: Users, also: ["/super-admin/users"] },
-      { key: "bookings", label: "Bookings & orders", href: "/super-admin/bookings", icon: CalendarRange, soon: true },
-      { key: "disputes", label: "Refunds & disputes", href: "/super-admin/disputes", icon: TriangleAlert, soon: true },
+      { key: "bookings", label: "Bookings & orders", href: "/super-admin/bookings", icon: CalendarRange },
+      { key: "disputes", label: "Refunds & disputes", href: "/super-admin/disputes", icon: TriangleAlert },
     ],
   },
   {
@@ -56,33 +58,33 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
       { key: "events", label: "Events", href: "/super-admin/events", icon: CalendarDays },
       { key: "promos", label: "Promo codes & deals", href: "/super-admin/promos", icon: Tag, also: ["/super-admin/deals"] },
       { key: "taxonomy", label: "Categories & cities", href: "/super-admin/categories", icon: LayoutGrid },
-      { key: "moderation", label: "Reviews & reports", href: "/super-admin/moderation", icon: MessageSquareWarning, soon: true },
+      { key: "moderation", label: "Reviews & reports", href: "/super-admin/moderation", icon: MessageSquareWarning },
       { key: "blog", label: "Blog", href: "/super-admin/blogs", icon: Newspaper },
     ],
   },
   {
     title: "Money",
     items: [
-      { key: "payouts", label: "Payouts", href: "/super-admin/payouts", icon: Wallet, soon: true },
-      { key: "fees", label: "Fees & plans", href: "/super-admin/fees", icon: CircleDollarSign, soon: true },
-      { key: "rewards", label: "Rewards points", href: "/super-admin/rewards", icon: Gift, soon: true },
+      { key: "payouts", label: "Payouts", href: "/super-admin/payouts", icon: Wallet, superOnly: true },
+      { key: "fees", label: "Fees & plans", href: "/super-admin/fees", icon: CircleDollarSign, superOnly: true },
+      { key: "rewards", label: "Rewards points", href: "/super-admin/rewards", icon: Gift, superOnly: true },
     ],
   },
   {
     title: "Insights & growth",
     items: [
-      { key: "reports", label: "Reports", href: "/super-admin/reports", icon: BarChart3, soon: true },
-      { key: "ai", label: "Ask WHA (AI)", href: "/super-admin/ai", icon: Sparkles, soon: true },
-      { key: "campaigns", label: "Notifications & campaigns", href: "/super-admin/campaigns", icon: BellRing, soon: true },
-      { key: "support", label: "Support tickets", href: "/super-admin/support", icon: CircleHelp, soon: true },
+      { key: "reports", label: "Reports", href: "/super-admin/reports", icon: BarChart3 },
+      { key: "ai", label: "Ask WHA (AI)", href: "/super-admin/ai", icon: Sparkles },
+      { key: "campaigns", label: "Notifications & campaigns", href: "/super-admin/campaigns", icon: BellRing },
+      { key: "support", label: "Support tickets", href: "/super-admin/support", icon: CircleHelp },
     ],
   },
   {
     title: "Admin",
     items: [
-      { key: "team", label: "Admin team & roles", href: "/super-admin/team", icon: ShieldHalf, soon: true },
-      { key: "audit", label: "Audit log", href: "/super-admin/audit", icon: ListChecks, soon: true },
-      { key: "settings", label: "Platform settings", href: "/super-admin/settings", icon: Settings, soon: true },
+      { key: "team", label: "Admin team & roles", href: "/super-admin/team", icon: ShieldHalf, superOnly: true },
+      { key: "audit", label: "Audit log", href: "/super-admin/audit", icon: ListChecks },
+      { key: "settings", label: "Platform settings", href: "/super-admin/settings", icon: Settings, superOnly: true },
     ],
   },
 ];

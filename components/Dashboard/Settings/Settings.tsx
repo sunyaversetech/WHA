@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   User,
   Clock,
@@ -79,6 +79,14 @@ type TabId = (typeof TABS)[number]["id"];
 
 export default function Settings() {
   const [active, setActive] = useState<TabId>("profile");
+
+  // The setup checklist links straight to a section: /dashboard/settings?tab=venue.
+  // Read after mount (not with useSearchParams) so the page can stay static.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off sync from the URL after mount
+    if (TABS.some((t) => t.id === wanted)) setActive(wanted as TabId);
+  }, []);
 
   return (
     <div className="min-h-screen max-w-7xl mx-auto">

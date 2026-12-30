@@ -20,8 +20,8 @@ import { attachTicketPoints, holdPoints, pointsSummary, releaseTicketPoints } fr
 // this Stripe library's own default), and tests can point it at a stand-in.
 const stripe = { get paymentIntents() { return getStripe().paymentIntents; } };
 
-const SERVICE_FEE_PER_TICKET = 2.0;
-const SURCHARGE_PERCENT = 0.025;
+export const SERVICE_FEE_PER_TICKET = 2.0;
+export const SURCHARGE_PERCENT = 0.025;
 
 export type CartItemInput = { optionId: string; quantity: number };
 

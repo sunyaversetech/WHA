@@ -1,9 +1,14 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import DisputesAdmin from "@/components/SuperAdmin/Disputes/DisputesAdmin";
 
 export const metadata: Metadata = { title: "Refunds & disputes · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="disputes" />;
+  // Suspense: the screen reads ?case= from the address.
+  return (
+    <Suspense fallback={null}>
+      <DisputesAdmin />
+    </Suspense>
+  );
 }

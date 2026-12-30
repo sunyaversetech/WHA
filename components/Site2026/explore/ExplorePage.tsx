@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import ExploreCard from "../cards/ExploreCard";
 import FiltersDrawer from "./FiltersDrawer";
+import { ExploreGridSkeleton } from "./ExploreSkeleton";
 import { useExploreBusinesses, useExploreDeals, useExploreEvents } from "./data";
 import { ChevronDown, CloseIcon, FiltersIcon } from "../icons";
 import {
@@ -33,7 +34,11 @@ import {
 // Explore (the design's "explore" page): a big "What's on in <city>" title, a
 // sticky glass filter bar (Show tabs, Today / This weekend, Sort, Filters),
 // active-filter chips and the card grid. Everything lives in the URL, so
-// links, the back button and the server prefetch keep working:
+// links, the back button and the server prefetch keep working. Changing a
+// tab or filter updates the URL in place with the History API (which
+// useSearchParams follows) instead of navigating: the page is not fetched
+// from the server again, the lists already in the browser are reused, and a
+// list that does need fetching shows the card skeleton while it loads.
 //   tab=all|events|services  when=today|weekend  category=…  free=1
 //   inapp=1  sort=rec|soon|near|rate  search=…  city=… (lat/lng/radius too)
 // Used by /search (all three), /events (events only) and /deals (deals).
@@ -67,9 +72,11 @@ function dist(x: any): number {
   return typeof x?.distance === "number" ? x.distance : Number.POSITIVE_INFINITY;
 }
 
-export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode }) {
-  const router = useRouter();
+export default function ExplorePage({ mode: pageMode = "search" }: { mode?: ExploreMode }) {
   const pathname = usePathname();
+  // /events only lists events. Picking another tab there moves the URL to
+  // /search in place (see pickLens), and the page then behaves as Explore.
+  const mode: ExploreMode = pageMode === "events" && pathname === "/search" ? "search" : pageMode;
   const sp = useSearchParams();
   const [shown, setShown] = useState(PAGE);
   const [drawer, setDrawer] = useState(false);
@@ -105,7 +112,8 @@ export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode })
     }
     setShown(PAGE);
     const qs = p.toString();
-    router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
+    // No navigation: just the URL. The data hooks read the new parameters.
+    window.history.replaceState(null, "", `${pathname}${qs ? `?${qs}` : ""}`);
   };
 
   const loading =
@@ -188,11 +196,19 @@ export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode })
   ];
   const pickLens = (k: Lens) => {
     if (mode === "events") {
-      // /events only lists events; the other tabs live on /search.
+      if (k === "events") return;
+      // /events only lists events; the other tabs live on /search. Move the
+      // URL there without loading a new page (Back returns to /events).
       const p = new URLSearchParams(sp.toString());
       if (k === "all") p.delete("tab");
       else p.set("tab", k);
-      router.push(`/search?${p.toString()}`);
+      if (k === "services") {
+        p.delete("free");
+        p.delete("when");
+      }
+      setShown(PAGE);
+      const qs = p.toString();
+      window.history.pushState(null, "", `/search${qs ? `?${qs}` : ""}`);
       return;
     }
     setParams({ tab: k === "all" ? null : k, ...(k === "services" ? { free: null, when: null } : {}) });
@@ -309,15 +325,7 @@ export default function ExplorePage({ mode = "search" }: { mode?: ExploreMode })
         )}
 
         {loading ? (
-          <div aria-busy="true" aria-label="Loading results" className="grid grid-cols-[repeat(auto-fill,minmax(min(360px,100%),1fr))] gap-x-7 gap-y-9">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex flex-col gap-3">
-                <div className="s26-sk aspect-[4/3] rounded-[22px]" />
-                <div className="s26-sk h-5 w-[70%] rounded-[10px]" />
-                <div className="s26-sk h-3.5 w-[45%] rounded-[7px]" />
-              </div>
-            ))}
-          </div>
+          <ExploreGridSkeleton />
         ) : items.length === 0 ? (
           <div className="flex flex-col items-start gap-3 rounded-[20px] border border-[#E8EDF5] bg-white px-[22px] py-[18px]">
             <p className="m-0 text-base text-wha-ink-2">
