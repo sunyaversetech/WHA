@@ -11,6 +11,7 @@
 //   node scripts/seed-blogs.js
 //   MONGODB_URL="<connection string>" node scripts/seed-blogs.js --apply
 //   MONGODB_URL="<connection string>" node scripts/seed-blogs.js --apply --author someone@example.com
+//   node scripts/seed-blogs.js --apply --only some-post-slug
 //
 // --apply reads MONGODB_URL from the environment, or from .env if not set
 // (the value is never printed). Refuses any database other than wha_test
@@ -144,7 +145,12 @@ async function resolveAuthor(db) {
 
 async function main() {
   const siteUrl = readConst("lib/seo.ts", "SITE_URL").replace(/\/$/, "");
-  const posts = loadPosts();
+  // --only <slug>[,<slug>] seeds just those posts (all are still validated).
+  const only = (argValue("--only") || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const allPosts = loadPosts();
+  const posts = only.length ? allPosts.filter((p) => only.includes(p.meta.slug)) : allPosts;
+  const missing = only.filter((slug) => !allPosts.some((p) => p.meta.slug === slug));
+  if (missing.length) throw new Error(`--only: no post with slug ${missing.join(", ")}`);
 
   console.log(`${posts.length} posts in scripts/blog-posts (status on insert: draft)\n`);
   let invalid = 0;
