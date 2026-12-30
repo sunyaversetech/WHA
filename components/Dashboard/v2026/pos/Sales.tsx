@@ -6,8 +6,8 @@ import { parseMoney } from "@/lib/pos/totals";
 import type { Tone } from "../format";
 import { dayLabel } from "../format";
 import { Btn, ChipChoice, Drawer, ModeBox, Notice, Pill, RowSkeleton, StatGrid, StatTile, TableCard, td, th, theadRow, tr } from "../ui";
-import { type PosOrderView, usePosDay, useRefund } from "./api";
-import { cash, Field, METHOD_LABEL, MoneyField } from "./parts";
+import { type PosOrderView, usePosCatalog, usePosDay, useRefund } from "./api";
+import { cash, Check, Field, METHOD_LABEL, MoneyField } from "./parts";
 import { Receipt } from "./Receipt";
 
 const STATUS: Record<PosOrderView["status"], [string, Tone]> = {
@@ -92,6 +92,11 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
   const [method, setMethod] = useState<"cash" | "external_card">(o.payments[0]?.method ?? "cash");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [returned, setReturned] = useState<Record<string, number>>({});
+  const catalog = usePosCatalog().data;
+  // Only products whose stock is tracked, and that haven't all come back.
+  const returnable = o.products.filter((p) => p.quantity > p.restocked && catalog?.products.some((c) => c.id === p.product_id && c.stock != null));
+  const restock = returnable.filter((p) => returned[p.product_id]).map((p) => ({ product_id: p.product_id, quantity: returned[p.product_id] }));
   const left = o.paid_cents - o.refunded_cents;
   const cents = amount.trim() ? parseMoney(amount) : left;
   const problem = cents == null || cents === 0 ? "Enter an amount, like 12.50" : cents > left ? `Up to ${cash(left)} can be refunded` : null;
@@ -112,7 +117,7 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
               disabled={!!problem || refund.isPending}
               onClick={() =>
                 refund.mutate(
-                  { key: refundKey, amount_cents: cents!, method, reason: reason.trim() || undefined },
+                  { key: refundKey, amount_cents: cents!, method, reason: reason.trim() || undefined, restock: restock.length ? restock : undefined },
                   {
                     onSuccess: (next) => {
                       onChange(next);
@@ -120,6 +125,7 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
                       setRefundKey(uuid());
                       setAmount("");
                       setReason("");
+                      setReturned({});
                     },
                   },
                 )
@@ -150,6 +156,29 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
           />
           <MoneyField label="Amount" value={amount} placeholder={(left / 100).toFixed(2)} onChange={(e) => setAmount(e.target.value)} error={problem} hint={`Leave empty to refund everything left: ${cash(left)}.`} />
           <Field label="Reason (optional)" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+          {returnable.map((p) => {
+            const max = p.quantity - p.restocked;
+            const n = returned[p.product_id] ?? 0;
+            const set = (v: number) => setReturned({ ...returned, [p.product_id]: v });
+            return (
+              <div key={p.product_id} className="flex flex-wrap items-center gap-3">
+                <Check label={`Put ${p.name} back in stock`} checked={n > 0} onChange={(on) => set(on ? max : 0)} />
+                {n > 0 && max > 1 ? (
+                  <select
+                    aria-label={`How many ${p.name} came back`}
+                    value={n}
+                    onChange={(e) => set(Number(e.target.value))}
+                    className="h-9 rounded-xl border-[1.5px] border-wha-line bg-white px-2 text-sm text-wha-navy">
+                    {Array.from({ length: max }, (_, i) => (
+                      <option key={i} value={i + 1}>
+                        {i + 1} of {max}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+            );
+          })}
         </ModeBox>
       ) : null}
       <Receipt order={o} />

@@ -59,3 +59,13 @@ export function Row({ k, v, strong }: { k: React.ReactNode; v: React.ReactNode; 
     </div>
   );
 }
+
+/** How many are on hand, for tiles and tables. */
+export function stockNote(p: { stock: number | null; low_stock_at: number | null }): { text: string; tone: "grey" | "amber" | "red" } | null {
+  if (p.stock == null) return null;
+  if (p.stock <= 0) return { text: p.stock < 0 ? `Out of stock (${p.stock})` : "Out of stock", tone: "red" };
+  return { text: `${p.stock} in stock`, tone: p.low_stock_at != null && p.stock <= p.low_stock_at ? "amber" : "grey" };
+}
+
+/** "12" as 12; null when it isn't a whole number. */
+export const parseCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null);

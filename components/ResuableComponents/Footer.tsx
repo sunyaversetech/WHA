@@ -50,6 +50,7 @@ export default function Footer() {
     pathname.startsWith("/auth") ||
     pathname.startsWith("/business/new") ||
     pathname.startsWith("/embed/") ||
+    pathname.startsWith("/pos/") ||
     pathname.startsWith("/site/") ||
     pathname.startsWith("/super-admin")
   )

@@ -191,9 +191,13 @@ export default function MyBusinesses() {
                         className={quietBtn}>
                         {switching === b.id ? "Opening…" : needsSetup(b) ? "Finish setup" : "Open dashboard"}
                       </button>
+                    ) : b.role === "staff" && !b.blocked ? (
+                      <Link href={`/pos/${b.id}`} className={quietBtn}>
+                        Open register
+                      </Link>
                     ) : (
                       <span className="text-[13px] text-wha-muted">
-                        {b.blocked ? "Contact WHA support" : "Managed in the WHA app"}
+                        Contact WHA support
                       </span>
                     )}
                   </li>

@@ -9,6 +9,9 @@ import type { AuthUser } from "./authUser";
 import { bizLookups, businessTz } from "./bizBookings";
 import { bookingRef } from "./bookingTerms";
 import { addDays, dayStart, fmtTime, localDate } from "./feedTime";
+import { bad, fail, isCents, isId, KEY, MAX_STOCK, personName, productItem, text, type PosFail } from "./posCommon";
+import { openShiftId } from "./posShifts";
+import { moveOrderStock } from "./posStock";
 import { cashDue, posTotals, refundGst, roundCash, toCents, type PosDiscount } from "@/lib/pos/totals";
 
 // The register (/dashboard/pos): sales taken in person. The business gets this
@@ -17,19 +20,8 @@ import { cashDue, posTotals, refundGst, roundCash, toCents, type PosDiscount } f
 // `pos_order_id` only: its `payment` and `payment_status`, which payouts read,
 // stay as they are.
 
-export type PosFail = { ok: false; status: number; code: string; message: string; field?: string };
-const fail = (status: number, code: string, message: string, field?: string): PosFail => ({ ok: false, status, code, message, field });
-const bad = (field: string, message: string) => fail(400, "VALIDATION_ERROR", message, field);
-
 const MAX_LINES = 100;
 const MAX_QTY = 999;
-const MAX_UNIT = 10_000_000; // A$100,000
-const KEY = /^[A-Za-z0-9-]{16,64}$/;
-
-const isId = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{24}$/i.test(v);
-const isCents = (v: unknown, max = MAX_UNIT): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
-const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const personName = (p: AuthUser) => p.name || [p.first_name, p.last_name].filter(Boolean).join(" ") || p.email;
 
 export const canManagePos = (role: MemberRole) => role === "owner" || role === "admin";
 
@@ -38,14 +30,6 @@ export const canManagePos = (role: MemberRole) => role === "owner" || role === "
 /** "From" and "Custom" services have no set price: the seller enters it. */
 const openPrice = (s: any) => s.price_type === "From" || s.price_type === "Custom";
 const servicePrice = (s: any) => (s.price_type === "Free" ? 0 : toCents(s.base_price));
-
-export const productItem = (p: any) => ({
-  id: String(p._id),
-  name: p.name as string,
-  category: (p.category ?? "") as string,
-  price_cents: p.price_cents as number,
-  gst_free: !!p.gst_free,
-});
 
 export async function posCatalog(business: any, role: MemberRole) {
   const id = String(business._id);
@@ -87,6 +71,20 @@ export function parseProduct(body: any, partial: boolean): { ok: true; set: Reco
   if (body.gst_free !== undefined) {
     if (typeof body.gst_free !== "boolean") return bad("gst_free", "gst_free must be true or false");
     set.gst_free = body.gst_free;
+  }
+  const count = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_STOCK;
+  if (body.low_stock_at !== undefined) {
+    if (body.low_stock_at !== null && !count(body.low_stock_at)) return bad("low_stock_at", "Enter a whole number");
+    set.low_stock_at = body.low_stock_at;
+  }
+  // Stock is set here only for a new product, or to stop tracking it; other changes are stock moves.
+  if (!partial && body.stock != null) {
+    if (!count(body.stock)) return bad("stock", "Enter a whole number");
+    set.stock = body.stock;
+  }
+  if (partial && body.track_stock !== undefined) {
+    if (body.track_stock !== false) return bad("track_stock", "Count the product to start tracking it");
+    set.stock = null;
   }
   if (!Object.keys(set).length) return bad("body", "Nothing to change");
   return { ok: true, set };
@@ -258,8 +256,9 @@ export async function createSale(business: any, role: MemberRole, person: AuthUs
       return fail(409, "BOOKING_CHANGED", "This booking has just changed or been paid. Refresh and check it.", "lines");
     }
   }
+  let order: any;
   try {
-    const order = await PosOrder.create({
+    order = await PosOrder.create({
       _id: orderId,
       business_id: businessId,
       number: await nextCount(`pos_order:${businessId}`),
@@ -274,6 +273,7 @@ export async function createSale(business: any, role: MemberRole, person: AuthUs
       gst_cents: t.gst_cents,
       payments: pay.payments,
       booking_id: booking?._id ?? null,
+      shift_id: await openShiftId(businessId),
       customer_name: text(body.customer_name, 80) || null,
       sold_by_id: person.id,
       sold_by_name: personName(person),
@@ -285,7 +285,6 @@ export async function createSale(business: any, role: MemberRole, person: AuthUs
         gst_registered: !!business.gst_registered,
       },
     });
-    return { ok: true, order: order.toObject(), created: true };
   } catch (err: any) {
     if (booking) await Booking.updateOne({ _id: booking._id, pos_order_id: orderId }, { $unset: { pos_order_id: "" } });
     if (err?.code === 11000) {
@@ -294,6 +293,8 @@ export async function createSale(business: any, role: MemberRole, person: AuthUs
     }
     throw err;
   }
+  await moveOrderStock(businessId, "sale", `sale:${orderId}`, orderId, soldProducts(read.lines), person);
+  return { ok: true, order: order.toObject(), created: true };
 }
 
 // ── Refunds ─────────────────────────────────────────────────────────────────
@@ -301,7 +302,33 @@ export async function createSale(business: any, role: MemberRole, person: AuthUs
 export const findOrder = (businessId: string, orderId: string) =>
   isId(orderId) ? PosOrder.findOne({ _id: orderId, business_id: businessId }).lean<any>() : Promise.resolve(null);
 
-/** Record money given back: { key, amount_cents, method, reason? }. Up to what was paid, in total. */
+type Counted = { product_id: string; quantity: number };
+
+/** Quantities added up by product. */
+function addUp(items: Counted[]): Counted[] {
+  const by = new Map<string, number>();
+  for (const i of items) by.set(i.product_id, (by.get(i.product_id) ?? 0) + i.quantity);
+  return [...by].map(([product_id, quantity]) => ({ product_id, quantity }));
+}
+const soldProducts = (lines: any[]) => addUp(lines.filter((l) => l.kind === "product" && l.ref_id).map((l) => ({ product_id: String(l.ref_id), quantity: l.quantity })));
+const restockedProducts = (o: any) => addUp((o.refunds as any[]).flatMap((r) => (r.restocked ?? []).map((x: any) => ({ product_id: String(x.product_id), quantity: x.quantity }))));
+
+/** Products coming back with a refund: never more than were sold, less any already returned. */
+function readRestock(o: any, raw: unknown): { ok: true; items: Counted[] } | PosFail {
+  if (raw == null) return { ok: true, items: [] };
+  if (!Array.isArray(raw) || raw.length > MAX_LINES || raw.some((r) => !isId(r?.product_id) || !Number.isInteger(r.quantity) || r.quantity < 1)) return bad("restock", "Check the items going back in stock");
+  const items = addUp(raw.map((r) => ({ product_id: r.product_id.toLowerCase(), quantity: r.quantity })));
+  const of = (xs: Counted[], id: string) => xs.find((x) => x.product_id === id)?.quantity ?? 0;
+  const sold = soldProducts(o.lines);
+  const back = restockedProducts(o);
+  if (items.some((i) => i.quantity > of(sold, i.product_id) - of(back, i.product_id))) return fail(409, "RESTOCK_TOO_MANY", "That's more than was sold.", "restock");
+  return { ok: true, items };
+}
+
+/**
+ * Record money given back: { key, amount_cents, method, reason?, restock? }. Up
+ * to what was paid, in total. `restock` is [{ product_id, quantity }] to put back.
+ */
 export async function refundSale(businessId: string, orderId: string, person: AuthUser, body: any, now = new Date()): Promise<{ ok: true; order: any } | PosFail> {
   if (!body || typeof body !== "object") return bad("body", "Send a JSON body");
   if (typeof body.key !== "string" || !KEY.test(body.key)) return bad("key", "key is required");
@@ -313,6 +340,8 @@ export async function refundSale(businessId: string, orderId: string, person: Au
   if (o.refunds.some((r: any) => r.key === body.key)) return { ok: true, order: o };
   const left = o.paid_cents - o.refunded_cents;
   if (amount > left) return fail(409, "REFUND_TOO_LARGE", "That's more than is left to refund on this sale.", "amount_cents");
+  const restock = readRestock(o, body.restock);
+  if (!restock.ok) return restock;
   const refunded = o.refunded_cents + amount;
   const full = refunded === o.paid_cents;
   const updated = await PosOrder.findOneAndUpdate(
@@ -327,6 +356,8 @@ export async function refundSale(businessId: string, orderId: string, person: Au
           paid_out_cents: body.method === "cash" ? roundCash(amount) : amount,
           gst_cents: refundGst(o.gst_cents, o.paid_cents, o.refunded_cents, amount),
           reason: text(body.reason, 200) || null,
+          shift_id: await openShiftId(businessId),
+          restocked: restock.items,
           by_id: person.id,
           by_name: personName(person),
           at: now,
@@ -340,6 +371,7 @@ export async function refundSale(businessId: string, orderId: string, person: Au
     if (fresh?.refunds.some((r: any) => r.key === body.key)) return { ok: true, order: fresh };
     return fail(409, "ORDER_CHANGED", "This sale has just changed. Refresh and try again.");
   }
+  await moveOrderStock(businessId, "refund", `refund:${body.key}`, o._id, restock.items, person);
   // Fully refunded: the booking can be paid for again.
   if (full && o.booking_id) await Booking.updateOne({ _id: o.booking_id, pos_order_id: o._id }, { $unset: { pos_order_id: "" } });
   return { ok: true, order: updated };
@@ -349,6 +381,7 @@ export async function refundSale(businessId: string, orderId: string, person: Au
 
 export function orderView(o: any, tz: string) {
   const at = new Date(o.created_at);
+  const back = restockedProducts(o);
   return {
     id: String(o._id),
     number: o.number as number,
@@ -357,6 +390,12 @@ export function orderView(o: any, tz: string) {
     date: localDate(at, tz),
     time_text: fmtTime(at, tz),
     lines: (o.lines as any[]).map((l: any) => ({ kind: l.kind as string, name: l.name as string, unit_cents: l.unit_cents as number, quantity: l.quantity as number, gst_free: !!l.gst_free })),
+    /** What was sold from the products list, and how many of each have come back. */
+    products: soldProducts(o.lines).map((p) => ({
+      ...p,
+      name: (o.lines as any[]).find((l) => String(l.ref_id) === p.product_id)!.name as string,
+      restocked: back.find((b) => b.product_id === p.product_id)?.quantity ?? 0,
+    })),
     subtotal_cents: o.subtotal_cents as number,
     discount_cents: o.discount_cents as number,
     total_cents: o.total_cents as number,

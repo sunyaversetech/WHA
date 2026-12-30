@@ -49,6 +49,10 @@ const RefundSchema = new Schema(
     paid_out_cents: { type: Number, required: true, min: 0 },
     gst_cents: { type: Number, default: 0 },
     reason: { type: String, default: null, maxlength: 200 },
+    /** The shift whose drawer it came out of; null when none was open. */
+    shift_id: { type: Schema.Types.ObjectId, ref: "PosShift", default: null },
+    /** Products put back in stock. */
+    restocked: { type: [new Schema({ product_id: Schema.Types.ObjectId, quantity: Number }, { _id: false })], default: [] },
     by_id: { type: Schema.Types.ObjectId, ref: "User" },
     by_name: { type: String },
     at: { type: Date, required: true },
@@ -81,6 +85,8 @@ const PosOrderSchema = new Schema(
     refunds: { type: [RefundSchema], default: [] },
     refunded_cents: { type: Number, default: 0 },
     booking_id: { type: Schema.Types.ObjectId, ref: "Booking", default: null },
+    /** The shift open when it was sold; null when none was. */
+    shift_id: { type: Schema.Types.ObjectId, ref: "PosShift", default: null },
     customer_name: { type: String, default: null, maxlength: 80 },
     sold_by_id: { type: Schema.Types.ObjectId, ref: "User", required: true },
     sold_by_name: { type: String },
@@ -97,6 +103,8 @@ PosOrderSchema.index({ business_id: 1, idempotency_key: 1 }, { unique: true });
 PosOrderSchema.index({ business_id: 1, number: 1 }, { unique: true });
 PosOrderSchema.index({ business_id: 1, created_at: -1 });
 PosOrderSchema.index({ business_id: 1, "refunds.at": 1 });
+PosOrderSchema.index({ business_id: 1, shift_id: 1 });
+PosOrderSchema.index({ business_id: 1, "refunds.shift_id": 1 });
 
 const PosOrder = mongoose.models.PosOrder || mongoose.model("PosOrder", PosOrderSchema);
 export default PosOrder;
