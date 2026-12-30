@@ -155,6 +155,11 @@ const BusinessSchema = new Schema(
     },
     gst_registered: { type: Boolean, default: false },
 
+    // ---- Website widget (/embed/:slug): the websites allowed to show it ----
+    embed: {
+      allowed_domains: { type: [String], default: undefined },
+    },
+
     // ---- Cached for the What's On feed (refreshed from reviews) ----
     rating_avg: { type: Number, default: null },
     review_count: { type: Number, default: 0 },

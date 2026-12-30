@@ -8,7 +8,8 @@ import SiteBanner from "@/components/Site2026/SiteBanner";
 const NavbarProvider = () => {
   const pathname = usePathname();
   // The sign-in pages and the full-screen add-a-business form have their own top bar.
-  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new")) return null;
+  // The booking widget (/embed) is shown inside other websites: no site chrome.
+  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new") || pathname.startsWith("/embed/")) return null;
 
   return (
     <>

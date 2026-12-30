@@ -34,15 +34,27 @@ const nextConfig: NextConfig = {
   // Baseline security headers for every response. HSTS is already added by
   // the host. No Content-Security-Policy here: Stripe, maps and the image
   // hosts would each need allowing, and a wrong policy breaks checkout.
+  //
+  // The booking widget (/embed/:slug) is the one page other websites may put
+  // in a frame, so it is left out of X-Frame-Options. Which websites may do
+  // so is set per business by proxy.ts (frame-ancestors).
   async headers() {
     return [
       {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
+      },
+      {
+        source: "/((?!embed/).*)",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
+      {
+        // The loader script other websites include: short cache, so a fix reaches them within the hour.
+        source: "/embed.js",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
       },
     ];
   },

@@ -467,6 +467,30 @@ export function usePayoutSetupLink() {
   });
 }
 
+// ---------------------------------------------------------------- website widget
+
+export type EmbedSettings = { slug: string; bookable: boolean; allowed_domains: string[]; max_domains: number };
+
+/** The booking widget for the business's own website (owners and admins). */
+export function useEmbedSettings() {
+  const id = useBizId();
+  return useQuery({
+    queryKey: [KEY, "embed", id],
+    queryFn: () => mobile<EmbedSettings>(`${base(id!)}/embed`),
+    enabled: !!id,
+  });
+}
+
+export function useSaveEmbedDomains() {
+  const id = useBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (allowed_domains: string[]) =>
+      mobile<EmbedSettings>(`${base(id!)}/embed`, { method: "PUT", body: JSON.stringify({ allowed_domains }) }),
+    onSuccess: (data) => qc.setQueryData([KEY, "embed", id], data),
+  });
+}
+
 export function useStripeDashboardLink() {
   const id = useBizId();
   return useMutation({

@@ -100,7 +100,7 @@ export default function BottomNav() {
 
   const links = NAV_LINKS(!!session);
 
-  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new")) return null;
+  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new") || pathname.startsWith("/embed/")) return null;
   // Business accounts already have an always-visible icon-rail nav on
   // /dashboard routes; a second, customer-oriented bottom bar would
   // overlap it and confuse the business-specific nav.

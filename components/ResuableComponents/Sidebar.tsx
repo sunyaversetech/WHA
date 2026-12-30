@@ -9,6 +9,7 @@ import { useSession } from "next-auth/react";
 import {
   BarChart3,
   CalendarDays,
+  Code2,
   Home,
   LayoutGrid,
   List,
@@ -55,6 +56,7 @@ export const BIZ_NAV: NavItem[] = [
   { key: "reviews", label: "Reviews", href: "/dashboard/reviews", icon: Star },
   { key: "reports", label: "Reports", href: "/dashboard/reports", icon: BarChart3 },
   { key: "payouts", label: "Payouts", href: "/dashboard/payouts", icon: Wallet },
+  { key: "widget", label: "Website widget", href: "/dashboard/widget", icon: Code2 },
   { key: "settings", label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 

@@ -49,6 +49,7 @@ export default function Footer() {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/auth") ||
     pathname.startsWith("/business/new") ||
+    pathname.startsWith("/embed/") ||
     pathname.startsWith("/super-admin")
   )
     return null;

@@ -51,8 +51,59 @@ function getClientIp(request: NextRequest): string {
   );
 }
 
+// ---- The booking widget (/embed/:slug) ----
+// Other websites show it in a frame. Each business lists the websites allowed
+// to (dashboard → Website widget); the browser enforces that list through
+// frame-ancestors. The list is read from /api/embed/frame-policy and kept in
+// Redis for a few minutes. If it can't be read, any website may frame the
+// page, and the widget's own check (components/Embed) still refuses to take
+// a booking for a website that isn't on the list.
+const FRAME_POLICY_SECONDS = 300;
+
+function frameAncestorsFor(domains: string[]): string {
+  const sources = ["'self'"];
+  for (const d of domains) {
+    if (d === "localhost") sources.push("http://localhost:*", "http://127.0.0.1:*");
+    else if (/^[a-z0-9.-]+$/.test(d)) sources.push(`https://${d}`, `https://www.${d}`);
+  }
+  return `frame-ancestors ${sources.join(" ")}`;
+}
+
+async function embedFramePolicy(request: NextRequest, slug: string): Promise<string> {
+  const hasRedis = !!process.env.UPSTASH_REDIS_REST_URL && !!process.env.UPSTASH_REDIS_REST_TOKEN;
+  const cacheKey = `embed:frame:${slug.toLowerCase()}`;
+  try {
+    if (hasRedis) {
+      const kept = await redisClient.get<string[]>(cacheKey);
+      if (Array.isArray(kept)) return frameAncestorsFor(kept);
+    }
+    const url = new URL("/api/embed/frame-policy", request.url);
+    url.searchParams.set("slug", slug);
+    const res = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
+    if (!res.ok) return "frame-ancestors *";
+    const json = (await res.json()) as { domains?: unknown };
+    const domains = Array.isArray(json.domains) ? json.domains.filter((d): d is string => typeof d === "string") : [];
+    if (hasRedis) await redisClient.set(cacheKey, domains, { ex: FRAME_POLICY_SECONDS }).catch(() => null);
+    return frameAncestorsFor(domains);
+  } catch {
+    return "frame-ancestors *";
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const origin = request.headers.get("origin");
+  if (request.nextUrl.pathname.startsWith("/embed/")) {
+    let slug = request.nextUrl.pathname.split("/")[2] ?? "";
+    try {
+      slug = decodeURIComponent(slug);
+    } catch {
+      slug = "";
+    }
+    const res = NextResponse.next();
+    res.headers.set("Content-Security-Policy", slug ? await embedFramePolicy(request, slug) : "frame-ancestors 'self'");
+    res.headers.set("X-Robots-Tag", "noindex");
+    return res;
+  }
   // Browser preflight: answer it here, before rate limiting or the route.
   if (request.method === "OPTIONS" && request.nextUrl.pathname.startsWith("/api")) {
     return withCors(new NextResponse(null, { status: 204 }), origin);
@@ -110,5 +161,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*"],
+  matcher: ["/api/:path*", "/embed/:path*"],
 };
