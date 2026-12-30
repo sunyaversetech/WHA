@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
         hostname: "images.pexels.com",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "whaustralia.com",
+        pathname: "/**",
+      },
     ],
   },
   // Baseline security headers for every response. HSTS is already added by

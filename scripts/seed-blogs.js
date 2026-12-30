@@ -205,7 +205,9 @@ async function main() {
         slug: meta.slug,
         excerpt: meta.excerpt,
         content,
-        coverImage: meta.coverImage.startsWith("/") ? `${siteUrl}${meta.coverImage}` : meta.coverImage,
+        // Site-relative covers stay relative: next/image only loads absolute
+        // URLs from hosts allowed in next.config.ts, and pages resolve "/…" themselves.
+        coverImage: meta.coverImage,
         category: meta.category,
         tags: meta.tags,
         status: "draft",
