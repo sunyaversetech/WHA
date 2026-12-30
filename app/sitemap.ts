@@ -37,10 +37,19 @@ const STATIC_ROUTES = [
 // is stored in going forward (see lib/event-date.ts) — a plain string
 // comparison against that format sorts correctly without reparsing dates.
 // Absolute http(s) image URLs only — sitemap <image:loc> must be a full URL.
+// Next writes image URLs into the XML as-is, so a query string's "&" must be
+// escaped here or the whole sitemap is invalid XML (Search Console rejects it).
+function xmlSafe(url: string): string {
+  return url
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function imagesOf(url: unknown): { images?: string[] } {
   if (typeof url !== "string") return {};
-  if (url.startsWith("/")) return { images: [`${SITE_URL}${url}`] };
-  return /^https?:\/\//.test(url) ? { images: [url] } : {};
+  if (url.startsWith("/")) return { images: [xmlSafe(`${SITE_URL}${url}`)] };
+  return /^https?:\/\//.test(url) ? { images: [xmlSafe(url)] } : {};
 }
 
 function todaySydney(): string {
