@@ -78,7 +78,9 @@ export function bizBookingItem(b: any, l: BizLookups, tz: string, nextId: string
       status: b.payment_status,
       // In the app: the price paid there (after the deal; points count, WHA pays for them).
       paid_in_app: b.payment ? b.payment.pay_now ?? 0 : 0,
-      due_at_venue: b.payment ? b.payment.due_at_venue ?? 0 : b.total_price,
+      due_at_venue: b.pos_order_id ? 0 : b.payment ? b.payment.due_at_venue ?? 0 : b.total_price,
+      // Collected at the register (/dashboard/pos).
+      paid_at_register: !!b.pos_order_id,
       refunded: b.payment?.refunded_amount ?? 0,
       deal: b.payment?.promo_code ? { code: b.payment.promo_code, discount: b.payment.promo_discount ?? 0 } : null,
     },

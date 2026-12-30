@@ -15,6 +15,7 @@ const PROTECTED_PATHS = [
   "/dashboard/reviews",
   "/dashboard/reports",
   "/dashboard/payouts",
+  "/dashboard/pos",
 ];
 
 export default function DashboardLayoutContent({

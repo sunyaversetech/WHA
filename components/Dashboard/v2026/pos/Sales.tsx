@@ -1,0 +1,158 @@
+"use client";
+// A day's register sales, with receipts and refunds.
+import { useCallback, useState } from "react";
+import { v4 as uuid } from "uuid";
+import { parseMoney } from "@/lib/pos/totals";
+import type { Tone } from "../format";
+import { dayLabel } from "../format";
+import { Btn, ChipChoice, Drawer, ModeBox, Notice, Pill, RowSkeleton, StatGrid, StatTile, TableCard, td, th, theadRow, tr } from "../ui";
+import { type PosOrderView, usePosDay, useRefund } from "./api";
+import { cash, Field, METHOD_LABEL, MoneyField } from "./parts";
+import { Receipt } from "./Receipt";
+
+const STATUS: Record<PosOrderView["status"], [string, Tone]> = {
+  paid: ["Paid", "green"],
+  partially_refunded: ["Part refunded", "amber"],
+  refunded: ["Refunded", "grey"],
+};
+
+export function Sales({ canManage, active }: { canManage: boolean; active: boolean }) {
+  const [date, setDate] = useState<string | null>(null);
+  const [open, setOpen] = useState<PosOrderView | null>(null);
+  const { data, isLoading, error } = usePosDay(date, active);
+  const close = useCallback(() => setOpen(null), []);
+  const s = data?.summary;
+  return (
+    <div className="flex flex-col gap-5">
+      <Field
+        className="w-full sm:w-[220px]"
+        label="Day"
+        type="date"
+        value={date ?? data?.date ?? ""}
+        max={data?.today}
+        onChange={(e) => setDate(e.target.value || null)}
+      />
+      <StatGrid>
+        <StatTile k="Taken" loading={isLoading} v={cash(s?.taken_cents ?? 0)} sub={`${s?.sales ?? 0} ${s?.sales === 1 ? "sale" : "sales"}`} />
+        <StatTile k="Refunded" loading={isLoading} v={cash(s?.refunded_cents ?? 0)} sub="Given back this day" />
+        <StatTile k="Cash" loading={isLoading} v={cash(s?.cash_cents ?? 0)} sub="After refunds" />
+        <StatTile k="Card" loading={isLoading} v={cash(s?.card_cents ?? 0)} sub="On your terminal, after refunds" />
+      </StatGrid>
+      <TableCard
+        label="Sales"
+        empty={error ? `We couldn’t load sales. ${error.message}` : !isLoading && !data?.items.length ? `No sales on ${data ? dayLabel(data.date) : "this day"}.` : undefined}>
+        <thead>
+          <tr className={theadRow}>
+            <th className={th}>Sale</th>
+            <th className={th}>Time</th>
+            <th className={th}>Items</th>
+            <th className={th}>Paid by</th>
+            <th className={th}>Sold by</th>
+            <th className={`${th} text-right`}>Total</th>
+            <th className={th}>Status</th>
+            <th className={th}>
+              <span className="sr-only">Open</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {isLoading ? (
+            <RowSkeleton cols={8} />
+          ) : (
+            data?.items.map((o) => (
+              <tr key={o.id} className={tr}>
+                <td className={`${td} font-semibold text-wha-navy`}>#{o.number}</td>
+                <td className={td}>{o.time_text}</td>
+                <td className={`${td} max-w-[260px] truncate`}>{o.lines.map((l) => (l.quantity > 1 ? `${l.quantity} × ${l.name}` : l.name)).join(", ")}</td>
+                <td className={td}>{[...new Set(o.payments.map((p) => METHOD_LABEL[p.method]))].join(" + ") || "—"}</td>
+                <td className={td}>{o.sold_by_name ?? "—"}</td>
+                <td className={`${td} text-right tabular-nums`}>{cash(o.paid_cents)}</td>
+                <td className={td}>
+                  <Pill tone={STATUS[o.status][1]}>{STATUS[o.status][0]}</Pill>
+                </td>
+                <td className={`${td} text-right`}>
+                  <Btn size="sm" onClick={() => setOpen(o)} aria-label={`Open sale ${o.number}`}>
+                    View
+                  </Btn>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </TableCard>
+      {open ? <SaleDrawer key={open.id} sale={open} canManage={canManage} onChange={setOpen} onClose={close} /> : null}
+    </div>
+  );
+}
+
+function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderView; canManage: boolean; onChange: (o: PosOrderView) => void; onClose: () => void }) {
+  const refund = useRefund(o.id);
+  const [refunding, setRefunding] = useState(false);
+  const [refundKey, setRefundKey] = useState(() => uuid());
+  const [method, setMethod] = useState<"cash" | "external_card">(o.payments[0]?.method ?? "cash");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const left = o.paid_cents - o.refunded_cents;
+  const cents = amount.trim() ? parseMoney(amount) : left;
+  const problem = cents == null || cents === 0 ? "Enter an amount, like 12.50" : cents > left ? `Up to ${cash(left)} can be refunded` : null;
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title={`Sale #${o.number}`}
+      pill={<Pill tone={STATUS[o.status][1]}>{STATUS[o.status][0]}</Pill>}
+      subs={[`${dayLabel(o.date)} · ${o.time_text}${o.sold_by_name ? ` · sold by ${o.sold_by_name}` : ""}`]}
+      footer={
+        refunding ? (
+          <>
+            <Btn onClick={() => setRefunding(false)}>Back</Btn>
+            <Btn
+              variant="danger"
+              disabled={!!problem || refund.isPending}
+              onClick={() =>
+                refund.mutate(
+                  { key: refundKey, amount_cents: cents!, method, reason: reason.trim() || undefined },
+                  {
+                    onSuccess: (next) => {
+                      onChange(next);
+                      setRefunding(false);
+                      setRefundKey(uuid());
+                      setAmount("");
+                      setReason("");
+                    },
+                  },
+                )
+              }>
+              {refund.isPending ? "Saving…" : `Record ${problem ? "" : `${cash(cents!)} `}refund`}
+            </Btn>
+          </>
+        ) : (
+          <>
+            {canManage && left > 0 ? <Btn onClick={() => setRefunding(true)}>Refund</Btn> : null}
+            <Btn variant="primary" onClick={onClose}>
+              Done
+            </Btn>
+          </>
+        )
+      }>
+      {refund.isError ? <Notice tone="red">{refund.error.message}</Notice> : null}
+      {refunding ? (
+        <ModeBox title="Refund this sale" hint="This records the refund. Hand back the cash, or refund the card on your own terminal, yourself.">
+          <ChipChoice
+            label="Refund by"
+            value={method}
+            onChange={setMethod}
+            options={[
+              { value: "cash", label: "Cash" },
+              { value: "external_card", label: "Card on your terminal" },
+            ]}
+          />
+          <MoneyField label="Amount" value={amount} placeholder={(left / 100).toFixed(2)} onChange={(e) => setAmount(e.target.value)} error={problem} hint={`Leave empty to refund everything left: ${cash(left)}.`} />
+          <Field label="Reason (optional)" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </ModeBox>
+      ) : null}
+      <Receipt order={o} />
+    </Drawer>
+  );
+}
