@@ -6,87 +6,25 @@ import Image from "next/image";
 import EmbedBooking from "@/components/Embed/EmbedBooking";
 import EmbedShell from "@/components/Embed/EmbedShell";
 import { SITE_URL } from "@/lib/seo";
-import { fill, type FillContext } from "@/lib/site/doc";
-import type { Section } from "@/lib/site/sections";
-import type { SiteTheme } from "@/lib/site/theme";
+import { fill } from "@/lib/site/doc";
 import { HeroCarousel, HeroVideo, SnapRow } from "./HeroMedia";
 import { DAY_ORDER, durationLabel, instagramUrl, mapsUrl, priceLabel, telHref, timeLabel, usableImages } from "./format";
-import type { SiteData } from "./types";
+import { BookLink, Empty, Eyebrow, Heading, Paragraphs, Stars, list, str, t, type Ctx, type Props } from "./parts";
+import { plain, rich } from "./rich";
+import {
+  AboutOverlap,
+  ContactCards,
+  CtaPremium,
+  FaqSplit,
+  GalleryBento,
+  HeroPremium,
+  HoursSplit,
+  ReviewsFeatured,
+  ServicesIndex,
+  TeamPortraits,
+} from "./SitePremium";
 
-export type Ctx = {
-  data: SiteData;
-  theme: SiteTheme;
-  fillCtx: FillContext;
-  preview: boolean;
-  /** Where "Book now" buttons go. */
-  bookHref: string;
-  bookExternal: boolean;
-  /** Anchor id of the first section of each type ("services", "book"…). */
-  anchorFor: (type: Section["type"]) => string | null;
-};
-
-type Props = { s: Section; ctx: Ctx; id: string };
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
-const t = (v: unknown, ctx: Ctx) => fill(str(v), ctx.fillCtx);
-
-/** Paragraphs from text with blank lines between them. */
-function Paragraphs({ text, className }: { text: string; className?: string }) {
-  const parts = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  return (
-    <div className={className}>
-      {parts.map((p, i) => (
-        <p key={i} className={i ? "mt-4" : undefined} style={{ whiteSpace: "pre-line" }}>
-          {p}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function Empty({ ctx, children }: { ctx: Ctx; children: React.ReactNode }) {
-  if (!ctx.preview) return null;
-  return (
-    <div className="rounded-[var(--s-radius)] border-2 border-dashed border-[var(--c-line)] p-6 text-center text-sm text-[var(--c-muted)]">
-      {children}
-      <div className="mt-1 text-xs">Visitors won&apos;t see this section until it has something to show.</div>
-    </div>
-  );
-}
-
-function Heading({ s, ctx, fallback }: { s: Section; ctx: Ctx; fallback?: string }) {
-  const title = t(s.props.title, ctx) || fallback || "";
-  const intro = t(s.props.intro, ctx);
-  if (!title && !intro) return null;
-  return (
-    <header className="mb-10 flex flex-col gap-3">
-      {title ? <h2 className="w-h2">{title}</h2> : null}
-      {intro ? <p className="w-lead">{intro}</p> : null}
-    </header>
-  );
-}
-
-function BookLink({ ctx, label, ghost }: { ctx: Ctx; label: string; ghost?: boolean }) {
-  return (
-    <a
-      href={ctx.bookHref}
-      className={ghost ? "w-btn w-btn-ghost" : "w-btn"}
-      {...(ctx.bookExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-      {label}
-    </a>
-  );
-}
-
-function Stars({ rating }: { rating: number }) {
-  const full = Math.round(rating);
-  return (
-    <span aria-label={`${rating} out of 5 stars`} role="img" className="tracking-[0.1em] text-[#f5a524]">
-      {"★★★★★".slice(0, full)}
-      <span className="text-[color-mix(in_srgb,var(--c-text)_25%,transparent)]">{"★★★★★".slice(full)}</span>
-    </span>
-  );
-}
+export type { Ctx };
 
 // ---------------------------------------------------------------- hero
 
@@ -104,6 +42,8 @@ export function Hero({ s, ctx, id }: Props) {
   const centered = s.style.align === "center";
   const overlay = Math.min(80, Math.max(0, Number(s.props.overlay) || 0)) / 100;
   const rating = s.props.showRating && business.rating && business.reviewCount ? business.rating : null;
+  const eyebrow = plain(t(s.props.eyebrow, ctx));
+  if (s.variant === "editorial" || s.variant === "collage" || s.variant === "framed") return <HeroPremium s={s} ctx={ctx} id={id} />;
 
   const secondaryLink =
     secondary === "call" && tel ? { href: tel, label: "Call us" }
@@ -118,8 +58,9 @@ export function Hero({ s, ctx, id }: Props) {
           <Stars rating={rating} /> {rating.toFixed(1)} · {business.reviewCount} review{business.reviewCount === 1 ? "" : "s"}
         </p>
       ) : null}
-      <h1 className="w-h1">{headline}</h1>
-      {sub ? <p className={onMedia ? "text-[1.15em] text-white/90" : "w-lead"}>{sub}</p> : null}
+      {eyebrow ? <p className={`w-pill ${onMedia ? "border-white/50 text-white" : ""}`}>{eyebrow}</p> : null}
+      <h1 className="w-h1">{rich(headline)}</h1>
+      {sub ? <p className={onMedia ? "text-[1.15em] text-white/90" : "w-lead"}>{rich(sub)}</p> : null}
       <div className={`mt-2 flex flex-wrap gap-3 ${centered ? "justify-center" : ""}`}>
         <BookLink ctx={ctx} label={primary} />
         {secondaryLink ? (
@@ -137,11 +78,11 @@ export function Hero({ s, ctx, id }: Props) {
   if (s.variant === "split") {
     return (
       <section id={id} className="w-sec">
-        <div className="w-wrap grid items-center gap-10 md:grid-cols-2 md:gap-14">
+        <div className="w-wrap w-two grid items-center gap-10 md:grid-cols-2 md:gap-14">
           {copy(false)}
           <div className="w-img aspect-[4/3] md:aspect-[4/5]">
             {images[0] ? (
-              <Image src={images[0]} alt={`${business.name}`} fill priority sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
+              <Image src={images[0]} alt={business.name} fill priority sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
             ) : (
               <div className="grid size-full place-items-center font-[family-name:var(--s-heading-font)] text-[5rem] text-[var(--c-muted)]">
                 {business.name.slice(0, 1)}
@@ -172,7 +113,7 @@ export function Hero({ s, ctx, id }: Props) {
         <Image src={images[0]} alt={business.name} fill priority sizes="100vw" className="object-cover" />
       )}
       <div className="absolute inset-0 z-[1]" style={{ background: `rgba(0,0,0,${overlay})` }} aria-hidden="true" />
-      <div className="w-wrap relative z-10 py-[var(--w-pad)] text-white">{copy(true)}</div>
+      <div className="w-wrap w-on-media relative z-10 py-[var(--w-pad)] text-white">{copy(true)}</div>
     </section>
   );
 }
@@ -222,10 +163,11 @@ export function Booking({ s, ctx, id }: Props) {
   if (s.variant === "split") {
     return (
       <section id={id} className="w-sec">
-        <div className="w-wrap grid items-start gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="w-wrap w-two grid items-start gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div className="flex flex-col gap-4 md:sticky md:top-28">
-            <h2 className="w-h2">{title}</h2>
-            {intro ? <p className="w-lead">{intro}</p> : null}
+            <Eyebrow s={s} ctx={ctx} />
+            <h2 className="w-h2">{rich(title)}</h2>
+            {intro ? <p className="w-lead">{rich(intro)}</p> : null}
           </div>
           <div className="min-w-0">{body}</div>
         </div>
@@ -236,9 +178,10 @@ export function Booking({ s, ctx, id }: Props) {
     <section id={id} className="w-sec">
       <div className="w-wrap">
         <div className={`mx-auto flex max-w-[640px] flex-col gap-6 ${s.style.align === "center" ? "text-center" : ""}`}>
-          <div className="flex flex-col gap-3">
-            <h2 className="w-h2">{title}</h2>
-            {intro ? <p className="w-lead">{intro}</p> : null}
+          <div className={`flex flex-col gap-3 ${s.style.align === "center" ? "items-center" : ""}`}>
+            <Eyebrow s={s} ctx={ctx} />
+            <h2 className="w-h2">{rich(title)}</h2>
+            {intro ? <p className="w-lead">{rich(intro)}</p> : null}
           </div>
           <div className="text-left">{body}</div>
         </div>
@@ -267,6 +210,7 @@ export function Services({ s, ctx, id }: Props) {
   }
   const meta = (svc: (typeof services)[number]) =>
     [showPrices ? priceLabel(svc) : null, showDuration ? durationLabel(svc) : null].filter(Boolean).join(" · ");
+  if (s.variant === "index") return <ServicesIndex s={s} ctx={ctx} id={id} />;
 
   let body: React.ReactNode;
   if (s.variant === "menu") {
@@ -294,6 +238,21 @@ export function Services({ s, ctx, id }: Props) {
         ))}
       </div>
     );
+  } else if (s.variant === "pricelist") {
+    body = (
+      <ul className="w-grid m-0 grid list-none gap-x-14 p-0 md:grid-cols-2">
+        {services.map((svc) => (
+          <li key={svc.id} className="border-b border-[var(--c-line)] py-4">
+            <div className="flex items-baseline gap-3">
+              <span className="font-semibold">{svc.name}</span>
+              <span className="flex-1 translate-y-[-0.3em] border-b border-dotted border-[var(--c-line)]" aria-hidden="true" />
+              {showPrices ? <span className="font-semibold tabular-nums">{priceLabel(svc)}</span> : null}
+            </div>
+            {showDuration && durationLabel(svc) ? <p className="w-muted mt-0.5 text-[0.9em]">{durationLabel(svc)}</p> : null}
+          </li>
+        ))}
+      </ul>
+    );
   } else if (s.variant === "list") {
     body = (
       <ul className="m-0 list-none divide-y divide-[var(--c-line)] border-y border-[var(--c-line)] p-0">
@@ -311,7 +270,7 @@ export function Services({ s, ctx, id }: Props) {
     );
   } else {
     body = (
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="w-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {services.map((svc) => (
           <article key={svc.id} className="w-card flex flex-col gap-3 p-6">
             <h3 className="w-h3">{svc.name}</h3>
@@ -352,10 +311,17 @@ export function About({ s, ctx, id }: Props) {
       </section>
     );
   }
+  if (s.variant === "overlap" && image) return <AboutOverlap s={s} ctx={ctx} id={id} />;
   const text = (
-    <div className="flex max-w-[62ch] flex-col gap-5">
-      <h2 className="w-h2">{t(s.props.title, ctx) || "About us"}</h2>
+    <div className={`flex max-w-[62ch] flex-col gap-5 ${s.style.align === "center" && (s.variant === "text" || !image) ? "items-center" : ""}`}>
+      <Eyebrow s={s} ctx={ctx} />
+      <h2 className="w-h2">{rich(t(s.props.title, ctx) || "About us")}</h2>
       <Paragraphs text={body} className="w-muted" />
+      {s.props.showButton === true ? (
+        <div className="mt-1">
+          <BookLink ctx={ctx} label="Book now" />
+        </div>
+      ) : null}
     </div>
   );
   if (s.variant === "text" || !image) {
@@ -365,12 +331,37 @@ export function About({ s, ctx, id }: Props) {
       </section>
     );
   }
+  if (s.variant === "banner") {
+    return (
+      <section id={id} className="w-sec">
+        <div className="w-wrap flex flex-col gap-10 md:gap-14">
+          <div className="w-img aspect-[4/3] md:aspect-[21/9]">
+            <Image src={image} alt={business.name} fill sizes="100vw" className="object-cover" />
+          </div>
+          <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16">
+            <div className="flex flex-col gap-5">
+              <Eyebrow s={s} ctx={ctx} />
+              <h2 className="w-h2">{rich(t(s.props.title, ctx) || "About us")}</h2>
+            </div>
+            <div className="flex flex-col gap-5">
+              <Paragraphs text={body} className="w-muted" />
+              {s.props.showButton === true ? (
+                <div className="mt-1">
+                  <BookLink ctx={ctx} label="Book now" />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
   const left = s.variant === "imageLeft";
   return (
     <section id={id} className="w-sec">
       <div className="w-wrap grid items-center gap-10 md:grid-cols-2 md:gap-16">
         <div className={`w-img aspect-[4/3] ${left ? "" : "md:order-2"}`}>
-          <Image src={image} alt={`${business.name}`} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
+          <Image src={image} alt={business.name} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
         </div>
         {text}
       </div>
@@ -392,9 +383,11 @@ export function Gallery({ s, ctx, id }: Props) {
   if (!images.length) {
     body = <Empty ctx={ctx}>Add photos here, or to your business profile.</Empty>;
     if (!ctx.preview) return null;
+  } else if (s.variant === "bento") {
+    body = <GalleryBento images={images} alt={alt} />;
   } else if (s.variant === "carousel") {
     body = (
-      <SnapRow label={t(s.props.title, ctx) || "Gallery"}>
+      <SnapRow label={plain(t(s.props.title, ctx)) || "Gallery"}>
         {images.map((src, i) => (
           <div key={src + i} className="w-img aspect-[4/3] w-[80%] shrink-0 snap-start sm:w-[45%] lg:w-[32%]">
             <Image src={src} alt={alt(i)} fill sizes="(min-width: 1024px) 33vw, 80vw" className="object-cover" />
@@ -441,6 +434,7 @@ export function Hours({ s, ctx, id }: Props) {
   const days = hours ? DAY_ORDER.map((d) => hours.days.find((x) => x.day === d) ?? { day: d, open: false, from: "", to: "" }) : [];
   const line = (d: (typeof days)[number]) => (d.open && d.from && d.to ? `${timeLabel(d.from)} – ${timeLabel(d.to)}` : "Closed");
   let body: React.ReactNode;
+  if (s.variant === "split" && hours && (hours.is24_7 || hours.days.some((d) => d.open))) return <HoursSplit s={s} ctx={ctx} id={id} />;
   if (!hours || (!hours.is24_7 && !hours.days.some((d) => d.open))) {
     if (!ctx.preview) return null;
     body = <Empty ctx={ctx}>Set your opening hours in WHA and they appear here.</Empty>;
@@ -511,6 +505,7 @@ export function Reviews({ s, ctx, id }: Props) {
     </figure>
   );
   let body: React.ReactNode;
+  if (s.variant === "featured" && reviews.length) return <ReviewsFeatured s={s} ctx={ctx} id={id} />;
   if (!reviews.length) {
     if (!ctx.preview) return null;
     body = <Empty ctx={ctx}>Reviews customers leave on WHA appear here.</Empty>;
@@ -525,10 +520,12 @@ export function Reviews({ s, ctx, id }: Props) {
         <figcaption className="w-muted font-semibold">{r.name}</figcaption>
       </figure>
     );
+  } else if (s.variant === "wall") {
+    body = <div className="w-cols gap-5 text-left sm:columns-2 lg:columns-3">{reviews.map((r, i) => card(r, i, "mb-5 break-inside-avoid [&_p]:line-clamp-none"))}</div>;
   } else if (s.variant === "carousel") {
     body = <SnapRow label="Customer reviews">{reviews.map((r, i) => card(r, i, "w-[85%] shrink-0 snap-start sm:w-[46%] lg:w-[31%]"))}</SnapRow>;
   } else {
-    body = <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{reviews.map((r, i) => card(r, i))}</div>;
+    body = <div className="w-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{reviews.map((r, i) => card(r, i))}</div>;
   }
   return (
     <section id={id} className="w-sec">
@@ -556,6 +553,7 @@ export function Team({ s, ctx, id }: Props) {
         {m.name.slice(0, 1)}
       </div>
     );
+  if (s.variant === "portraits" && team.length) return <TeamPortraits s={s} ctx={ctx} id={id} />;
   if (!team.length) {
     if (!ctx.preview) return null;
     body = <Empty ctx={ctx}>Add your team in WHA and they appear here.</Empty>;
@@ -576,7 +574,7 @@ export function Team({ s, ctx, id }: Props) {
     );
   } else {
     body = (
-      <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">
+      <div className="w-grid grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">
         {team.map((m, i) => (
           <article key={i} className="flex flex-col gap-3">
             {face(m, "aspect-[4/5] w-full")}
@@ -604,6 +602,7 @@ export function Team({ s, ctx, id }: Props) {
 export function Faq({ s, ctx, id }: Props) {
   const items = (Array.isArray(s.props.items) ? (s.props.items as { q: string; a: string }[]) : []).filter((i) => i.q.trim());
   let body: React.ReactNode;
+  if (s.variant === "split" && items.length) return <FaqSplit s={s} ctx={ctx} id={id} />;
   if (!items.length) {
     if (!ctx.preview) return null;
     body = <Empty ctx={ctx}>Add questions and answers in the editor.</Empty>;
@@ -626,7 +625,7 @@ export function Faq({ s, ctx, id }: Props) {
         {items.map((i, n) => (
           <details key={n} className="group py-5">
             <summary className="flex items-center justify-between gap-6 font-semibold">
-              <span>{fill(i.q, ctx.fillCtx)}</span>
+              <span>{rich(fill(i.q, ctx.fillCtx))}</span>
               <span aria-hidden="true" className="text-[1.4em] leading-none transition-transform group-open:rotate-45">
                 +
               </span>
@@ -668,10 +667,12 @@ export function Cta({ s, ctx, id }: Props) {
     </a>
   );
   const body = t(s.props.body, ctx);
+  if (s.variant === "image" || s.variant === "card") return <CtaPremium s={s} ctx={ctx} id={id} button={button} />;
   const text = (
     <div className={`flex flex-col gap-5 ${s.style.align === "center" ? "items-center text-center" : ""}`}>
-      <h2 className="w-h2">{t(s.props.title, ctx) || "Ready when you are"}</h2>
-      {body ? <p className="w-lead">{body}</p> : null}
+      <Eyebrow s={s} ctx={ctx} />
+      <h2 className="w-h2">{rich(t(s.props.title, ctx) || "Ready when you are")}</h2>
+      {body ? <p className="w-lead">{rich(body)}</p> : null}
       <div>{button}</div>
     </div>
   );
@@ -679,7 +680,7 @@ export function Cta({ s, ctx, id }: Props) {
   if (s.variant === "split" && image) {
     return (
       <section id={id} className="w-sec">
-        <div className="w-wrap grid items-center gap-10 md:grid-cols-2">
+        <div className="w-wrap w-two grid items-center gap-10 md:grid-cols-2">
           <div className="w-img aspect-[4/3]">
             <Image src={image} alt="" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
           </div>
@@ -710,16 +711,47 @@ export function TextBlock({ s, ctx, id }: Props) {
       </section>
     );
   }
+  const centered = s.style.align === "center";
+  if (s.variant === "statement") {
+    return (
+      <section id={id} className="w-sec">
+        <div className={`w-wrap flex flex-col gap-6 ${centered ? "items-center text-center" : ""}`}>
+          <Eyebrow s={s} ctx={ctx} />
+          <p className="w-h2 max-w-[24ch] text-[clamp(1.7rem,4.4vw,3.4rem)]!">{rich(title || body)}</p>
+          {title && body ? <Paragraphs text={body} className="w-muted max-w-[62ch]" /> : null}
+        </div>
+      </section>
+    );
+  }
+  if (s.variant === "aside") {
+    return (
+      <section id={id} className="w-sec">
+        <div className="w-wrap w-two grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16">
+          <div className="flex flex-col gap-5">
+            <Eyebrow s={s} ctx={ctx} />
+            {title ? <h2 className="w-h2">{rich(title)}</h2> : null}
+          </div>
+          {body ? <Paragraphs text={body} className="w-muted" /> : null}
+        </div>
+      </section>
+    );
+  }
+  const inner = (
+    <>
+      <Eyebrow s={s} ctx={ctx} />
+      {title ? <h2 className="w-h2 mb-6">{rich(title)}</h2> : null}
+      {body ? (
+        <Paragraphs
+          text={body}
+          className={s.variant === "columns" ? "w-muted gap-10 md:columns-2 [&>p]:break-inside-avoid" : `w-muted max-w-[68ch] ${centered ? "mx-auto" : ""}`}
+        />
+      ) : null}
+    </>
+  );
   return (
     <section id={id} className="w-sec">
-      <div className={`w-wrap ${s.style.align === "center" ? "text-center" : ""}`}>
-        {title ? <h2 className="w-h2 mb-6">{title}</h2> : null}
-        {body ? (
-          <Paragraphs
-            text={body}
-            className={s.variant === "columns" ? "w-muted gap-10 md:columns-2 [&>p]:break-inside-avoid" : `w-muted max-w-[68ch] ${s.style.align === "center" ? "mx-auto" : ""}`}
-          />
-        ) : null}
+      <div className={`w-wrap ${centered ? "text-center" : ""}`}>
+        {s.variant === "boxed" ? <div className={`w-card flex flex-col gap-3 p-8 md:p-12 ${centered ? "mx-auto max-w-[52rem]" : ""}`}>{inner}</div> : <div className="flex flex-col gap-3">{inner}</div>}
       </div>
     </section>
   );
@@ -743,6 +775,7 @@ export function Contact({ s, ctx, id }: Props) {
     business.parking ? { k: "Parking", v: business.parking } : null,
   ].filter(Boolean) as { k: string; v: React.ReactNode }[];
   if (!items.length && !ctx.preview) return null;
+  if (s.variant === "cards" && items.length) return <ContactCards s={s} ctx={ctx} id={id} items={items} directions={directions} tel={tel} />;
 
   const details = (
     <dl className={`m-0 grid gap-5 ${centered ? "justify-items-center" : ""}`}>
@@ -770,10 +803,11 @@ export function Contact({ s, ctx, id }: Props) {
   );
   return (
     <section id={id} className="w-sec">
-      <div className={`w-wrap ${centered ? "flex flex-col items-center text-center" : "grid gap-10 md:grid-cols-2"}`}>
-        <div className="flex flex-col gap-4">
-          <h2 className="w-h2">{t(s.props.title, ctx) || "Find us"}</h2>
-          {t(s.props.intro, ctx) ? <p className="w-lead">{t(s.props.intro, ctx)}</p> : null}
+      <div className={`w-wrap ${centered ? "flex flex-col items-center text-center" : "w-two grid gap-10 md:grid-cols-2"}`}>
+        <div className={`flex flex-col gap-4 ${centered ? "items-center" : ""}`}>
+          <Eyebrow s={s} ctx={ctx} />
+          <h2 className="w-h2">{rich(t(s.props.title, ctx) || "Find us")}</h2>
+          {t(s.props.intro, ctx) ? <p className="w-lead">{rich(t(s.props.intro, ctx))}</p> : null}
           {!centered ? actions : null}
         </div>
         <div className={centered ? "mt-8 flex flex-col gap-8" : ""}>

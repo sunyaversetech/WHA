@@ -2,9 +2,11 @@
 // businesses. A template is only a starting document (theme + sections +
 // words); everything in it can be changed in the editor afterwards.
 // {{name}}, {{city}} and {{category}} are filled from the business profile.
-import { DARK, LIGHT, DEFAULT_THEME, type SiteTheme } from "./theme";
-import { newSection, type Section, type SectionStyle, type SectionType } from "./sections";
-import { DEFAULT_HEADER, type SiteDoc, type SiteHeader } from "./doc";
+import type { SiteDoc } from "./doc";
+import { accentBg, alt, build, center, header, theme, type Template } from "./templateKit";
+import { MORE_TEMPLATES, PREMIUM_TEMPLATES } from "./templatesPremium";
+
+export type { Template };
 
 export const FAMILIES = {
   food: { label: "Food and dining", categories: ["restaurant", "catering", "food truck"] },
@@ -33,30 +35,8 @@ export function familyOf(category: string | null | undefined): FamilyKey {
   return "retail";
 }
 
-export type Template = {
-  id: string;
-  name: string;
-  family: FamilyKey;
-  description: string;
-  theme: SiteTheme;
-  header: SiteHeader;
-  sections: () => Section[];
-};
-
-type S = [type: SectionType, variant: string, props?: Record<string, unknown>, style?: Partial<SectionStyle>];
-const build = (list: S[]) => () => list.map(([type, variant, props, style]) => newSection(type, variant, props, style));
-
-const theme = (t: Partial<Omit<SiteTheme, "colors">> & { colors?: Partial<SiteTheme["colors"]> }): SiteTheme => {
-  const mode = t.mode ?? "light";
-  return { ...DEFAULT_THEME, ...t, mode, colors: { ...(mode === "dark" ? DARK : LIGHT), ...t.colors } };
-};
-const header = (h: Partial<SiteHeader> = {}): SiteHeader => ({ ...DEFAULT_HEADER, ...h });
-
-const alt: Partial<SectionStyle> = { background: "alt" };
-const accentBg: Partial<SectionStyle> = { background: "accent", align: "center" };
-const center: Partial<SectionStyle> = { align: "center" };
-
-export const TEMPLATES: Template[] = [
+/** The first templates, three per family. The full list is TEMPLATES, below. */
+const BASE: Template[] = [
   // ---------------------------------------------------------------- food
   {
     id: "food-bistro",
@@ -657,6 +637,9 @@ export const TEMPLATES: Template[] = [
     ]),
   },
 ];
+
+/** Every template: the standard ones family by family, then the premium ones. */
+export const TEMPLATES: Template[] = [...BASE, ...MORE_TEMPLATES, ...PREMIUM_TEMPLATES];
 
 /** A ready-to-edit document from a template. */
 export function docFromTemplate(id: string): SiteDoc | null {

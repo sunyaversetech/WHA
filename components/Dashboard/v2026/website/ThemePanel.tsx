@@ -205,6 +205,35 @@ export default function ThemePanel({ doc, onChange }: { doc: SiteDoc; onChange: 
         />
       </Group>
 
+      <Group title="Finishing touches">
+        <Chips
+          label="Cards"
+          value={theme.cardStyle}
+          options={[
+            { value: "outline", label: "Outlined" },
+            { value: "soft", label: "Flat" },
+            { value: "elevated", label: "Shadow" },
+          ]}
+          onChange={(cardStyle) => setTheme({ cardStyle })}
+        />
+        <Chips
+          label="Highlighted words"
+          value={theme.markStyle}
+          options={[
+            { value: "color", label: "Brand colour" },
+            { value: "italic", label: "Italic" },
+            { value: "underline", label: "Underline" },
+            { value: "highlight", label: "Marker" },
+          ]}
+          onChange={(markStyle) => setTheme({ markStyle })}
+        />
+        <Toggle label="Sections rise in as visitors scroll" checked={theme.motion === "reveal"} onChange={(on) => setTheme({ motion: on ? "reveal" : "none" })} />
+        <Toggle label="Soft colour glow behind the top section" checked={theme.glow} onChange={(glow) => setTheme({ glow })} />
+        <p className="m-0 text-xs leading-[18px] text-wha-muted">
+          To highlight words, select them in a heading or paragraph and press the A button. The scroll effect shows on your live site, not in this preview, and is skipped for visitors who turn motion off.
+        </p>
+      </Group>
+
       <Group title="Header">
         <Chips
           label="Layout"

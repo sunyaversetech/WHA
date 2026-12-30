@@ -63,6 +63,8 @@ Images (up to 10 MB) and hero videos (MP4 or WebM, up to 50 MB) go straight from
 ]
 ```
 
+**Done on 30 December 2026:** the bucket had no CORS configuration, and this rule was added (id `wha-browser-uploads`, `MaxAgeSeconds` 3000). A test image uploaded through the signed form, was publicly readable, and was then deleted.
+
 Uploaded files must be publicly readable, as the existing profile photos are. If the bucket only allows public reads for certain prefixes, add `sites/*`.
 
 ## Trying it locally
@@ -73,25 +75,41 @@ Uploaded files must be publicly readable, as the existing profile photos are. If
 
 ## Templates
 
-Templates are in `lib/site/templates.ts`, grouped into 11 families of similar categories (`FAMILIES`).
-- The editor lists templates from the business's own family first.
+There are 110 templates: 10 for each of 11 families of similar categories (`FAMILIES` in `lib/site/templates.ts`). Five in each family are **premium** (`tier: "premium"`) and five are standard.
+
+| File | What it holds |
+|---|---|
+| `lib/site/templates.ts` | The families, and the first 3 standard templates of each. |
+| `lib/site/templatesPremium.ts` | The 55 premium templates, and 2 more standard ones per family. |
+| `lib/site/templateKit.ts` | The helpers every template is written with (`theme`, `header`, `build`). |
+
+- The editor lists the business's own family first, premium templates on top, with a Premium / Standard filter.
 - A template is a theme plus a list of sections with starting words. `{{name}}`, `{{city}}` and `{{category}}` are filled from the business profile.
+- **Premium is a label only.** There is no billing yet, so every business can use every template.
 
-To add a template, add an entry to `TEMPLATES` with a unique `id`, its `family`, a `theme(...)` and a `build([...])` list of `[type, layout, props, style]` sections. Nothing else needs changing.
+**How the premium templates are built.** `templatesPremium.ts` has five *designs* (a page layout and a type style: editorial, noir, studio, bold, signature) and one *pack* of words per family. Each family also gives a name and colour scheme for each design. Five designs × eleven packs = 55 templates.
 
-Release 1 ships 3 templates per family (33 in total). Release 2 fills each family to 10.
+- To change a family's words, edit its pack in `PACKS`.
+- To add a sixth design, add an entry to `DESIGNS` and a sixth look to every pack.
+- Template words must not claim licences, awards or years in business: they are published as fact if the business doesn't edit them.
+
+To add a single standard template, add an entry to `BASE` in `templates.ts` with a unique `id`, its `family`, a `theme(...)` and a `build([...])` list of `[type, layout, props, style]` sections.
 
 ## What a business can change
 
 - **Site style:**
-  - Colours, with 8 starting palettes and a warning when text is hard to read.
+  - Colours, with 8 starting palettes and a warning when text is hard to read. Button text is dark or white, whichever reads better on the brand colour.
   - Light or dark.
-  - Heading and body fonts, from 16 options; each font's actual weights; text size; heading size.
+  - Heading and body fonts, from 21 options; each font's actual weights; text size; heading size.
   - Line spacing, heading letter spacing and ALL CAPS.
   - Corner rounding, button shape, space between sections and page width.
+  - Finishing touches: card style (outlined, flat, shadow), how highlighted words look (brand colour, italic, underline, marker), sections rising in on scroll, and a colour glow behind the top section.
   - Header layout, links, sticky header and button text; footer note.
-- **Sections:** hero, online booking, services, about, gallery, opening hours, reviews, team, questions, call to action, text block, and contact.
-  - Each has 2–5 layouts. The hero can be split, full-width image, carousel, background video, or text only.
+- **Sections:** hero, online booking, services, about, gallery, opening hours, reviews, team, questions, call to action, text block, contact, why choose us, numbers, and moving strip.
+  - Each has 2–8 layouts (the hero has 8).
   - Each can be added, removed, hidden, duplicated, and reordered by dragging or with buttons.
-  - Each has its own background, spacing, alignment and heading size.
+  - Each has its own background (including a gradient), spacing, alignment, heading size, heading font and content width.
+  - Where the layout allows it: cards per row, picture shape, and swapping the two sides. `STYLE_OPTIONS` in `lib/site/sections.ts` says which layouts each applies to.
+  - "Numbers" shows only real figures from WHA (rating, reviews, services, team size) plus numbers the business types in.
+- **Text formatting:** in headings and paragraphs, select words and press **B**, **I** or **A** (highlight). These are stored as `**bold**`, `*italic*` and `==highlight==`, and drawn by `components/Site/rich.tsx`. Links can be typed as `[label](https://…)`.
 - **Editing:** undo and redo, a live preview at desktop, tablet and phone widths, and clicking a section in the preview to edit it.

@@ -26,7 +26,33 @@ export function Field({ label, hint, children, htmlFor }: { label: string; hint?
   );
 }
 
-export function TextInput({ label, value, onChange, max, placeholder, hint, multiline }: {
+/** Wraps the selected text of a field in a mark, or removes the mark if it is already there. */
+function wrapSelection(el: HTMLInputElement | HTMLTextAreaElement, mark: string, max: number): string | null {
+  const { value, selectionStart, selectionEnd } = el;
+  const from = selectionStart ?? 0;
+  const to = selectionEnd ?? 0;
+  if (from === to) return null;
+  const picked = value.slice(from, to);
+  const wrapped = value.slice(from - mark.length, from) === mark && value.slice(to, to + mark.length) === mark;
+  const next = wrapped
+    ? value.slice(0, from - mark.length) + picked + value.slice(to + mark.length)
+    : value.slice(0, from) + mark + picked + mark + value.slice(to);
+  if (next.length > max) return null;
+  const shift = wrapped ? -mark.length : mark.length;
+  requestAnimationFrame(() => {
+    el.focus();
+    el.setSelectionRange(from + shift, to + shift);
+  });
+  return next;
+}
+
+const MARKS = [
+  { mark: "**", label: "Bold", face: <span className="font-extrabold">B</span> },
+  { mark: "*", label: "Italic", face: <span className="font-serif italic">I</span> },
+  { mark: "==", label: "Highlight in your brand colour", face: <span className="rounded-sm bg-[#FFE9A8] px-1">A</span> },
+] as const;
+
+export function TextInput({ label, value, onChange, max, placeholder, hint, multiline, format }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -34,13 +60,44 @@ export function TextInput({ label, value, onChange, max, placeholder, hint, mult
   placeholder?: string;
   hint?: string;
   multiline?: boolean;
+  /** Shows bold, italic and highlight buttons that act on the selected words. */
+  format?: boolean;
 }) {
   const id = useId();
+  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const apply = (mark: string) => {
+    const el = ref.current;
+    if (!el) return;
+    const next = wrapSelection(el, mark, max);
+    if (next === null) {
+      toast.message(el.selectionStart === el.selectionEnd ? "Select the words to format first." : "There's no room left in this field.");
+      return;
+    }
+    onChange(next);
+  };
   return (
     <Field label={label} hint={hint} htmlFor={id}>
+      {format ? (
+        <div role="toolbar" aria-label={`Format ${label}`} className="flex gap-1">
+          {MARKS.map((m) => (
+            <button
+              key={m.mark}
+              type="button"
+              aria-label={m.label}
+              title={m.label}
+              // Keep the selection in the field while the button is pressed.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => apply(m.mark)}
+              className="grid h-7 min-w-8 place-items-center rounded-lg border border-wha-line bg-white px-2 text-[13px] text-wha-navy hover:border-wha-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
+              {m.face}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {multiline ? (
         <textarea
           id={id}
+          ref={ref}
           value={value}
           maxLength={max}
           placeholder={placeholder}
@@ -49,7 +106,7 @@ export function TextInput({ label, value, onChange, max, placeholder, hint, mult
           className="resize-y rounded-xl border-[1.5px] border-wha-line bg-white px-3 py-2.5 text-sm leading-6 text-wha-navy outline-none focus:border-wha-navy"
         />
       ) : (
-        <input id={id} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={inputClass} />
+        <input id={id} ref={ref} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={inputClass} />
       )}
       {value.length > max * 0.8 ? <span className="self-end text-[11px] text-wha-muted">{value.length}/{max}</span> : null}
     </Field>
@@ -377,7 +434,15 @@ export function VideoInput({ label, value, onChange, hint }: { label: string; va
 
 type QA = { q: string; a: string };
 
-export function QaInput({ label, value, onChange, max }: { label: string; value: QA[]; onChange: (v: QA[]) => void; max: number }) {
+export function QaInput({ label, value, onChange, max, words }: {
+  label: string;
+  value: QA[];
+  onChange: (v: QA[]) => void;
+  max: number;
+  /** What to call an item and its two parts; defaults to question and answer. */
+  words?: { item: string; q: string; a: string };
+}) {
+  const w = words ?? { item: "Question", q: "Question", a: "Answer" };
   const set = (i: number, patch: Partial<QA>) => onChange(value.map((item, x) => (x === i ? { ...item, ...patch } : item)));
   const move = (i: number, d: -1 | 1) => {
     const next = [...value];
@@ -392,7 +457,7 @@ export function QaInput({ label, value, onChange, max }: { label: string; value:
         {value.map((item, i) => (
           <li key={i} className="flex flex-col gap-2 rounded-xl border border-wha-line p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-wha-muted">Question {i + 1}</span>
+              <span className="text-xs font-semibold text-wha-muted">{w.item} {i + 1}</span>
               <span className="flex gap-1">
                 <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-7 place-items-center rounded-full text-wha-navy hover:bg-[#F1F4FA] disabled:opacity-40">
                   <ArrowUp size={14} aria-hidden="true" />
@@ -400,18 +465,18 @@ export function QaInput({ label, value, onChange, max }: { label: string; value:
                 <button type="button" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)} className="grid size-7 place-items-center rounded-full text-wha-navy hover:bg-[#F1F4FA] disabled:opacity-40">
                   <ArrowDown size={14} aria-hidden="true" />
                 </button>
-                <button type="button" aria-label="Remove question" onClick={() => onChange(value.filter((_, x) => x !== i))} className="grid size-7 place-items-center rounded-full text-[#B42318] hover:bg-[#FDECEC]">
+                <button type="button" aria-label={`Remove ${w.item.toLowerCase()} ${i + 1}`} onClick={() => onChange(value.filter((_, x) => x !== i))} className="grid size-7 place-items-center rounded-full text-[#B42318] hover:bg-[#FDECEC]">
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
               </span>
             </div>
-            <input aria-label={`Question ${i + 1}`} value={item.q} maxLength={200} placeholder="Question" onChange={(e) => set(i, { q: e.target.value })} className={inputClass} />
+            <input aria-label={`${w.q} ${i + 1}`} value={item.q} maxLength={200} placeholder={w.q} onChange={(e) => set(i, { q: e.target.value })} className={inputClass} />
             <textarea
-              aria-label={`Answer ${i + 1}`}
+              aria-label={`${w.a} ${i + 1}`}
               value={item.a}
               maxLength={1200}
               rows={3}
-              placeholder="Answer"
+              placeholder={w.a}
               onChange={(e) => set(i, { a: e.target.value })}
               className="resize-y rounded-xl border-[1.5px] border-wha-line px-3 py-2 text-sm text-wha-navy outline-none focus:border-wha-navy"
             />
@@ -423,7 +488,7 @@ export function QaInput({ label, value, onChange, max }: { label: string; value:
           type="button"
           onClick={() => onChange([...value, { q: "", a: "" }])}
           className="inline-flex h-9 items-center gap-1.5 self-start rounded-full border-[1.5px] border-wha-navy px-3 text-[13px] font-semibold text-wha-navy">
-          <Plus size={14} aria-hidden="true" /> Add a question
+          <Plus size={14} aria-hidden="true" /> Add {/^[aeiou]/i.test(w.item) ? "an" : "a"} {w.item.toLowerCase()}
         </button>
       ) : null}
     </Field>

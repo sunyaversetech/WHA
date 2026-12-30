@@ -2,6 +2,7 @@
 // offers, and the fields a business can edit. The editor builds its panels
 // from these definitions and the server cleans every saved page against
 // them, so adding a field here is enough for both. No server imports.
+import { FONT_KEYS, type FontKey } from "./theme";
 
 export const SECTION_TYPES = [
   "hero",
@@ -16,6 +17,9 @@ export const SECTION_TYPES = [
   "cta",
   "text",
   "contact",
+  "features",
+  "stats",
+  "marquee",
 ] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];
 
@@ -29,8 +33,11 @@ export type FieldDef =
   | { key: string; label: string; kind: "images"; max: number; hint?: string }
   | { key: string; label: string; kind: "video"; hint?: string }
   | { key: string; label: string; kind: "url"; placeholder?: string }
-  /** Question/answer pairs (FAQ). */
-  | { key: string; label: string; kind: "qa"; max: number };
+  /**
+   * A list of pairs: question/answer (FAQ), title/text (features) or
+   * number/label (stats). `words` names the two parts in the editor.
+   */
+  | { key: string; label: string; kind: "qa"; max: number; words?: { item: string; q: string; a: string } };
 
 export type SectionDef = {
   label: string;
@@ -44,14 +51,56 @@ export type SectionDef = {
 
 /** Styling every section shares. */
 export type SectionStyle = {
-  background: "page" | "alt" | "accent" | "inverse";
+  background: "page" | "alt" | "accent" | "inverse" | "gradient";
   padding: "compact" | "normal" | "spacious";
   align: "left" | "center";
   /** Heading size relative to the theme, 0.8–1.4. */
   titleScale: number;
+  /** A heading font for this section only ("" uses the site's). */
+  font: FontKey | "";
+  /** How wide the content runs ("normal" follows the site's page width). */
+  width: "narrow" | "normal" | "wide" | "full";
+  /** Cards per row on large screens ("" lets the layout decide). */
+  columns: "" | "2" | "3" | "4";
+  /** Swaps the two sides of a side-by-side layout. */
+  flip: boolean;
+  /** The shape pictures are cropped to ("" lets the layout decide). */
+  imageShape: "" | "landscape" | "square" | "portrait";
 };
 
-export const DEFAULT_STYLE: SectionStyle = { background: "page", padding: "normal", align: "left", titleScale: 1 };
+/** Which layouts each extra style control applies to: section type → layouts. */
+export const STYLE_OPTIONS: Record<"columns" | "flip" | "imageShape", Partial<Record<SectionType, string[]>>> = {
+  columns: {
+    services: ["cards", "pricelist"],
+    reviews: ["cards", "wall"],
+    team: ["grid", "portraits"],
+    features: ["cards", "numbered", "columns"],
+    contact: ["cards"],
+    stats: ["cards"],
+  },
+  flip: {
+    hero: ["split", "collage"],
+    booking: ["split"],
+    about: ["overlap"],
+    hours: ["split"],
+    reviews: ["featured"],
+    faq: ["split"],
+    cta: ["split"],
+    contact: ["split"],
+    features: ["split"],
+    stats: ["split"],
+  },
+  imageShape: {
+    hero: ["split"],
+    about: ["imageLeft", "imageRight", "banner"],
+    gallery: ["grid", "carousel"],
+    team: ["grid", "portraits"],
+    cta: ["split"],
+    features: ["split"],
+  },
+};
+
+export const DEFAULT_STYLE: SectionStyle = { background: "page", padding: "normal", align: "left", titleScale: 1, font: "", width: "normal", columns: "", flip: false, imageShape: "" };
 
 export type Section = {
   id: string;
@@ -64,6 +113,8 @@ export type Section = {
 
 const title = (placeholder: string): FieldDef => ({ key: "title", label: "Heading", kind: "text", max: 80, placeholder });
 const intro: FieldDef = { key: "intro", label: "Intro text", kind: "textarea", max: 400 };
+/** A short line above the heading ("Since 2012", "Our work"). */
+const eyebrow: FieldDef = { key: "eyebrow", label: "Small label above the heading", kind: "text", max: 40, placeholder: "Optional" };
 
 export const SECTIONS: Record<SectionType, SectionDef> = {
   hero: {
@@ -75,8 +126,12 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { value: "carousel", label: "Image carousel" },
       { value: "video", label: "Background video" },
       { value: "centered", label: "Text only" },
+      { value: "editorial", label: "Big headline over a wide photo" },
+      { value: "collage", label: "Text beside three photos" },
+      { value: "framed", label: "Photo in a frame with a booking card" },
     ],
     fields: [
+      eyebrow,
       { key: "headline", label: "Headline", kind: "text", max: 90, placeholder: "Your business name" },
       { key: "subheadline", label: "Text under the headline", kind: "textarea", max: 260 },
       { key: "primaryLabel", label: "Main button text", kind: "text", max: 30, placeholder: "Book now" },
@@ -107,12 +162,13 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { key: "showRating", label: "Show my star rating", kind: "toggle" },
     ],
     onlyFor: {
-      images: ["split", "full", "carousel", "video"],
+      images: ["split", "full", "carousel", "video", "editorial", "collage", "framed"],
       video: ["video"],
-      overlay: ["full", "carousel", "video"],
-      height: ["full", "carousel", "video", "centered"],
+      overlay: ["full", "carousel", "video", "framed"],
+      height: ["full", "carousel", "video", "centered", "framed"],
     },
     defaults: {
+      eyebrow: "",
       headline: "{{name}}",
       subheadline: "",
       primaryLabel: "Book now",
@@ -131,8 +187,8 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { value: "card", label: "Booking form" },
       { value: "split", label: "Text beside the form" },
     ],
-    fields: [title("Book online"), intro],
-    defaults: { title: "Book online", intro: "" },
+    fields: [eyebrow, title("Book online"), intro],
+    defaults: { eyebrow: "", title: "Book online", intro: "" },
   },
   services: {
     label: "Services",
@@ -141,15 +197,18 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { value: "cards", label: "Cards" },
       { value: "list", label: "List" },
       { value: "menu", label: "Menu" },
+      { value: "index", label: "Numbered rows" },
+      { value: "pricelist", label: "Two-column price list" },
     ],
     fields: [
+      eyebrow,
       title("Services"),
       intro,
       { key: "showPrices", label: "Show prices", kind: "toggle" },
       { key: "showDuration", label: "Show how long each takes", kind: "toggle" },
       { key: "showBook", label: "Show a book button on each", kind: "toggle" },
     ],
-    defaults: { title: "Services", intro: "", showPrices: true, showDuration: true, showBook: true },
+    defaults: { eyebrow: "", title: "Services", intro: "", showPrices: true, showDuration: true, showBook: true },
   },
   about: {
     label: "About",
@@ -158,14 +217,18 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { value: "text", label: "Text" },
       { value: "imageLeft", label: "Image on the left" },
       { value: "imageRight", label: "Image on the right" },
+      { value: "overlap", label: "Two overlapping photos" },
+      { value: "banner", label: "Wide photo above the text" },
     ],
     fields: [
+      eyebrow,
       title("About us"),
       { key: "body", label: "Text", kind: "textarea", max: 1500, placeholder: "Leave empty to use the About text from your profile." },
-      { key: "image", label: "Image", kind: "images", max: 1 },
+      { key: "image", label: "Images", kind: "images", max: 2 },
+      { key: "showButton", label: "Show a booking button", kind: "toggle" },
     ],
-    onlyFor: { image: ["imageLeft", "imageRight"] },
-    defaults: { title: "About us", body: "", image: [] },
+    onlyFor: { image: ["imageLeft", "imageRight", "overlap", "banner"] },
+    defaults: { eyebrow: "", title: "About us", body: "", image: [], showButton: false },
   },
   gallery: {
     label: "Gallery",
@@ -174,8 +237,10 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { value: "grid", label: "Grid" },
       { value: "masonry", label: "Mosaic" },
       { value: "carousel", label: "Carousel" },
+      { value: "bento", label: "One big photo with smaller ones" },
     ],
     fields: [
+      eyebrow,
       title("Gallery"),
       { key: "images", label: "Photos", kind: "images", max: 24, hint: "Leave empty to use your business photos." },
       {
@@ -190,7 +255,7 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       },
     ],
     onlyFor: { columns: ["grid", "masonry"] },
-    defaults: { title: "Gallery", images: [], columns: "3" },
+    defaults: { eyebrow: "", title: "Gallery", images: [], columns: "3" },
   },
   hours: {
     label: "Opening hours",
@@ -198,9 +263,10 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
     variants: [
       { value: "table", label: "Table" },
       { value: "compact", label: "Compact" },
+      { value: "split", label: "Beside your contact details" },
     ],
-    fields: [title("Opening hours"), { key: "note", label: "Note", kind: "text", max: 160, placeholder: "Public holidays: by appointment" }],
-    defaults: { title: "Opening hours", note: "" },
+    fields: [eyebrow, title("Opening hours"), { key: "note", label: "Note", kind: "text", max: 160, placeholder: "Public holidays: by appointment" }],
+    defaults: { eyebrow: "", title: "Opening hours", note: "" },
   },
   reviews: {
     label: "Reviews",
@@ -209,8 +275,11 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { value: "cards", label: "Cards" },
       { value: "carousel", label: "Carousel" },
       { value: "quote", label: "One big quote" },
+      { value: "featured", label: "A big quote beside more reviews" },
+      { value: "wall", label: "A wall of reviews" },
     ],
     fields: [
+      eyebrow,
       title("What customers say"),
       { key: "max", label: "How many to show", kind: "number", min: 1, max: 12 },
       {
@@ -224,7 +293,7 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
         ],
       },
     ],
-    defaults: { title: "What customers say", max: 6, minRating: "4" },
+    defaults: { eyebrow: "", title: "What customers say", max: 6, minRating: "4" },
   },
   team: {
     label: "Team",
@@ -232,9 +301,10 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
     variants: [
       { value: "grid", label: "Grid" },
       { value: "list", label: "List" },
+      { value: "portraits", label: "Large portraits" },
     ],
-    fields: [title("Meet the team"), intro],
-    defaults: { title: "Meet the team", intro: "" },
+    fields: [eyebrow, title("Meet the team"), intro],
+    defaults: { eyebrow: "", title: "Meet the team", intro: "" },
   },
   faq: {
     label: "Questions",
@@ -242,9 +312,10 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
     variants: [
       { value: "accordion", label: "Open and close" },
       { value: "list", label: "All open" },
+      { value: "split", label: "Heading beside the questions" },
     ],
-    fields: [title("Questions"), { key: "items", label: "Questions and answers", kind: "qa", max: 12 }],
-    defaults: { title: "Questions", items: [] },
+    fields: [eyebrow, title("Questions"), intro, { key: "items", label: "Questions and answers", kind: "qa", max: 12 }],
+    defaults: { eyebrow: "", title: "Questions", intro: "", items: [] },
   },
   cta: {
     label: "Call to action",
@@ -252,8 +323,11 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
     variants: [
       { value: "banner", label: "Banner" },
       { value: "split", label: "With an image" },
+      { value: "image", label: "Over a full-width photo" },
+      { value: "card", label: "A rounded card" },
     ],
     fields: [
+      eyebrow,
       title("Ready when you are"),
       { key: "body", label: "Text", kind: "textarea", max: 300 },
       { key: "buttonLabel", label: "Button text", kind: "text", max: 30, placeholder: "Book now" },
@@ -271,8 +345,8 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { key: "link", label: "Link", kind: "url", placeholder: "https://" },
       { key: "image", label: "Image", kind: "images", max: 1 },
     ],
-    onlyFor: { image: ["split"] },
-    defaults: { title: "Ready when you are", body: "", buttonLabel: "Book now", action: "book", link: "", image: [] },
+    onlyFor: { image: ["split", "image"] },
+    defaults: { eyebrow: "", title: "Ready when you are", body: "", buttonLabel: "Book now", action: "book", link: "", image: [] },
   },
   text: {
     label: "Text block",
@@ -280,9 +354,12 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
     variants: [
       { value: "plain", label: "One column" },
       { value: "columns", label: "Two columns" },
+      { value: "boxed", label: "In a box" },
+      { value: "statement", label: "One big statement" },
+      { value: "aside", label: "Heading beside the text" },
     ],
-    fields: [title(""), { key: "body", label: "Text", kind: "textarea", max: 3000 }],
-    defaults: { title: "", body: "" },
+    fields: [eyebrow, title(""), { key: "body", label: "Text", kind: "textarea", max: 3000 }],
+    defaults: { eyebrow: "", title: "", body: "" },
   },
   contact: {
     label: "Contact and location",
@@ -290,8 +367,10 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
     variants: [
       { value: "split", label: "Details and map link" },
       { value: "centered", label: "Centred" },
+      { value: "cards", label: "A card for each detail" },
     ],
     fields: [
+      eyebrow,
       title("Find us"),
       intro,
       { key: "showAddress", label: "Show address", kind: "toggle" },
@@ -299,7 +378,76 @@ export const SECTIONS: Record<SectionType, SectionDef> = {
       { key: "showEmail", label: "Show email", kind: "toggle" },
       { key: "showSocial", label: "Show Instagram", kind: "toggle" },
     ],
-    defaults: { title: "Find us", intro: "", showAddress: true, showPhone: true, showEmail: true, showSocial: true },
+    defaults: { eyebrow: "", title: "Find us", intro: "", showAddress: true, showPhone: true, showEmail: true, showSocial: true },
+  },
+  features: {
+    label: "Why choose us",
+    description: "A few short points about what makes you different, or the steps of how you work.",
+    variants: [
+      { value: "cards", label: "Cards" },
+      { value: "numbered", label: "Numbered steps" },
+      { value: "columns", label: "Plain columns" },
+      { value: "split", label: "Beside a photo" },
+    ],
+    fields: [
+      eyebrow,
+      title("Why choose us"),
+      intro,
+      { key: "items", label: "Points", kind: "qa", max: 8, words: { item: "Point", q: "Title", a: "Text" } },
+      { key: "image", label: "Image", kind: "images", max: 1 },
+    ],
+    onlyFor: { image: ["split"] },
+    defaults: { eyebrow: "", title: "Why choose us", intro: "", items: [], image: [] },
+  },
+  stats: {
+    label: "Numbers",
+    description: "Your rating, reviews, services and team at a glance, taken from WHA, plus any numbers of your own.",
+    variants: [
+      { value: "row", label: "A row of numbers" },
+      { value: "cards", label: "Cards" },
+      { value: "split", label: "Heading beside the numbers" },
+    ],
+    fields: [
+      eyebrow,
+      title(""),
+      { key: "showRating", label: "Show my star rating", kind: "toggle" },
+      { key: "showReviews", label: "Show how many reviews I have", kind: "toggle" },
+      { key: "showServices", label: "Show how many services I offer", kind: "toggle" },
+      { key: "showTeam", label: "Show the size of my team", kind: "toggle" },
+      { key: "items", label: "My own numbers", kind: "qa", max: 4, words: { item: "Number", q: "Number (for example 12 years)", a: "What it counts" } },
+    ],
+    defaults: { eyebrow: "", title: "", showRating: true, showReviews: true, showServices: true, showTeam: true, items: [] },
+  },
+  marquee: {
+    label: "Moving strip",
+    description: "A strip of words that glides across the page: your services, or words of your own.",
+    variants: [
+      { value: "solid", label: "Solid words" },
+      { value: "outline", label: "Outlined words" },
+    ],
+    fields: [
+      {
+        key: "source",
+        label: "Words",
+        kind: "select",
+        options: [
+          { value: "services", label: "My service names" },
+          { value: "custom", label: "My own words" },
+        ],
+      },
+      { key: "text", label: "My own words (one per line)", kind: "textarea", max: 300 },
+      {
+        key: "speed",
+        label: "Speed",
+        kind: "select",
+        options: [
+          { value: "slow", label: "Slow" },
+          { value: "normal", label: "Normal" },
+          { value: "fast", label: "Fast" },
+        ],
+      },
+    ],
+    defaults: { source: "services", text: "", speed: "normal" },
   },
 };
 
@@ -371,10 +519,15 @@ function cleanStyle(input: unknown): SectionStyle {
   const pick = <T extends string>(v: unknown, options: readonly T[], fallback: T) => (options.includes(v as T) ? (v as T) : fallback);
   const scale = typeof s.titleScale === "number" && Number.isFinite(s.titleScale) ? s.titleScale : 1;
   return {
-    background: pick(s.background, ["page", "alt", "accent", "inverse"] as const, DEFAULT_STYLE.background),
+    background: pick(s.background, ["page", "alt", "accent", "inverse", "gradient"] as const, DEFAULT_STYLE.background),
     padding: pick(s.padding, ["compact", "normal", "spacious"] as const, DEFAULT_STYLE.padding),
     align: pick(s.align, ["left", "center"] as const, DEFAULT_STYLE.align),
     titleScale: Math.round(Math.min(1.4, Math.max(0.8, scale)) * 100) / 100,
+    font: (FONT_KEYS as readonly string[]).includes(s.font as string) ? (s.font as FontKey) : "",
+    width: pick(s.width, ["narrow", "normal", "wide", "full"] as const, DEFAULT_STYLE.width),
+    columns: pick(s.columns, ["", "2", "3", "4"] as const, DEFAULT_STYLE.columns),
+    flip: s.flip === true,
+    imageShape: pick(s.imageShape, ["", "landscape", "square", "portrait"] as const, DEFAULT_STYLE.imageShape),
   };
 }
 

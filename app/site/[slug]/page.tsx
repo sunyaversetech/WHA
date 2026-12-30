@@ -1,3 +1,4 @@
+import { plain } from "@/components/Site/rich";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadSite } from "@/server/lib/siteData";
@@ -32,7 +33,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { business, doc } = data;
   const hero = doc.sections.find((s) => s.type === "hero" && !s.hidden);
   const ctx = { name: business.name, city: business.city, category: categoryWord(business.category) };
-  const sub = hero && typeof hero.props.subheadline === "string" ? fill(hero.props.subheadline, ctx) : "";
+  const sub = hero && typeof hero.props.subheadline === "string" ? plain(fill(hero.props.subheadline, ctx)) : "";
   const description = (sub || business.about || `${business.name} in ${business.city}. Book online.`).slice(0, 160);
   const image = usableImages(business.photos)[0];
   const title = business.city ? `${business.name} | ${business.city}` : business.name;

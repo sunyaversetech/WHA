@@ -3,7 +3,7 @@
 // the business's own photos, services and reviews; using one replaces the
 // draft (undo brings it back until the next save).
 import { useState } from "react";
-import { Check, Eye } from "lucide-react";
+import { Check, Eye, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FAMILIES, TEMPLATES, type FamilyKey } from "@/lib/site/templates";
 import { FONTS } from "@/lib/site/theme";
@@ -23,7 +23,13 @@ export default function TemplatesPanel({
 }) {
   const [shown, setShown] = useState<FamilyKey | "all">((family in FAMILIES ? family : "all") as FamilyKey | "all");
   const [confirming, setConfirming] = useState<string | null>(null);
-  const list = shown === "all" ? TEMPLATES : TEMPLATES.filter((t) => t.family === shown);
+  const [tier, setTier] = useState<"all" | "premium" | "standard">("all");
+  const inFamily = shown === "all" ? TEMPLATES : TEMPLATES.filter((t) => t.family === shown);
+  // Premium designs first, then the standard ones.
+  const list = [...inFamily.filter((t) => t.tier === "premium"), ...inFamily.filter((t) => t.tier !== "premium")].filter(
+    (t) => tier === "all" || (tier === "premium") === (t.tier === "premium"),
+  );
+  const premiumCount = inFamily.filter((t) => t.tier === "premium").length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -46,6 +52,29 @@ export default function TemplatesPanel({
         </select>
       </label>
 
+      <div role="radiogroup" aria-label="Kind of template" className="flex gap-1.5">
+        {(
+          [
+            ["all", `All (${inFamily.length})`],
+            ["premium", `Premium (${premiumCount})`],
+            ["standard", `Standard (${inFamily.length - premiumCount})`],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={tier === value}
+            onClick={() => setTier(value)}
+            className={cn(
+              "min-h-8 rounded-full border-[1.5px] px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue",
+              tier === value ? "border-wha-navy bg-wha-navy text-white" : "border-wha-line bg-white text-wha-navy hover:border-wha-navy",
+            )}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {list.map((t) => {
           const c = t.theme.colors;
@@ -67,8 +96,13 @@ export default function TemplatesPanel({
                   </span>
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center gap-2 font-semibold text-wha-navy">
+                  <span className="flex flex-wrap items-center gap-2 font-semibold text-wha-navy">
                     {t.name}
+                    {t.tier === "premium" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF3D6] px-2 py-0.5 text-[11px] font-semibold text-[#7A4B00]">
+                        <Sparkles size={11} aria-hidden="true" /> Premium
+                      </span>
+                    ) : null}
                     {isCurrent ? <span className="rounded-full bg-[#EAF6EE] px-2 py-0.5 text-[11px] font-semibold text-[#146C3C]">Your page</span> : null}
                   </span>
                   <span className="text-xs leading-[18px] text-wha-muted">{t.description}</span>

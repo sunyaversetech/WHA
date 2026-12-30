@@ -19,6 +19,11 @@ export const FONT_KEYS = [
   "oswald",
   "bebas",
   "archivo",
+  "outfit",
+  "spacegrotesk",
+  "syne",
+  "instrument",
+  "marcellus",
 ] as const;
 export type FontKey = (typeof FONT_KEYS)[number];
 
@@ -50,6 +55,11 @@ export const FONTS: Record<FontKey, FontInfo> = {
   oswald: { label: "Oswald", group: "Display", cssVar: "--site-font-oswald", weights: [300, 400, 500, 600, 700] },
   bebas: { label: "Bebas Neue", group: "Display", cssVar: "--site-font-bebas", weights: [400] },
   archivo: { label: "Archivo Black", group: "Display", cssVar: "--site-font-archivo", weights: [400] },
+  outfit: { label: "Outfit", group: "Sans serif", cssVar: "--site-font-outfit", weights: RANGE },
+  spacegrotesk: { label: "Space Grotesk", group: "Sans serif", cssVar: "--site-font-spacegrotesk", weights: [300, 400, 500, 600, 700] },
+  syne: { label: "Syne", group: "Display", cssVar: "--site-font-syne", weights: [400, 500, 600, 700, 800] },
+  instrument: { label: "Instrument Serif", group: "Serif", cssVar: "--site-font-instrument", weights: [400] },
+  marcellus: { label: "Marcellus", group: "Serif", cssVar: "--site-font-marcellus", weights: [400] },
 };
 
 export const fontStack = (key: FontKey) =>
@@ -84,6 +94,14 @@ export type SiteTheme = {
   buttonShape: "pill" | "rounded" | "square";
   spacing: "compact" | "comfortable" | "airy";
   width: "narrow" | "normal" | "wide";
+  /** How cards look: a thin outline, a soft filled panel, or lifted with a shadow. */
+  cardStyle: "outline" | "soft" | "elevated";
+  /** How ==highlighted== words in headings look. */
+  markStyle: "color" | "italic" | "underline" | "highlight";
+  /** Sections fade up as they scroll into view (off for visitors who ask for less motion). */
+  motion: "none" | "reveal";
+  /** A soft glow of the brand colour behind the first section. */
+  glow: boolean;
 };
 
 export const LIGHT: SiteColors = {
@@ -120,6 +138,10 @@ export const DEFAULT_THEME: SiteTheme = {
   buttonShape: "pill",
   spacing: "comfortable",
   width: "normal",
+  cardStyle: "outline",
+  markStyle: "color",
+  motion: "none",
+  glow: false,
 };
 
 export const THEME_LIMITS = {
@@ -145,8 +167,11 @@ function luminance(hex: string): number {
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
 }
 
-/** Text colour that stays readable on the given background. */
-export const readableOn = (hex: string) => (luminance(hex) > 0.42 ? "#0b0f14" : "#ffffff");
+/** Text colour that stays readable on the given background: near-black or white, whichever contrasts more. */
+export const readableOn = (hex: string) => {
+  const l = luminance(hex);
+  return (l + 0.05) / (luminance("#0b0f14") + 0.05) >= 1.05 / (l + 0.05) ? "#0b0f14" : "#ffffff";
+};
 
 /** WCAG contrast ratio between two colours. */
 export function contrast(a: string, b: string): number {
@@ -191,6 +216,10 @@ export function cleanTheme(input: unknown): SiteTheme {
     buttonShape: pick(t.buttonShape, ["pill", "rounded", "square"] as const, DEFAULT_THEME.buttonShape),
     spacing: pick(t.spacing, ["compact", "comfortable", "airy"] as const, DEFAULT_THEME.spacing),
     width: pick(t.width, ["narrow", "normal", "wide"] as const, DEFAULT_THEME.width),
+    cardStyle: pick(t.cardStyle, ["outline", "soft", "elevated"] as const, DEFAULT_THEME.cardStyle),
+    markStyle: pick(t.markStyle, ["color", "italic", "underline", "highlight"] as const, DEFAULT_THEME.markStyle),
+    motion: pick(t.motion, ["none", "reveal"] as const, DEFAULT_THEME.motion),
+    glow: typeof t.glow === "boolean" ? t.glow : DEFAULT_THEME.glow,
   };
 }
 
@@ -224,5 +253,12 @@ export function themeVars(theme: SiteTheme): Record<string, string> {
     "--s-button-radius": button,
     "--s-section-y": pad,
     "--s-width": width,
+    "--s-card-border": theme.cardStyle === "outline" ? "1px" : "0px",
+    "--s-card-shadow":
+      theme.cardStyle === "elevated"
+        ? theme.mode === "dark"
+          ? "0 1px 0 rgba(255,255,255,.06) inset, 0 18px 40px -18px rgba(0,0,0,.7)"
+          : "0 1px 2px rgba(15,23,42,.06), 0 18px 40px -20px rgba(15,23,42,.22)"
+        : "none",
   };
 }
