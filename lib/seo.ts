@@ -267,7 +267,9 @@ const SEO_CITIES: Record<string, string> = {
   darwin: "Darwin",
 };
 
-export function seoCity(param?: string | null): { slug: string; name: string } | null {
+export function seoCity(
+  param?: string | null,
+): { slug: string; name: string } | null {
   const slug = (param || "").toLowerCase().trim();
   return SEO_CITIES[slug] ? { slug, name: SEO_CITIES[slug] } : null;
 }
