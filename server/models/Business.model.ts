@@ -155,6 +155,33 @@ const BusinessSchema = new Schema(
     },
     gst_registered: { type: Boolean, default: false },
 
+    // ---- Website widget (/embed/:slug): the websites allowed to show it ----
+    embed: {
+      allowed_domains: { type: [String], default: undefined },
+    },
+
+    // ---- Business website (<slug>.whaustralia.com or its own domain) ----
+    // draft is what the editor saves; published is what visitors see. Both are
+    // documents in lib/site/doc.ts's shape, cleaned with cleanDoc() on save.
+    site: {
+      published: { type: Boolean, default: false },
+      draft: { type: Schema.Types.Mixed, default: undefined },
+      live: { type: Schema.Types.Mixed, default: undefined },
+      published_at: { type: Date, default: undefined },
+      // The business's own domain. status: pending until DNS is right and
+      // Vercel has verified it, then active (served and used as the address).
+      domain: {
+        name: { type: String, lowercase: true, trim: true, default: undefined },
+        apex: { type: String, default: undefined },
+        status: { type: String, enum: ["pending", "active"], default: undefined },
+        records: { type: [Schema.Types.Mixed], default: undefined },
+        problem: { type: String, default: undefined },
+        added_at: { type: Date, default: undefined },
+        checked_at: { type: Date, default: undefined },
+        verified_at: { type: Date, default: undefined },
+      },
+    },
+
     // ---- Cached for the What's On feed (refreshed from reviews) ----
     rating_avg: { type: Number, default: null },
     review_count: { type: Number, default: 0 },
@@ -167,6 +194,11 @@ BusinessSchema.index(
   { unique: true, partialFilterExpression: { business_name: { $type: "string" } } },
 );
 BusinessSchema.index({ geo: "2dsphere" });
+// One business per custom domain; also how proxy.ts finds the business for a host.
+BusinessSchema.index(
+  { "site.domain.name": 1 },
+  { unique: true, partialFilterExpression: { "site.domain.name": { $type: "string" } } },
+);
 BusinessSchema.index({ status: 1, city: 1 });
 BusinessSchema.index({ status: 1, categories: 1 });
 BusinessSchema.index({ status: 1, went_live_at: -1 });

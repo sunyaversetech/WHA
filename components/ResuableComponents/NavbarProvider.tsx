@@ -8,10 +8,20 @@ import SiteBanner from "@/components/Site2026/SiteBanner";
 const NavbarProvider = () => {
   const pathname = usePathname();
   // The sign-in pages and the full-screen add-a-business form have their own top bar.
-  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new")) return null;
+  // The booking widget (/embed) is shown inside other websites, and business
+  // websites (/site) have their own header: no WHA chrome. On a business's own
+  // domain the path is "/", so app/site/[slug]/layout.tsx also hides
+  // [data-wha-chrome] with CSS.
+  if (
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/business/new") ||
+    pathname.startsWith("/embed/") ||
+    pathname.startsWith("/site/")
+  )
+    return null;
 
   return (
-    <>
+    <div data-wha-chrome className="contents">
       {pathname.startsWith("/dashboard") ||
       pathname.startsWith("/super-admin") ? (
         <DashboardNavbar />
@@ -28,7 +38,7 @@ const NavbarProvider = () => {
           <SiteBanner />
         </>
       )}
-    </>
+    </div>
   );
 };
 

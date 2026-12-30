@@ -130,6 +130,8 @@ export async function POST(request: Request) {
       ).session(db_session);
       if (!service) throw new Error("SERVICE_NOT_FOUND");
       if (!service.is_active) throw new Error("SERVICE_UNAVAILABLE");
+      // The website widget books its own business only.
+      if (caller.embed && String(service.business_id) !== caller.embed.business_id) throw new Error("SERVICE_NOT_FOUND");
 
       // Extract details sent from client UI configurations
       const matching_item = validated_data.items?.find(

@@ -49,6 +49,8 @@ export default function Footer() {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/auth") ||
     pathname.startsWith("/business/new") ||
+    pathname.startsWith("/embed/") ||
+    pathname.startsWith("/site/") ||
     pathname.startsWith("/super-admin")
   )
     return null;
@@ -56,7 +58,7 @@ export default function Footer() {
   return (
     // md:pb-24 lg:pb-8 — between 768 and 1023px the mobile bottom nav is
     // still showing, so leave room for it under the last line.
-    <footer className="mt-[120px] overflow-hidden bg-[#031327] pb-8 pt-[72px] text-[#C9D6EE] md:pb-24 lg:pb-8">
+    <footer data-wha-chrome className="mt-[120px] overflow-hidden bg-[#031327] pb-8 pt-[72px] text-[#C9D6EE] md:pb-24 lg:pb-8">
       <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-12 px-[clamp(20px,4vw,56px)]">
         <div className="grid grid-cols-1 gap-8 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div className="flex flex-col gap-3">

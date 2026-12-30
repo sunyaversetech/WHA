@@ -76,6 +76,10 @@ export type CheckoutInput = {
   method: "card" | "venue";
   use_points?: boolean;
   promo_code?: string | null;
+  /** Cards and card wallets only: nothing that sends the customer to another page (the website widget). */
+  card_only?: boolean;
+  /** Extra labels for the Stripe payment, e.g. where the booking came from. */
+  metadata?: Record<string, string>;
 };
 
 /** Price a held time and start paying for it. */
@@ -149,9 +153,9 @@ export async function startCheckout(person: { id: string; email?: string; name?:
           currency: "aud",
           customer,
           capture_method: request ? "manual" : "automatic",
-          automatic_payment_methods: { enabled: true },
+          ...(input.card_only ? { payment_method_types: ["card"] } : { automatic_payment_methods: { enabled: true } }),
           description: `${service.title || service.name} at ${business?.business_name ?? "WHA"}`,
-          metadata: { kind: "booking_checkout", checkout_id: String(checkoutId), user_id: person.id, business_id: String(service.business_id), service_id: String(service._id) },
+          metadata: { ...(input.metadata ?? {}), kind: "booking_checkout", checkout_id: String(checkoutId), user_id: person.id, business_id: String(service.business_id), service_id: String(service._id) },
         },
         { idempotencyKey: `booking-checkout-${checkoutId}` },
       );

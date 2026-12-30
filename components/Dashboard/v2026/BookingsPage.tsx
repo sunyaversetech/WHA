@@ -171,7 +171,7 @@ export default function BookingsPage() {
                         <Avatar name={b.customer.name} />
                         <span className="flex flex-col">
                           <span className="font-semibold text-wha-navy">{b.customer.name}</span>
-                          <span className="text-xs text-wha-muted">{b.source === "online" ? "Booked on WHA" : b.source === "walk_in" ? "Walk-in" : b.source === "phone" ? "Phone" : b.source}</span>
+                          <span className="text-xs text-wha-muted">{b.source === "online" ? "Booked on WHA" : b.source === "walk_in" ? "Walk-in" : b.source === "phone" ? "Phone" : b.source === "embed" ? "Your website" : b.source}</span>
                         </span>
                       </span>
                     </td>
