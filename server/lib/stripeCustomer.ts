@@ -11,17 +11,34 @@ export async function customerIdOf(userId: string): Promise<string | null> {
   return u?.stripe_customer_id ?? null;
 }
 
-/** The person's customer id, creating the customer the first time. */
+/** True when Stripe has no such customer: deleted, or made in another Stripe account or mode. */
+async function customerGone(stripe: Stripe, customerId: string): Promise<boolean> {
+  try {
+    const c = await stripe.customers.retrieve(customerId);
+    return "deleted" in c && c.deleted === true;
+  } catch (err: any) {
+    if (err?.code === "resource_missing") return true;
+    throw err;
+  }
+}
+
+/**
+ * The person's customer id, creating the customer the first time. A stored id
+ * Stripe no longer knows (the customer was deleted, or the id came from other
+ * Stripe keys, such as live keys when the server now runs on test keys) is
+ * replaced with a new customer, so checkout doesn't fail with "No such customer".
+ */
 export async function ensureCustomer(user: { id: string; email?: string | null; name?: string | null }): Promise<string> {
-  const existing = await customerIdOf(user.id);
-  if (existing) return existing;
   const stripe = getStripe();
+  const existing = await customerIdOf(user.id);
+  if (existing && !(await customerGone(stripe, existing))) return existing;
   const customer = await stripe.customers.create(
     { email: user.email || undefined, name: user.name || undefined, metadata: { user_id: user.id } },
-    { idempotencyKey: `wha-customer-${user.id}` },
+    // A replacement needs its own key: the first key would replay the customer that is gone.
+    { idempotencyKey: existing ? `wha-customer-${user.id}-after-${existing}` : `wha-customer-${user.id}` },
   );
   // Another request may have stored one meanwhile: keep the first.
-  const res = await User.updateOne({ _id: user.id, stripe_customer_id: null }, { $set: { stripe_customer_id: customer.id } });
+  const res = await User.updateOne({ _id: user.id, stripe_customer_id: existing ?? null }, { $set: { stripe_customer_id: customer.id } });
   if (!res.modifiedCount) return (await customerIdOf(user.id)) ?? customer.id;
   return customer.id;
 }
@@ -36,6 +53,8 @@ export type CardView = { id: string; brand: string; last4: string; exp_month: nu
 
 export async function listCards(customerId: string): Promise<CardView[]> {
   const stripe = getStripe();
+  // A customer Stripe no longer knows has no cards to show.
+  if (await customerGone(stripe, customerId)) return [];
   const [customer, pms] = await Promise.all([
     stripe.customers.retrieve(customerId),
     stripe.paymentMethods.list({ customer: customerId, type: "card", limit: 20 }),
