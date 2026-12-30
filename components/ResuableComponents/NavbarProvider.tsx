@@ -3,10 +3,12 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import Navbar from "./Navabr";
 import DashboardNavbar from "@/components/Dashboard/DashboardNavbar";
+import SiteBanner from "@/components/Site2026/SiteBanner";
 
 const NavbarProvider = () => {
   const pathname = usePathname();
-  if (pathname.startsWith("/auth")) return null;
+  // The sign-in pages and the full-screen add-a-business form have their own top bar.
+  if (pathname.startsWith("/auth") || pathname.startsWith("/business/new")) return null;
 
   return (
     <>
@@ -18,9 +20,13 @@ const NavbarProvider = () => {
         // Suspense boundary around any client component that does, so a
         // statically-prerenderable route (like the built-in /_not-found)
         // doesn't fail the build over it.
-        <Suspense fallback={null}>
-          <Navbar />
-        </Suspense>
+        <>
+          <Suspense fallback={null}>
+            <Navbar />
+          </Suspense>
+          {/* The admin's website banner; public pages only, nothing when unset. */}
+          <SiteBanner />
+        </>
       )}
     </>
   );

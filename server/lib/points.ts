@@ -228,3 +228,103 @@ export async function settleStaleTicketPoints(now: Date, paymentStatus: (piId: s
   }
   return n;
 }
+
+// ── Admin console (super-admin rewards section) ────────────────────────────
+
+/** `source_type` of an entry an admin wrote by hand. */
+export const ADJUSTMENT_SOURCE = "adjustment";
+/** Most points one adjustment can move (A$1,000): a guard against typos. */
+export const MAX_ADJUSTMENT_POINTS = 100_000;
+
+export type AdjustResult =
+  | { ok: true; entry_id: string; balance: number; pending: number }
+  | { ok: false; code: "INVALID" | "INSUFFICIENT_BALANCE"; balance: number };
+
+/**
+ * An admin adds (pts > 0) or removes (pts < 0) points for one person. Added
+ * points are an earn that is usable straight away; removed points are a spend
+ * that is already spent, taken through holdPoints so a removal can never push
+ * the balance below zero, even against a checkout at the same moment. The
+ * reason and the admin stay on the entry (note, adjusted_by) and are not shown
+ * to the customer, whose history reads "Points added/removed by WHA".
+ */
+export async function adjustPoints(userId: string, pts: number, by: { admin_id: string; reason: string }): Promise<AdjustResult> {
+  const size = Math.abs(pts);
+  if (!Number.isInteger(pts) || pts === 0 || size > MAX_ADJUSTMENT_POINTS || !mongoose.isValidObjectId(userId) || !mongoose.isValidObjectId(by.admin_id)) {
+    return { ok: false, code: "INVALID", balance: 0 };
+  }
+  const audit = { adjusted_by: oid(by.admin_id), note: by.reason.slice(0, 200) };
+  // A fresh id per adjustment: the ledger allows one entry per source.
+  const sourceId = String(new mongoose.Types.ObjectId());
+  const sub = "Adjustment by the WHA team";
+  let entryId: string;
+  if (pts > 0) {
+    const entry = await PointsEntry.create({
+      user_id: oid(userId),
+      kind: "earn",
+      status: "active",
+      pts: size,
+      title: "Points added by WHA",
+      sub,
+      source_type: ADJUSTMENT_SOURCE,
+      source_id: sourceId,
+      lands_at: new Date(),
+      // Nothing to announce later: these are usable now.
+      landed_notified: true,
+      ...audit,
+    });
+    entryId = String(entry._id);
+  } else {
+    const held = await holdPoints(userId, size, { title: "Points removed by WHA", sub, source_type: ADJUSTMENT_SOURCE, source_id: sourceId });
+    if (!held) return { ok: false, code: "INSUFFICIENT_BALANCE", balance: (await pointsSummary(userId)).balance };
+    try {
+      await PointsEntry.updateOne({ _id: held, kind: "spend", status: "held" }, { $set: { status: "spent", ...audit } });
+    } catch (err) {
+      // Don't leave points held with no record of who took them.
+      await PointsEntry.deleteOne({ _id: held, status: "held" }).catch(() => null);
+      throw err;
+    }
+    entryId = held;
+  }
+  const after = await pointsSummary(userId);
+  return { ok: true, entry_id: entryId, balance: after.balance, pending: after.pending };
+}
+
+/**
+ * Totals over the whole ledger, by the same rules as pointsSummary: only
+ * active, held and spent entries count (void earns and released spends never
+ * happened), and what is owed is each person's own balance, never negative.
+ */
+export async function ledgerTotals(now = new Date()) {
+  const rows = await PointsEntry.aggregate([
+    { $match: { status: { $in: ["active", "held", "spent"] } } },
+    {
+      $group: {
+        _id: "$user_id",
+        landed: { $sum: { $cond: [{ $and: [{ $eq: ["$kind", "earn"] }, { $lte: ["$lands_at", now] }] }, "$pts", 0] } },
+        pending: { $sum: { $cond: [{ $and: [{ $eq: ["$kind", "earn"] }, { $gt: ["$lands_at", now] }] }, "$pts", 0] } },
+        spent: { $sum: { $cond: [{ $eq: ["$kind", "spend"] }, "$pts", 0] } },
+      },
+    },
+    { $project: { landed: 1, pending: 1, spent: 1, balance: { $max: [0, { $subtract: ["$landed", "$spent"] }] } } },
+    {
+      $group: {
+        _id: null,
+        issued: { $sum: "$landed" },
+        pending: { $sum: "$pending" },
+        spent: { $sum: "$spent" },
+        outstanding: { $sum: "$balance" },
+        holders: { $sum: { $cond: [{ $gt: ["$balance", 0] }, 1, 0] } },
+      },
+    },
+  ]);
+  const r = rows[0] ?? { issued: 0, pending: 0, spent: 0, outstanding: 0, holders: 0 };
+  return {
+    issued: r.issued as number,
+    spent: r.spent as number,
+    pending: r.pending as number,
+    outstanding: r.outstanding as number,
+    outstanding_value: Math.round(r.outstanding * POINT_VALUE_AUD * 100) / 100,
+    holders: r.holders as number,
+  };
+}

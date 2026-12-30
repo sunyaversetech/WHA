@@ -284,7 +284,7 @@ async function ratings(docs: any[]): Promise<Map<string, { avg: number; n: numbe
     if (s) owner.set(s, id);
   }
   const rows = await Review.aggregate([
-    { $match: { business_id: { $in: [...owner.keys()] } } },
+    { $match: { business_id: { $in: [...owner.keys()] }, hidden: { $ne: true } } },
     { $group: { _id: "$business_id", sum: { $sum: "$rating" }, n: { $sum: 1 } } },
   ]);
   const acc = new Map<string, { sum: number; n: number }>();

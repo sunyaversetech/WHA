@@ -13,6 +13,7 @@ import mongoose from "mongoose";
 import Notification from "@/server/models/Notification.model";
 import { resolveBusinessBySlugOrId } from "@/lib/resolve-business";
 import { PUBLIC_USER_SUMMARY_FIELDS } from "@/server/lib/publicUserFields";
+import { REVIEWS_CLOSED_MESSAGE, reviewsOpen } from "@/server/lib/featureSwitches";
 
 export const reviewSchema = z.object({
   business_id: z.string().min(1, "Business ID is required"),
@@ -39,6 +40,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const authUser = authResult.user;
+
+    // Platform settings → "New reviews" (admin console).
+    if (!(await reviewsOpen())) {
+      return NextResponse.json({ error: REVIEWS_CLOSED_MESSAGE, message: REVIEWS_CLOSED_MESSAGE, code: "REVIEWS_CLOSED" }, { status: 403 });
+    }
 
     const userId = authUser.id;
 
@@ -157,7 +163,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const reviews = await Review.find({ business_id: businessId })
+    const reviews = await Review.find({ business_id: businessId, hidden: { $ne: true } })
       .populate("user", PUBLIC_USER_SUMMARY_FIELDS)
       .sort({ created_at: -1 });
 

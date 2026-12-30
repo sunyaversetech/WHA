@@ -54,7 +54,7 @@ export default function AuthChoicePage() {
           }}>
           <Image
             src="/wha/logo.png"
-            alt="logowha"
+            alt="What’s Happening Australia"
             width={104}
             height={28}
             className="m-auto mb-2"

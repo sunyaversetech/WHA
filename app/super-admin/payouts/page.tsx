@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import SuperOnly from "@/components/SuperAdmin/console/SuperOnly";
+import PayoutsScreen from "@/components/SuperAdmin/Payouts/PayoutsScreen";
 
 export const metadata: Metadata = { title: "Payouts · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="payouts" />;
+  return (
+    <SuperOnly title="Payouts">
+      <PayoutsScreen />
+    </SuperOnly>
+  );
 }

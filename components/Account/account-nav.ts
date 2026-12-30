@@ -1,8 +1,9 @@
-// The account tabs from the 2026 design, mapped to real routes.
+// The account tabs from the 2026 design, mapped to real routes, plus
+// My businesses (a person adds and opens their businesses from their account).
 // `match` lists every path that should mark the tab as current.
 
 export type AccountTab = {
-  key: "bookings" | "rewards" | "saved" | "payment" | "profile";
+  key: "bookings" | "rewards" | "saved" | "payment" | "businesses" | "profile";
   label: string;
   /** Shorter label for the mobile tab bar. */
   short: string;
@@ -38,6 +39,14 @@ export const ACCOUNT_TABS: AccountTab[] = [
     short: "Payment",
     href: "/dashboard/payment-methods",
     match: ["/dashboard/payment-methods"],
+  },
+  {
+    // The businesses this person owns or helps run; add one from here.
+    key: "businesses",
+    label: "My businesses",
+    short: "Businesses",
+    href: "/dashboard/businesses",
+    match: ["/dashboard/businesses"],
   },
   {
     key: "profile",

@@ -4,7 +4,6 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  RefreshCw,
   Plus,
   Minus,
   ChevronDown,
@@ -17,6 +16,7 @@ import {
   Loader2,
   Ban,
   CalendarCheck,
+  CalendarSync,
   Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -25,24 +25,21 @@ import { useGetEmployees } from "@/services/employee.service";
 import { useGetServices } from "@/services/services.service";
 import { useGetCalendarBookings } from "@/services/calendar.service";
 import Link from "next/link";
+import ConnectCalendar from "@/components/Calendar/ConnectCalendar";
+import { useBizId } from "@/components/Dashboard/v2026/api";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const HOUR_H = 64; // px per hour
-const GUTTER_W = 56; // time-label gutter width
-const COL_MIN_W = 160; // minimum column width before horizontal scroll
+const HOUR_H = 72; // px per hour
+const GUTTER_W = 64; // time-label gutter width
+const COL_MIN_W = 168; // minimum column width before horizontal scroll
 
-// Sticky offsets — these match the dashboard layout's header heights exactly:
-// Dashboard header: h-[56px] on mobile, h-[60px] on md+
-// Calendar toolbar: h-[52px]
-// Column headers need to stick below both
-const TOOLBAR_H = 0;
-const DASH_HEADER_H = 0; // matches h-[56px] in DashboardLayout
-const DASH_HEADER_H_MD = 60; // matches md:h-[60px] in DashboardLayout
-const MOBILE_SECONDARY_H = 44; // secondary row (mode+view+filter) on mobile
-const COL_HEADER_TOP = DASH_HEADER_H + TOOLBAR_H; // 108 — desktop
-const COL_HEADER_TOP_MD = DASH_HEADER_H_MD + TOOLBAR_H; // 112
-const COL_HEADER_TOP_MOBILE = DASH_HEADER_H + TOOLBAR_H + MOBILE_SECONDARY_H; // 152 — mobile
+// Calm palette for the grid (WHA dashboard tokens).
+const INK = "#051e3a";
+const LINE = "#E3E9F2"; // hour lines, borders
+const LINE_SOFT = "#F0F3F8"; // half-hour lines
+const CLOSED_TINT = "rgba(5, 30, 58, 0.04)"; // outside working hours
+const NOW = "#E5484D"; // current-time line
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -60,7 +57,7 @@ const RESOURCE_PALETTE = [
   "#84cc16",
 ];
 
-type CalendarView = "day" | "week";
+type CalendarView = "day" | "week" | "month";
 type CalendarMode = "employee" | "resource";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -208,36 +205,27 @@ function ColumnAvatar({
   name,
   photo,
   color,
-  subtitle,
+  size = 36,
 }: {
   name: string;
   photo?: string;
   color?: string;
-  subtitle?: string;
+  size?: number;
 }) {
   const bg = color || "#1e3a5f";
-  const textColor = isDark(bg) ? "#ffffff" : "#000000";
   return (
-    <div className="flex flex-col items-center gap-1.5 py-3 px-2 min-w-0">
-      <div
-        className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-white/10"
-        style={{ background: photo ? undefined : bg }}>
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo} alt={name} className="w-full h-full object-cover" />
-        ) : (
-          <span className="text-xs font-bold" style={{ color: textColor }}>
-            {getInitials(name)}
-          </span>
-        )}
-      </div>
-      <p className="text-xs font-semibold text-gray-900 leading-tight text-center truncate max-w-[130px]">
-        {name}
-      </p>
-      {subtitle && (
-        <p className="text-[10px] text-gray-400 leading-tight text-center truncate max-w-[130px] capitalize">
-          {subtitle.replace(/_/g, " ")}
-        </p>
+    <div
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full"
+      style={{ width: size, height: size, background: photo ? undefined : bg }}>
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photo} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <span
+          className="font-bold"
+          style={{ color: isDark(bg) ? "#ffffff" : INK, fontSize: Math.round(size * 0.36) }}>
+          {getInitials(name)}
+        </span>
       )}
     </div>
   );
@@ -256,33 +244,22 @@ function BlockedTimeBlock({
   const end = new Date(entry.end_time);
   const top = (minutesFromMidnight(start) / 60) * HOUR_H;
   const mins = (end.getTime() - start.getTime()) / 60_000;
-  const height = Math.max((mins / 60) * HOUR_H, 26);
+  const height = Math.max((mins / 60) * HOUR_H, 24);
 
   return (
     <button
       onClick={() => onDelete(entry)}
-      style={{
-        position: "absolute",
-        top,
-        left: 2,
-        right: 2,
-        height,
-        zIndex: 6,
-      }}
-      className="rounded-md px-1.5 text-left overflow-hidden text-gray-600 border border-dashed border-gray-500/60 bg-gray-800/60 hover:bg-gray-700/70 transition-colors group">
-      <div className="flex items-center gap-1">
-        <Ban size={9} className="shrink-0 text-gray-400" />
-        <p className="text-[10px] font-semibold leading-tight truncate">
-          {fmtTime(start)} – {fmtTime(end)}
-        </p>
-      </div>
-      {height >= 40 && (
-        <p className="text-[10px] text-gray-500 leading-tight mt-0.5 truncate">
-          {entry.description || "Blocked"}
-        </p>
-      )}
-      <span className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <X size={10} className="text-red-400" />
+      title={`Blocked ${fmtTime(start)} – ${fmtTime(end)}. Click to remove.`}
+      style={{ position: "absolute", top: top + 1, left: 3, right: 3, height: height - 2, zIndex: 6 }}
+      className="flex items-start gap-1.5 overflow-hidden rounded-lg border border-dashed border-[#B8C2D3] bg-[#EEF1F6] px-2 py-1 text-left text-[#5b6b82] transition-colors hover:bg-[#E4E9F1] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wha-blue">
+      <Ban size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 truncate text-xs font-semibold leading-4">
+        {entry.description || "Blocked"}
+        {height >= 40 ? (
+          <span className="block truncate font-normal">
+            {fmtTime(start)} – {fmtTime(end)}
+          </span>
+        ) : null}
       </span>
     </button>
   );
@@ -340,6 +317,13 @@ function computeOverlapLayout(
 
 // ─── Event Block ──────────────────────────────────────────────────────────────
 
+/** "Sita Sharma" for a member, the typed-in name for a walk-in. */
+function customerOf(booking: any): string {
+  return (booking.user_id as any)?.name || booking.client?.name || booking.customer_name || "Guest";
+}
+
+// Bookings are a soft tint of the team member's colour with a solid bar on the
+// left: the colour still says who, the dark text stays easy to read.
 function EventBlock({
   booking,
   mode,
@@ -356,17 +340,18 @@ function EventBlock({
   const start = new Date(booking.start_time);
   const end = new Date(booking.end_time);
   const top = (minutesFromMidnight(start) / 60) * HOUR_H;
-  const height = Math.max(((booking.duration || 30) / 60) * HOUR_H, 26);
+  const height = Math.max(((booking.duration || 30) / 60) * HOUR_H, 24);
   const color = eventColor(booking, mode);
-  const dark = isDark(color);
-  const textCol = dark ? "#ffffff" : "#000000";
-  const customerName =
-    (booking.user_id as any)?.name || booking.customer_name || "Guest";
+  const customerName = customerOf(booking);
   const serviceName = booking.service_id?.name || "Service";
   const qty = booking.inventory_quantity;
-  const isShort = height < 44;
+  const pending = booking.status === "pending";
+  const done = booking.status === "completed";
+  const oneLine = height < 44;
+  // Side by side with other bookings: first name only, and less of the time.
+  const shared = totalCols >= 2;
+  const shownName = shared ? customerName.split(" ")[0] : customerName;
 
-  const GAP = 2;
   const pct = 100 / totalCols;
   const leftPct = colIndex * pct;
   const rightPct = (totalCols - colIndex - 1) * pct;
@@ -374,36 +359,44 @@ function EventBlock({
   return (
     <button
       onClick={onClick}
+      title={`${customerName} · ${serviceName} · ${fmtTime(start)} – ${fmtTime(end)}${pending ? " · Pending" : ""}`}
       style={{
         position: "absolute",
-        top,
-        left: `calc(${leftPct}% + ${GAP}px)`,
-        right: `calc(${rightPct}% + ${GAP}px)`,
-        height,
-        background: color,
-        color: textCol,
+        top: top + 1,
+        left: `calc(${leftPct}% + 3px)`,
+        right: `calc(${rightPct}% + 3px)`,
+        height: height - 2,
+        background: pending ? "#ffffff" : `color-mix(in srgb, ${color} 14%, white)`,
+        borderLeft: `3px solid ${color}`,
+        outlineColor: color,
         zIndex: 5,
       }}
-      className="rounded-md px-1.5 text-left overflow-hidden shadow hover:brightness-110 active:scale-[0.98] transition-all">
-      {isShort ? (
-        <p className="text-[10px] font-semibold leading-tight truncate">
-          {fmtTime(start)} · {customerName}
+      className={cn(
+        "flex flex-col items-stretch justify-start overflow-hidden rounded-lg px-2 py-1 text-left text-wha-navy transition-shadow hover:shadow-[0_2px_10px_rgba(5,30,58,0.16)] focus-visible:outline-2 focus-visible:outline-offset-1",
+        pending && "outline-1 outline-dashed -outline-offset-1",
+        done && "opacity-70",
+      )}>
+      {oneLine ? (
+        <p className="truncate text-xs font-semibold leading-4">
+          {shared ? "" : <span className="font-normal text-wha-ink-2">{fmtTime(start)} </span>}
+          {shownName}
           {qty && qty > 1 ? ` ×${qty}` : ""}
         </p>
       ) : (
         <>
-          <p className="text-[10px] font-bold leading-tight truncate">
-            {fmtTime(start)} – {fmtTime(end)}
+          <p className="truncate text-[13px] font-semibold leading-[18px]">
+            {shownName}
+            {qty && qty > 1 ? <span className="ml-1 font-normal text-wha-ink-2">×{qty}</span> : null}
           </p>
-          <p className="text-[11px] font-semibold leading-tight truncate mt-0.5">
-            {customerName}
-            {qty && qty > 1 ? (
-              <span className="opacity-70 ml-1">×{qty}</span>
-            ) : null}
+          <p className="truncate text-xs leading-4 text-wha-ink-2">
+            {shared ? fmtTime(start).replace(":00", "") : `${fmtTime(start)} – ${fmtTime(end)}`}
           </p>
-          <p className="text-[10px] leading-tight truncate opacity-80">
-            {serviceName}
-          </p>
+          {height >= 62 && <p className="truncate text-xs leading-4 text-wha-ink-2">{serviceName}</p>}
+          {pending && height >= 80 && (
+            <span className="mt-1 inline-block rounded-full bg-[#FFF4E0] px-1.5 text-[11px] font-semibold leading-4 text-[#7A4A00]">
+              Pending
+            </span>
+          )}
         </>
       )}
     </button>
@@ -414,35 +407,35 @@ function EventBlock({
 
 const STATUS_STYLES: Record<string, { badge: string; label: string }> = {
   pending: {
-    badge: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
+    badge: "bg-[#FFF4E0] text-[#7A4A00] border border-[#F5D9A0]",
     label: "Pending",
   },
   confirmed: {
-    badge: "bg-blue-500/20 text-blue-300 border border-blue-500/30",
+    badge: "bg-wha-ice text-wha-blue-dark border border-wha-line-2",
     label: "Confirmed",
   },
   rescheduled: {
-    badge: "bg-purple-500/20 text-purple-300 border border-purple-500/30",
+    badge: "bg-[#F1EAFE] text-[#5B2DB0] border border-[#DCCBFA]",
     label: "Rescheduled",
   },
   arrived: {
-    badge: "bg-teal-500/20 text-teal-300 border border-teal-500/30",
+    badge: "bg-[#E0F5F3] text-[#0B5E57] border border-[#B5E3DE]",
     label: "Arrived",
   },
   completed: {
-    badge: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
+    badge: "bg-[#E7F6EE] text-[#145C34] border border-[#BFE5CF]",
     label: "Completed",
   },
   cancelled: {
-    badge: "bg-red-500/20 text-red-300 border border-red-500/30",
+    badge: "bg-[#FDECEC] text-[#8A1C1C] border border-[#F5C6C6]",
     label: "Cancelled",
   },
   no_show: {
-    badge: "bg-gray-500/20 text-gray-400 border border-gray-500/30",
+    badge: "bg-[#EEF1F6] text-[#3d4b60] border border-[#D5DCE8]",
     label: "No Show",
   },
   refunded: {
-    badge: "bg-orange-500/20 text-orange-300 border border-orange-500/30",
+    badge: "bg-[#FFEEDD] text-[#8A4200] border border-[#F7D2A8]",
     label: "Refunded",
   },
 };
@@ -699,8 +692,8 @@ function BookingDetailPanel({
                 className={cn(
                   "text-[11px] font-semibold px-2 py-0.5 rounded-full",
                   booking.payment_status === "paid"
-                    ? "bg-emerald-500/20 text-emerald-300"
-                    : "bg-amber-500/20 text-amber-300",
+                    ? "bg-[#E7F6EE] text-[#145C34]"
+                    : "bg-[#FFF4E0] text-[#7A4A00]",
                 )}>
                 {booking.payment_status}
               </span>
@@ -869,7 +862,7 @@ function BookingDetailPanel({
   );
 }
 
-function CurrentTimeIndicator() {
+function CurrentTimeIndicator({ inset = 0 }: { inset?: number }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
@@ -880,25 +873,18 @@ function CurrentTimeIndicator() {
 
   return (
     <div
-      style={{
-        position: "absolute",
-        top: top - 1,
-        left: 0,
-        right: 0,
-        zIndex: 10,
-      }}
+      aria-hidden="true"
+      style={{ position: "absolute", top: top - 4, left: inset, right: 0, zIndex: 10 }}
       className="pointer-events-none flex items-center">
-      <div className="bg-red-500 text-gray-900 text-[9px] font-bold px-1 py-0.5 rounded shrink-0 ml-1">
-        {fmtTime(now)}
-      </div>
-      <div className="flex-1 h-[1.5px] bg-red-500" />
+      <span className="-ml-1 h-2 w-2 shrink-0 rounded-full" style={{ background: NOW }} />
+      <span className="h-[2px] flex-1" style={{ background: NOW }} />
     </div>
   );
 }
 
-// ─── Team Filter Dropdown ─────────────────────────────────────────────────────
+// ─── Team / resource chips: the colour key and the filter in one ──────────────
 
-function TeamFilterDropdown({
+function FilterChips({
   employees,
   services,
   mode,
@@ -911,104 +897,51 @@ function TeamFilterDropdown({
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const h = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
   const items = mode === "employee" ? employees : services;
-  const selected = items.find((i) => i._id === selectedId);
-  const label = selected
-    ? selected.full_name || selected.name
-    : mode === "employee"
-      ? "All team"
-      : "All resources";
-
+  const chip = (active: boolean) =>
+    cn(
+      "flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue",
+      active ? "border-wha-navy bg-wha-navy text-white" : "border-wha-line bg-white text-wha-navy hover:border-wha-line-2 hover:bg-wha-ice-2",
+    );
   return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-50 border border-gray-200 text-sm font-semibold text-gray-900 hover:bg-gray-100 transition-colors">
-        {label}
-        <ChevronDown size={13} className="text-gray-400" />
+    <div
+      role="group"
+      aria-label={mode === "employee" ? "Show bookings for" : "Show resource"}
+      className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <button type="button" aria-pressed={selectedId === null} onClick={() => onSelect(null)} className={chip(selectedId === null)}>
+        {mode === "employee" ? "Everyone" : "All resources"}
       </button>
-      {open && (
-        <div className="absolute top-full left-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-2xl py-1.5 min-w-[180px] z-40 max-h-60 overflow-y-auto">
+      {items.map((item) => {
+        const active = selectedId === item._id;
+        const color = mode === "employee" ? item.calendar_color || "#4DD0E1" : resourceColor(item._id);
+        return (
           <button
-            onClick={() => {
-              onSelect(null);
-              setOpen(false);
-            }}
-            className={cn(
-              "w-full text-left px-3.5 py-2 text-sm transition-colors",
-              selectedId === null
-                ? "text-[#051e3a] font-semibold"
-                : "text-gray-900 hover:bg-gray-100",
-            )}>
-            {mode === "employee" ? "All team" : "All resources"}
+            key={item._id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(active ? null : item._id)}
+            className={chip(active)}>
+            <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
+            <span className="max-w-[140px] truncate">{(item.full_name || item.name || "").split(" ")[0] || "—"}</span>
           </button>
-          <div className="h-px bg-gray-100 mx-2 my-1" />
-          {items.map((item) => (
-            <button
-              key={item._id}
-              onClick={() => {
-                onSelect(item._id);
-                setOpen(false);
-              }}
-              className={cn(
-                "w-full text-left px-3.5 py-2 text-sm transition-colors flex items-center gap-2",
-                selectedId === item._id
-                  ? "text-[#051e3a] font-semibold"
-                  : "text-gray-900 hover:bg-gray-100",
-              )}>
-              {mode === "employee" ? (
-                <div
-                  className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[8px] font-bold"
-                  style={{ background: item.calendar_color || "#4DD0E1" }}>
-                  {getInitials(item.full_name)}
-                </div>
-              ) : (
-                <div className="w-5 h-5 rounded flex items-center justify-center shrink-0 bg-gray-100">
-                  {item.service_type === "group_session" ? (
-                    <CalendarDays size={11} className="text-purple-400" />
-                  ) : (
-                    <Package size={11} className="text-blue-400" />
-                  )}
-                </div>
-              )}
-              <span className="truncate">{item.full_name || item.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
+        );
+      })}
     </div>
   );
 }
 
 // ─── Time Gutter (shared) ─────────────────────────────────────────────────────
 
-// Time labels are centered ON the hour line using translateY(-50%)
-// so the label text sits exactly at the same Y as the horizontal grid line.
+// Labels are centred on their hour line.
 function TimeGutter() {
   return (
     <div
-      className="bg-white border-r border-gray-200 shrink-0"
-      style={{ position: "sticky", left: 0, zIndex: 15, width: GUTTER_W }}>
+      className="shrink-0 bg-white"
+      style={{ position: "sticky", left: 0, zIndex: 15, width: GUTTER_W, borderRight: `1px solid ${LINE}` }}>
       {HOURS.map((h) => (
-        <div
-          key={h}
-          className="absolute left-0 right-0 flex items-center justify-end pr-2"
-          style={{ top: h * HOUR_H }}>
-          {/* -translate-y-1/2 centers the label vertically ON the hour line */}
+        <div key={h} className="absolute left-0 right-0 flex items-center justify-end pr-2.5" style={{ top: h * HOUR_H }}>
           {h > 0 && (
-            <span className="-translate-y-1/2 text-[10px] text-gray-500 leading-none whitespace-nowrap">
+            <span className="-translate-y-1/2 whitespace-nowrap text-xs leading-none text-wha-muted [font-variant-numeric:tabular-nums]">
               {fmtHourLabel(h)}
             </span>
           )}
@@ -1024,27 +957,13 @@ function GridLines() {
   return (
     <>
       {HOURS.map((h) => (
-        // Solid hour lines — slightly visible
-        <div
-          key={`hr-${h}`}
-          className="absolute left-0 right-0"
-          style={{
-            top: h * HOUR_H,
-            height: 0,
-            borderTop: "1px solid #162640",
-          }}
-        />
+        <div key={`hr-${h}`} className="absolute left-0 right-0" style={{ top: h * HOUR_H, borderTop: `1px solid ${LINE}` }} />
       ))}
       {HOURS.map((h) => (
-        // Dashed half-hour lines — more subtle
         <div
           key={`hh-${h}`}
           className="absolute left-0 right-0"
-          style={{
-            top: h * HOUR_H + HOUR_H / 2,
-            height: 0,
-            borderTop: "1px dashed #0d1e30",
-          }}
+          style={{ top: h * HOUR_H + HOUR_H / 2, borderTop: `1px solid ${LINE_SOFT}` }}
         />
       ))}
     </>
@@ -1055,36 +974,26 @@ function GridLines() {
 
 function NoScheduleState() {
   return (
-    <div className="flex flex-col  items-center justify-center gap-5 py-20 px-6 text-center flex-1 min-h-[90vh]">
-      {/* Icon: calendar + X badge */}
-      <div className="relative ">
-        <div className="w-20 h-20 rounded-2xl bg-gray-100 border border-gray-200 flex items-center justify-center shadow-lg">
-          <CalendarDays size={38} className="text-[#051e3a]" />
-        </div>
-        <div className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-gray-50 border border-gray-200 flex items-center justify-center">
-          <X size={14} className="text-gray-400" />
-        </div>
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-wha-ice">
+        <CalendarDays size={30} className="text-wha-blue-dark" aria-hidden="true" />
       </div>
-
-      <div className="space-y-1.5">
-        <h3 className="text-base font-bold text-gray-900">
-          No scheduled team members
-        </h3>
-        <p className="text-xs text-gray-500 max-w-xs leading-relaxed">
-          Add availability to your team by managing your scheduled shifts
+      <div>
+        <h3 className="m-0 font-display text-lg font-bold text-wha-navy">Nobody is rostered on this day</h3>
+        <p className="m-0 mt-1 max-w-sm text-sm leading-5 text-wha-muted">
+          Add working hours for your team and their columns will show here, ready for bookings.
         </p>
       </div>
-
-      <div className="flex items-center gap-3 mt-1">
+      <div className="flex flex-wrap items-center justify-center gap-2.5">
         <Link
           href="/dashboard/employees?tab=schedule"
-          className="px-4 py-2 text-xs font-semibold text-gray-900 bg-gray-50 border border-gray-200 rounded-full hover:bg-gray-100 hover:border-[#051e3a]/50 transition-colors">
-          Scheduled shifts
+          className="flex h-10 items-center rounded-full bg-wha-navy px-4 text-sm font-semibold text-white hover:bg-wha-navy-2">
+          Set working hours
         </Link>
         <Link
           href="/dashboard/employees"
-          className="px-4 py-2 text-xs font-semibold text-gray-900 bg-white/10 border border-white/20 rounded-full hover:bg-white/15 transition-colors">
-          View all team members
+          className="flex h-10 items-center rounded-full border-[1.5px] border-wha-line bg-white px-4 text-sm font-semibold text-wha-navy hover:bg-wha-ice-2">
+          View team
         </Link>
       </div>
     </div>
@@ -1240,18 +1149,12 @@ function UnavailableZone({
   topPx: number;
   heightPx: number;
 }) {
+  // Outside working hours: a flat, quiet tint the hour lines still show through.
   return (
     <div
-      className="absolute left-0 right-0"
-      style={{
-        top: topPx,
-        height: heightPx,
-        zIndex: 4,
-        cursor: "not-allowed",
-        backgroundColor: "rgba(0,0,0,0.06)",
-        backgroundImage:
-          "repeating-linear-gradient(45deg,rgba(0,0,0,0.04) 0px,rgba(0,0,0,0.04) 1px,transparent 1px,transparent 6px)",
-      }}
+      aria-hidden="true"
+      className="absolute left-0 right-0 cursor-default"
+      style={{ top: topPx, height: heightPx, zIndex: 4, backgroundColor: CLOSED_TINT }}
       onClick={(e) => e.stopPropagation()}
     />
   );
@@ -1285,18 +1188,18 @@ function EmployeeColumn({
       ? getUnavailableZones(col, fmtISO(date))
       : getResourceUnavailableZones(col, fmtISO(date));
 
+  const snap = (y: number) => Math.round(Math.max(0, Math.floor((y / HOUR_H) * 60)) / 15) * 15;
   const yToLabel = (y: number) => {
-    const totalMin = Math.max(0, Math.floor((y / HOUR_H) * 60));
-    const snapped = Math.round(totalMin / 15) * 15;
-    const h = Math.floor(snapped / 60) % 24;
-    const m = snapped % 60;
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    const t = new Date(date);
+    t.setHours(Math.floor(snap(y) / 60) % 24, snap(y) % 60, 0, 0);
+    return fmtTime(t);
   };
+  const layout = computeOverlapLayout(bookings);
 
   return (
     <div
-      className="relative flex-1 border-r border-gray-200 last:border-r-0 cursor-crosshair"
-      style={{ minWidth: COL_MIN_W }}
+      className="relative flex-1 cursor-pointer last:border-r-0"
+      style={{ minWidth: COL_MIN_W, borderRight: `1px solid ${LINE}` }}
       onMouseMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         setHoverY(e.clientY - rect.top);
@@ -1306,54 +1209,44 @@ function EmployeeColumn({
         if (!onSlotClick) return;
         if ((e.target as Element).closest("button")) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const y = e.clientY - rect.top;
-        const totalMin = Math.floor((y / HOUR_H) * 60);
-        const snapped = Math.round(totalMin / 15) * 15;
+        const snapped = snap(e.clientY - rect.top);
         const t = new Date(date);
         t.setHours(Math.floor(snapped / 60), snapped % 60, 0, 0);
         onSlotClick({ time: t, date, column: col, x: e.clientX, y: e.clientY });
       }}>
       <GridLines />
 
-      {(() => {
-        const layout = computeOverlapLayout(bookings);
-        return bookings.map((b) => {
-          const { colIndex = 0, totalCols = 1 } = layout.get(b._id) ?? {};
-          return (
-            <EventBlock
-              key={b._id}
-              booking={b}
-              mode={mode}
-              onClick={() => onBookingClick(b)}
-              colIndex={colIndex}
-              totalCols={totalCols}
-            />
-          );
-        });
-      })()}
+      {bookings.map((b) => {
+        const { colIndex = 0, totalCols = 1 } = layout.get(b._id) ?? {};
+        return (
+          <EventBlock
+            key={b._id}
+            booking={b}
+            mode={mode}
+            onClick={() => onBookingClick(b)}
+            colIndex={colIndex}
+            totalCols={totalCols}
+          />
+        );
+      })}
 
       {mode === "employee" &&
-        blockedTimes.map((bt) => (
-          <BlockedTimeBlock
-            key={bt._id}
-            entry={bt}
-            onDelete={onBlockedTimeClick}
-          />
-        ))}
+        blockedTimes.map((bt) => <BlockedTimeBlock key={bt._id} entry={bt} onDelete={onBlockedTimeClick} />)}
 
       {unavailableZones.map((zone, i) => (
         <UnavailableZone key={i} topPx={zone.topPx} heightPx={zone.heightPx} />
       ))}
 
-      {/* Hover time indicator — shows on all zones */}
+      {/* Where a click would land, to the nearest 15 minutes */}
       {hoverY !== null && (
         <div
-          className="absolute left-0 right-0 flex items-center pointer-events-none"
-          style={{ top: hoverY - 9, zIndex: 20 }}>
-          <span className="text-[10px] font-mono bg-gray-100 border border-[#051e3a]/50 text-blue-200 px-1.5 py-0.5 rounded-sm whitespace-nowrap ml-0.5 shadow">
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 right-0 flex items-center"
+          style={{ top: (snap(hoverY) / 60) * HOUR_H - 10, zIndex: 3 }}>
+          <span className="ml-1 whitespace-nowrap rounded-md bg-wha-ice px-1.5 text-[11px] font-semibold leading-5 text-wha-blue-dark">
             {yToLabel(hoverY)}
           </span>
-          <div className="flex-1 h-px bg-[#051e3a]/25" />
+          <span className="h-px flex-1 bg-wha-line-2" />
         </div>
       )}
     </div>
@@ -1371,7 +1264,6 @@ function DayView({
   onBookingClick,
   onBlockedTimeClick,
   onSlotClick,
-  colHeaderTop = COL_HEADER_TOP,
 }: {
   date: Date;
   columns: any[];
@@ -1381,7 +1273,6 @@ function DayView({
   onBookingClick: (b: any) => void;
   onBlockedTimeClick: (entry: any) => void;
   onSlotClick?: (slot: SlotClick) => void;
-  colHeaderTop?: number;
 }) {
   const todayFlag = isToday(date);
   const gridH = 24 * HOUR_H;
@@ -1416,110 +1307,97 @@ function DayView({
     return map;
   }, [blockedTimes, columns]);
 
+  if (columns.length === 0) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-wha-ice">
+          {mode === "employee" ? (
+            <Users size={30} className="text-wha-blue-dark" aria-hidden="true" />
+          ) : (
+            <Package size={30} className="text-wha-blue-dark" aria-hidden="true" />
+          )}
+        </div>
+        <div>
+          <h3 className="m-0 font-display text-lg font-bold text-wha-navy">
+            {mode === "employee" ? "No team members yet" : "No resources yet"}
+          </h3>
+          <p className="m-0 mt-1 max-w-sm text-sm leading-5 text-wha-muted">
+            {mode === "employee"
+              ? "Add the people who take bookings and each gets a column here."
+              : "Services booked by room, court or class show here once you add one."}
+          </p>
+        </div>
+        <Link
+          href={mode === "employee" ? "/dashboard/employees" : "/dashboard/services"}
+          className="flex h-10 items-center rounded-full bg-wha-navy px-4 text-sm font-semibold text-white hover:bg-wha-navy-2">
+          {mode === "employee" ? "Add team member" : "Add a service"}
+        </Link>
+      </div>
+    );
+  }
+
   const allNotWorking =
     mode === "employee" &&
-    columns.length > 0 &&
+    bookings.length === 0 &&
     columns.every((col) => getShiftLabel(col, fmtISO(date)) === null);
 
   if (allNotWorking) return <NoScheduleState />;
 
   return (
-    <div className="overflow-x-auto">
-      {/* Column headers — sticky below toolbar */}
-      <div
-        className="flex border-b border-gray-200 bg-white top-100"
-        style={{ position: "sticky", top: colHeaderTop, zIndex: 20 }}>
-        <div
-          className="shrink-0 border-r border-gray-200 bg-white top-100"
-          style={{ position: "sticky", left: 0, zIndex: 21, width: GUTTER_W }}
-        />
+    <div className="w-max min-w-full">
+      {/* Column headers stay put while the grid scrolls */}
+      <div className="sticky top-0 flex bg-white" style={{ zIndex: 20, borderBottom: `1px solid ${LINE}` }}>
+        <div className="sticky left-0 shrink-0 bg-white" style={{ zIndex: 21, width: GUTTER_W, borderRight: `1px solid ${LINE}` }} />
         {columns.map((col) => {
           const label =
             mode === "employee"
               ? getShiftLabel(col, fmtISO(date))
               : getServiceLabel(col, fmtISO(date));
-          const unavailableLabel =
-            mode === "employee" ? "Not working today" : "Not available today";
+          const count = (bookingsByColumn[col._id] || []).length;
           return (
             <div
               key={col._id}
-              className="flex-1 border-r border-gray-200 last:border-r-0"
-              style={{ minWidth: COL_MIN_W }}>
+              className="flex flex-1 items-center gap-2.5 px-3 py-2.5 last:border-r-0"
+              style={{ minWidth: COL_MIN_W, borderRight: `1px solid ${LINE}` }}>
               <ColumnAvatar
                 name={col.full_name || col.name}
                 photo={col.employee_photo}
-                color={
-                  mode === "employee"
-                    ? col.calendar_color
-                    : resourceColor(col._id)
-                }
-                subtitle={col.job_title || col.service_type}
+                color={mode === "employee" ? col.calendar_color : resourceColor(col._id)}
               />
-              <div className="px-2 pb-2 flex justify-center">
-                {label ? (
-                  <span className="text-[9px] font-medium text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded-full px-2 py-0.5 whitespace-nowrap">
-                    {label}
-                  </span>
-                ) : (
-                  <span className="text-[9px] font-medium text-gray-500 bg-gray-500/10 border border-gray-500/20 rounded-full px-2 py-0.5 whitespace-nowrap">
-                    {unavailableLabel}
-                  </span>
-                )}
+              <div className="min-w-0 flex-1">
+                <p className="m-0 truncate text-sm font-semibold leading-5 text-wha-navy">{col.full_name || col.name}</p>
+                <p className={cn("m-0 truncate text-xs leading-4", label ? "text-wha-muted" : "text-[#8A94A6]")}>
+                  {label ?? (mode === "employee" ? "Not working" : "Not available")}
+                </p>
               </div>
+              {count > 0 && (
+                <span
+                  title={`${count} booking${count === 1 ? "" : "s"}`}
+                  className="shrink-0 rounded-full bg-wha-ice px-2 text-xs font-semibold leading-5 text-wha-blue-dark">
+                  {count}
+                </span>
+              )}
             </div>
           );
         })}
-        {columns.length === 0 && (
-          <div className="flex-1 flex items-center justify-center py-4">
-            <p className="text-xs text-gray-600">
-              No {mode === "employee" ? "team members" : "resources"}
-            </p>
-          </div>
-        )}
       </div>
 
-      {/* Time grid — natural height, browser scrolls */}
       <div className="relative flex" style={{ height: gridH }}>
         <TimeGutter />
-
-        {columns.length > 0 ? (
-          columns.map((col) => (
-            <EmployeeColumn
-              key={col._id}
-              col={col}
-              date={date}
-              bookings={bookingsByColumn[col._id] || []}
-              blockedTimes={blockedByColumn[col._id] || []}
-              mode={mode}
-              onBookingClick={onBookingClick}
-              onBlockedTimeClick={onBlockedTimeClick}
-              onSlotClick={onSlotClick}
-            />
-          ))
-        ) : (
-          <div className="relative flex-1">
-            <GridLines />
-            <div
-              className="absolute inset-0 flex flex-col items-center justify-center gap-4"
-              style={{ top: "25%" }}>
-              <CalendarDays size={36} className="text-gray-700" />
-              <div className="text-center">
-                <p className="text-gray-400 font-semibold text-sm">
-                  {mode === "employee"
-                    ? "No scheduled team members"
-                    : "No resource services"}
-                </p>
-                <p className="text-gray-600 text-xs mt-1">
-                  {mode === "employee"
-                    ? "Add availability via Scheduled Shifts"
-                    : "Add resource or group session services"}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {todayFlag && <CurrentTimeIndicator />}
+        {columns.map((col) => (
+          <EmployeeColumn
+            key={col._id}
+            col={col}
+            date={date}
+            bookings={bookingsByColumn[col._id] || []}
+            blockedTimes={blockedByColumn[col._id] || []}
+            mode={mode}
+            onBookingClick={onBookingClick}
+            onBlockedTimeClick={onBlockedTimeClick}
+            onSlotClick={onSlotClick}
+          />
+        ))}
+        {todayFlag && <CurrentTimeIndicator inset={GUTTER_W} />}
       </div>
     </div>
   );
@@ -1535,7 +1413,7 @@ function WeekView({
   onBookingClick,
   onBlockedTimeClick,
   onSlotClick,
-  colHeaderTop = COL_HEADER_TOP,
+  onDayClick,
 }: {
   weekDays: Date[];
   bookings: any[];
@@ -1544,7 +1422,7 @@ function WeekView({
   onBookingClick: (b: any) => void;
   onBlockedTimeClick: (entry: any) => void;
   onSlotClick?: (slot: SlotClick) => void;
-  colHeaderTop?: number;
+  onDayClick: (d: Date) => void;
 }) {
   const gridH = 24 * HOUR_H;
 
@@ -1573,62 +1451,52 @@ function WeekView({
   }, [blockedTimes, weekDays]);
 
   return (
-    <>
-      {/* Day headers — sticky below toolbar */}
-      <div
-        className="flex border-b border-gray-200 bg-white"
-        style={{ position: "sticky", top: colHeaderTop, zIndex: 20 }}>
-        <div
-          className="shrink-0 border-r border-gray-200"
-          style={{ width: GUTTER_W }}
-        />
+    <div className="w-max min-w-full">
+      <div className="sticky top-0 flex bg-white" style={{ zIndex: 20, borderBottom: `1px solid ${LINE}` }}>
+        <div className="sticky left-0 shrink-0 bg-white" style={{ zIndex: 21, width: GUTTER_W, borderRight: `1px solid ${LINE}` }} />
         {weekDays.map((day, i) => {
           const todayFlag = isToday(day);
+          const count = (bookingsByDay[fmtISO(day)] || []).length;
           return (
-            <div
+            <button
               key={i}
-              className={cn(
-                "flex-1 py-3 text-center border-r border-gray-200 last:border-r-0",
-                todayFlag && "bg-[#051e3a]/5",
-              )}>
-              <p
-                className={cn(
-                  "text-xs font-semibold",
-                  todayFlag ? "text-[#051e3a]" : "text-gray-500",
-                )}>
+              type="button"
+              onClick={() => onDayClick(day)}
+              aria-label={`Open ${day.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}, ${count} booking${count === 1 ? "" : "s"}`}
+              className="flex min-w-[112px] flex-1 items-center justify-center gap-2 py-2.5 transition-colors last:border-r-0 hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wha-blue"
+              style={{ borderRight: `1px solid ${LINE}` }}>
+              <span className={cn("text-sm font-semibold", todayFlag ? "text-wha-blue-dark" : "text-wha-muted")}>
                 {DAY_SHORT[day.getDay()]}
-              </p>
-              <p
+              </span>
+              <span
                 className={cn(
-                  "text-lg font-bold mt-0.5 w-8 h-8 flex items-center justify-center rounded-full mx-auto",
-                  todayFlag ? "bg-[#051e3a] text-white" : "text-gray-900",
+                  "flex h-8 min-w-8 items-center justify-center rounded-full px-1 font-display text-base font-bold",
+                  todayFlag ? "bg-wha-blue text-white" : "text-wha-navy",
                 )}>
                 {day.getDate()}
-              </p>
-            </div>
+              </span>
+              {count > 0 && <span className="text-xs font-semibold text-wha-muted">· {count}</span>}
+            </button>
           );
         })}
       </div>
 
-      {/* Time grid — natural height, browser scrolls */}
       <div className="relative flex" style={{ height: gridH }}>
         <TimeGutter />
         {weekDays.map((day, di) => {
           const key = fmtISO(day);
           const todayFlag = isToday(day);
+          const dayBookings = bookingsByDay[key] || [];
+          const layout = computeOverlapLayout(dayBookings);
           return (
             <div
               key={di}
-              className={cn(
-                "relative flex-1 border-r border-gray-200 last:border-r-0 cursor-crosshair",
-                todayFlag && "bg-[#051e3a]/2",
-              )}
+              className={cn("relative min-w-[112px] flex-1 cursor-pointer last:border-r-0", todayFlag && "bg-[#F7FAFF]")}
+              style={{ borderRight: `1px solid ${LINE}` }}
               onClick={(e) => {
                 if (!onSlotClick) return;
                 if ((e.target as Element).closest("button")) return;
-                const rect = (
-                  e.currentTarget as HTMLElement
-                ).getBoundingClientRect();
+                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                 const y = e.clientY - rect.top;
                 const totalMin = Math.floor((y / HOUR_H) * 60);
                 const snapped = Math.round(totalMin / 15) * 15;
@@ -1637,28 +1505,261 @@ function WeekView({
                 onSlotClick({ time: t, date: day, x: e.clientX, y: e.clientY });
               }}>
               <GridLines />
-              {(bookingsByDay[key] || []).map((b) => (
-                <EventBlock
-                  key={b._id}
-                  booking={b}
-                  mode={mode}
-                  onClick={() => onBookingClick(b)}
-                />
-              ))}
+              {dayBookings.map((b) => {
+                const { colIndex = 0, totalCols = 1 } = layout.get(b._id) ?? {};
+                return (
+                  <EventBlock
+                    key={b._id}
+                    booking={b}
+                    mode={mode}
+                    onClick={() => onBookingClick(b)}
+                    colIndex={colIndex}
+                    totalCols={totalCols}
+                  />
+                );
+              })}
               {mode === "employee" &&
                 (blockedByDay[key] || []).map((bt) => (
-                  <BlockedTimeBlock
-                    key={bt._id}
-                    entry={bt}
-                    onDelete={onBlockedTimeClick}
-                  />
+                  <BlockedTimeBlock key={bt._id} entry={bt} onDelete={onBlockedTimeClick} />
                 ))}
               {todayFlag && <CurrentTimeIndicator />}
             </div>
           );
         })}
       </div>
-    </>
+    </div>
+  );
+}
+
+// ─── Month View ───────────────────────────────────────────────────────────────
+
+const MONTH_CHIPS = 3; // bookings named in a day before "+N more"
+
+function MonthView({
+  days,
+  month,
+  selected,
+  bookings,
+  mode,
+  onDayClick,
+  onBookingClick,
+}: {
+  days: Date[];
+  month: number;
+  selected: Date;
+  bookings: any[];
+  mode: CalendarMode;
+  onDayClick: (d: Date) => void;
+  onBookingClick: (b: any) => void;
+}) {
+  const byDay = useMemo(() => {
+    const map: Record<string, any[]> = {};
+    bookings.forEach((b) => {
+      const k = fmtISO(new Date(b.start_time));
+      (map[k] ??= []).push(b);
+    });
+    Object.values(map).forEach((list) =>
+      list.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()),
+    );
+    return map;
+  }, [bookings]);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid grid-cols-7" style={{ borderBottom: `1px solid ${LINE}` }}>
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+          <div key={d} className="px-2 py-2 text-center text-xs font-semibold text-wha-muted sm:text-left sm:px-3">
+            {d}
+          </div>
+        ))}
+      </div>
+      <div className="grid flex-1 grid-cols-7" style={{ gridAutoRows: "minmax(0, 1fr)" }}>
+        {days.map((day) => {
+          const key = fmtISO(day);
+          const list = byDay[key] || [];
+          const inMonth = day.getMonth() === month;
+          const todayFlag = isToday(day);
+          const isSelected = sameDay(day, selected);
+          return (
+            <div
+              key={key}
+              className={cn("relative flex min-h-[64px] flex-col gap-1 p-1.5 sm:min-h-[112px] sm:p-2", !inMonth && "bg-[#FAFBFD]")}
+              style={{ borderRight: `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}` }}>
+              <button
+                type="button"
+                onClick={() => onDayClick(day)}
+                aria-label={`${day.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}, ${list.length} booking${list.length === 1 ? "" : "s"}`}
+                aria-current={todayFlag ? "date" : undefined}
+                className="flex items-center justify-center gap-1.5 rounded-lg after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue sm:justify-start">
+                <span
+                  className={cn(
+                    "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-sm font-semibold",
+                    todayFlag
+                      ? "bg-wha-blue text-white"
+                      : isSelected
+                        ? "bg-wha-ice text-wha-blue-dark sm:bg-transparent sm:text-wha-navy"
+                        : inMonth
+                          ? "text-wha-navy"
+                          : "text-[#8A94A6]",
+                  )}>
+                  {day.getDate()}
+                </span>
+                {list.length > 0 && (
+                  <span className="hidden text-xs font-semibold text-wha-muted sm:inline">
+                    {list.length} booking{list.length === 1 ? "" : "s"}
+                  </span>
+                )}
+              </button>
+
+              {/* Phones: a dot per booking, up to four */}
+              {list.length > 0 && (
+                <div aria-hidden="true" className="flex items-center justify-center gap-0.5 sm:hidden">
+                  {list.slice(0, 4).map((b) => (
+                    <span key={b._id} className="h-1.5 w-1.5 rounded-full" style={{ background: eventColor(b, mode) }} />
+                  ))}
+                </div>
+              )}
+
+              <div className="hidden min-h-0 flex-col gap-1 sm:flex">
+                {list.slice(0, MONTH_CHIPS).map((b) => (
+                  <button
+                    key={b._id}
+                    type="button"
+                    onClick={() => onBookingClick(b)}
+                    title={`${customerOf(b)} · ${b.service_id?.name || "Service"} · ${fmtTime(new Date(b.start_time))}`}
+                    className="relative z-[1] flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs leading-4 text-wha-navy hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-wha-blue">
+                    <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: eventColor(b, mode) }} />
+                    <span className="shrink-0 text-wha-muted [font-variant-numeric:tabular-nums]">
+                      {fmtTime(new Date(b.start_time)).replace(":00", "").replace(" ", "").toLowerCase()}
+                    </span>
+                    <span className="truncate font-semibold">{customerOf(b)}</span>
+                  </button>
+                ))}
+                {list.length > MONTH_CHIPS && (
+                  <span className="px-1.5 text-xs font-semibold text-wha-blue-dark">+{list.length - MONTH_CHIPS} more</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Agenda (phones): the day as a plain list ─────────────────────────────────
+
+function AgendaList({
+  date,
+  bookings,
+  blockedTimes,
+  mode,
+  loading,
+  onBookingClick,
+  onBlockedTimeClick,
+  onAdd,
+}: {
+  date: Date;
+  bookings: any[];
+  blockedTimes: any[];
+  mode: CalendarMode;
+  loading: boolean;
+  onBookingClick: (b: any) => void;
+  onBlockedTimeClick: (entry: any) => void;
+  onAdd: () => void;
+}) {
+  const rows = useMemo(
+    () =>
+      [
+        ...bookings.map((b) => ({ kind: "booking" as const, at: new Date(b.start_time).getTime(), item: b })),
+        ...(mode === "employee" ? blockedTimes : []).map((bt) => ({
+          kind: "blocked" as const,
+          at: new Date(bt.start_time).getTime(),
+          item: bt,
+        })),
+      ].sort((a, b) => a.at - b.at),
+    [bookings, blockedTimes, mode],
+  );
+
+  if (loading && rows.length === 0) {
+    return (
+      <div className="flex flex-col gap-2.5 p-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[76px] w-full rounded-2xl" />
+        ))}
+      </div>
+    );
+  }
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-wha-ice">
+          <CalendarDays size={26} className="text-wha-blue-dark" aria-hidden="true" />
+        </div>
+        <p className="m-0 font-display text-base font-bold text-wha-navy">
+          Nothing booked {isToday(date) ? "today" : `on ${date.toLocaleDateString("en-AU", { weekday: "long" })}`}
+        </p>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="flex h-10 items-center gap-1.5 rounded-full bg-wha-navy px-4 text-sm font-semibold text-white">
+          <Plus size={16} aria-hidden="true" />
+          Add appointment
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="m-0 flex list-none flex-col gap-2.5 p-4">
+      {rows.map(({ kind, item }) => {
+        const start = new Date(item.start_time);
+        const end = new Date(item.end_time);
+        if (kind === "blocked") {
+          return (
+            <li key={`bt-${item._id}`}>
+              <button
+                type="button"
+                onClick={() => onBlockedTimeClick(item)}
+                className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-[#B8C2D3] bg-[#EEF1F6] px-3.5 py-3 text-left text-[#5b6b82]">
+                <Ban size={16} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{item.description || "Blocked"}</span>
+                <span className="shrink-0 text-sm [font-variant-numeric:tabular-nums]">
+                  {fmtTime(start)} – {fmtTime(end)}
+                </span>
+              </button>
+            </li>
+          );
+        }
+        const color = eventColor(item, mode);
+        const who = item.employee_id?.full_name;
+        return (
+          <li key={item._id}>
+            <button
+              type="button"
+              onClick={() => onBookingClick(item)}
+              className="flex w-full items-stretch gap-3 rounded-2xl border border-wha-line bg-white py-3 pl-0 pr-3.5 text-left">
+              <span aria-hidden="true" className="w-1 shrink-0 rounded-r-full" style={{ background: color }} />
+              <span className="flex w-[68px] shrink-0 flex-col justify-center text-sm leading-5 [font-variant-numeric:tabular-nums]">
+                <span className="font-semibold text-wha-navy">{fmtTime(start)}</span>
+                <span className="text-wha-muted">{fmtTime(end)}</span>
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col justify-center">
+                <span className="truncate text-[15px] font-semibold leading-5 text-wha-navy">{customerOf(item)}</span>
+                <span className="truncate text-sm leading-5 text-wha-muted">
+                  {item.service_id?.name || "Service"}
+                  {who ? ` · ${who.split(" ")[0]}` : ""}
+                </span>
+              </span>
+              {item.status === "pending" && (
+                <span className="self-center rounded-full bg-[#FFF4E0] px-2 text-xs font-semibold leading-6 text-[#7A4A00]">Pending</span>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -1693,33 +1794,43 @@ function AddDropdown({
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
+  const item =
+    "flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-semibold text-wha-navy hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wha-blue";
+
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#051e3a] text-white text-sm font-bold hover:bg-[#082040] transition-colors">
-        <Plus size={14} />
-        <span className="hidden sm:inline">Add</span>
-        <ChevronDown size={12} />
+        className="flex h-10 items-center gap-1.5 rounded-full bg-wha-navy px-4 text-sm font-semibold text-white hover:bg-wha-navy-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
+        <Plus size={16} aria-hidden="true" />
+        Add
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-2xl py-1.5 w-52 z-50">
+        <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-wha-line bg-white py-1 shadow-[0_12px_32px_rgba(5,30,58,0.16)]">
           <button
+            type="button"
+            role="menuitem"
             onClick={() => {
               onAddAppointment();
               setOpen(false);
             }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-900 hover:bg-gray-100 transition-colors">
-            <CalendarCheck size={14} className="text-[#051e3a]" />
+            className={item}>
+            <CalendarCheck size={16} className="text-wha-blue-dark" aria-hidden="true" />
             Appointment
           </button>
           <button
+            type="button"
+            role="menuitem"
             onClick={() => {
               onAddBlockedTime();
               setOpen(false);
             }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-900 hover:bg-gray-100 transition-colors">
-            <Ban size={14} className="text-red-400" />
+            className={item}>
+            <Ban size={16} className="text-wha-muted" aria-hidden="true" />
             Blocked time
           </button>
         </div>
@@ -1754,43 +1865,53 @@ function SlotContextMenu({
     });
   }, [slot.x, slot.y]);
 
-  const timeStr = `${slot.time.getHours().toString().padStart(2, "0")}:${slot.time.getMinutes().toString().padStart(2, "0")}`;
+  const who = slot.column?.full_name || slot.column?.name;
+  const item =
+    "flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-semibold text-wha-navy hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wha-blue";
 
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
         ref={ref}
-        className="fixed z-50 bg-gray-200 border border-indigo-200 rounded-xl shadow-2xl w-56 overflow-hidden"
+        role="menu"
+        className="fixed z-50 w-72 overflow-hidden rounded-2xl border border-wha-line bg-white shadow-[0_12px_32px_rgba(5,30,58,0.18)]"
         style={{ left: pos.x, top: pos.y }}>
-        <div className="flex items-center justify-between px-4 py-3 border-b border-indigo-200">
-          <span className="text-sm font-bold text-gray-900">{timeStr}</span>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-900">
-            <X size={14} />
+        <div className="flex items-center justify-between gap-2 border-b border-wha-line px-4 py-3">
+          <span className="min-w-0 truncate text-sm font-semibold text-wha-navy">
+            {fmtTime(slot.time)}
+            <span className="font-normal text-wha-muted">
+              {" · "}
+              {slot.date.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}
+              {who ? ` · ${who.split(" ")[0]}` : ""}
+            </span>
+          </span>
+          <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 text-wha-muted hover:text-wha-navy">
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
-        <div className="py-1">
-          <button
-            onClick={() => {
-              onAddAppointment();
-              onClose();
-            }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-900 hover:bg-indigo-50 transition-colors">
-            <CalendarCheck size={14} className="text-[#051e3a]" />
-            Add appointment
-          </button>
-          <button
-            onClick={() => {
-              onAddBlockedTime();
-              onClose();
-            }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-900 hover:bg-indigo-50 transition-colors">
-            <Ban size={14} className="text-red-400" />
-            Add blocked time
-          </button>
-        </div>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onAddAppointment();
+            onClose();
+          }}
+          className={item}>
+          <CalendarCheck size={16} className="text-wha-blue-dark" aria-hidden="true" />
+          Add appointment
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onAddBlockedTime();
+            onClose();
+          }}
+          className={item}>
+          <Ban size={16} className="text-wha-muted" aria-hidden="true" />
+          Block this time
+        </button>
       </div>
     </>
   );
@@ -1831,6 +1952,7 @@ function AppointmentWizard({
   const [notes, setNotes] = useState("");
   const [slots, setSlots] = useState<string[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState("");
   const [slotFetchKey, setSlotFetchKey] = useState(0);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1888,18 +2010,31 @@ function AppointmentWizard({
     if (!serviceId) return;
     let active = true;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // "for=staff": the business filling its own calendar, so the rules for
+    // customers (notice, pauses, being live) don't hide times.
     const p = new URLSearchParams({
       date: d,
       service_id: serviceId,
       timezone: tz,
+      for: "staff",
     });
     if (empId) p.set("employee_id", empId);
+    setSlotsError("");
     fetch(`/api/bookings/available-slots?${p}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active && data.success) setSlots(data.available_slots || []);
+        if (!active) return;
+        if (data.success) setSlots(data.available_slots || []);
+        else
+          setSlotsError(
+            data.code === "PAST_DATE"
+              ? "That date has passed. Pick today or a later date."
+              : data.message || data.error || "We couldn’t load the times for this date. Please try again.",
+          );
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setSlotsError("We couldn’t load the times for this date. Check your connection and try again.");
+      })
       .finally(() => {
         if (active) setSlotsLoading(false);
       });
@@ -2276,10 +2411,15 @@ function AppointmentWizard({
                       <Loader2 size={14} className="animate-spin" />
                       <span>Fetching available times…</span>
                     </div>
+                  ) : slotsError ? (
+                    <p role="alert" className="rounded-xl bg-[#FDECEC] px-3 py-2.5 text-sm font-semibold text-[#8A1C1C]">
+                      {slotsError}
+                    </p>
                   ) : slots.length === 0 ? (
                     <p className="text-sm text-gray-500 py-4">
-                      No available times for this date. Try a different day or
-                      employee.
+                      No free times on this date. The team member may not be
+                      rostered on, or the day is fully booked. Try another day
+                      or team member.
                     </p>
                   ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -2650,7 +2790,7 @@ function BlockedTimeModal({
             <button
               onClick={handleSubmit}
               disabled={loading}
-              className="flex-1 py-2.5 text-sm font-bold bg-red-500 text-gray-900 rounded-xl hover:bg-red-600 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+              className="flex-1 py-2.5 text-sm font-bold bg-[#B42318] text-white rounded-xl hover:bg-[#9A1C12] transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
               {loading && <Loader2 size={13} className="animate-spin" />}
               Block Time
             </button>
@@ -2663,36 +2803,44 @@ function BlockedTimeModal({
 
 // ─── Mobile Day Tabs ──────────────────────────────────────────────────────────
 
-function MobileDayTabs({
+// ─── Week strip (phones) ──────────────────────────────────────────────────────
+
+function WeekStrip({
   weekDays,
-  selectedIdx,
+  selected,
+  counts,
   onSelect,
 }: {
   weekDays: Date[];
-  selectedIdx: number;
-  onSelect: (i: number) => void;
+  selected: Date;
+  counts: Record<string, number>;
+  onSelect: (d: Date) => void;
 }) {
   return (
-    <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] px-3 py-2 bg-white border-b border-gray-200">
-      {weekDays.map((d, i) => {
+    <div className="grid grid-cols-7 gap-1 px-3 pb-3">
+      {weekDays.map((d) => {
         const todayFlag = isToday(d);
-        const active = i === selectedIdx;
+        const active = sameDay(d, selected);
+        const count = counts[fmtISO(d)] ?? 0;
         return (
           <button
-            key={i}
-            onClick={() => onSelect(i)}
+            key={fmtISO(d)}
+            type="button"
+            onClick={() => onSelect(d)}
+            aria-pressed={active}
+            aria-label={`${d.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}, ${count} booking${count === 1 ? "" : "s"}`}
             className={cn(
-              "flex flex-col items-center min-w-[44px] px-2 py-1.5 rounded-xl border text-center transition-colors shrink-0",
-              active
-                ? "bg-[#051e3a] border-[#051e3a] text-white"
-                : todayFlag
-                  ? "bg-[#051e3a]/10 border-[#051e3a]/30 text-[#051e3a]"
-                  : "bg-gray-50 border-gray-200 text-gray-400",
+              "flex h-[60px] flex-col items-center justify-center gap-0.5 rounded-2xl text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wha-blue",
+              active ? "bg-wha-navy text-white" : todayFlag ? "bg-wha-ice text-wha-blue-dark" : "text-wha-navy",
             )}>
-            <span className="text-[10px] font-semibold leading-none">
+            <span className={cn("text-xs font-semibold leading-none", !active && !todayFlag && "text-wha-muted")}>
               {DAY_SHORT[d.getDay()]}
             </span>
-            <span className="text-sm font-bold mt-0.5">{d.getDate()}</span>
+            <span className="font-display text-base font-bold leading-5">{d.getDate()}</span>
+            <span
+              aria-hidden="true"
+              className={cn("h-1 w-1 rounded-full", count ? (active ? "bg-white" : "bg-wha-blue") : "bg-transparent")}
+            />
           </button>
         );
       })}
@@ -2704,68 +2852,63 @@ function MobileDayTabs({
 
 function CalendarSkeleton() {
   return (
-    <div className="bg-white text-gray-900">
-      {/* Toolbar */}
-      <div
-        className="sticky bg-white z-30 border-b border-gray-200"
-        style={{ top: DASH_HEADER_H }}>
-        <div
-          className="flex items-center gap-2 px-4"
-          style={{ height: TOOLBAR_H }}>
-          <Skeleton className="h-7 w-16 rounded-full" />
-          <Skeleton className="h-7 w-44 rounded-full" />
-          <Skeleton className="h-7 w-24 rounded-full" />
+    <div className="flex flex-col bg-white sm:h-[calc(100dvh-60px)]" aria-busy="true" aria-label="Loading calendar">
+      <div className="flex flex-col gap-3 border-b border-wha-line px-4 py-4 lg:px-7">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-10 w-24 rounded-full" />
+          <Skeleton className="h-8 w-64 rounded-lg" />
           <div className="flex-1" />
-          <Skeleton className="h-7 w-28 rounded-full" />
-          <Skeleton className="h-7 w-7 rounded-full" />
-          <Skeleton className="h-7 w-20 rounded-full" />
-          <Skeleton className="h-7 w-20 rounded-full" />
+          <Skeleton className="hidden h-10 w-56 rounded-full sm:block" />
+          <Skeleton className="h-10 w-24 rounded-full" />
+        </div>
+        <div className="flex items-center gap-2">
+          {[88, 96, 80, 104].map((w, i) => (
+            <Skeleton key={i} className="h-9 rounded-full" style={{ width: w }} />
+          ))}
         </div>
       </div>
-
-      {/* Column headers */}
-      <div
-        className="sticky z-20 flex bg-white border-b border-gray-200"
-        style={{ top: COL_HEADER_TOP_MD }}>
-        <div className="w-14 shrink-0" />
-        {[...Array(4)].map((_, i) => (
-          <div
-            key={i}
-            className="flex-1 flex flex-col items-center gap-1.5 py-3 border-l border-gray-200">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <Skeleton className="h-3 w-20 rounded" />
+      <div className="hidden min-h-0 flex-1 overflow-hidden sm:flex">
+        <div className="shrink-0" style={{ width: GUTTER_W }} />
+        {[0, 1, 2, 3].map((ci) => (
+          <div key={ci} className="flex-1" style={{ borderLeft: `1px solid ${LINE}` }}>
+            <div className="flex items-center gap-2.5 px-3 py-2.5" style={{ borderBottom: `1px solid ${LINE}` }}>
+              <Skeleton className="h-9 w-9 rounded-full" />
+              <Skeleton className="h-4 w-24 rounded" />
+            </div>
+            <div className="flex flex-col gap-3 p-2">
+              {[56, 88, 48].map((h, ri) => (
+                <Skeleton key={ri} className="w-full rounded-lg" style={{ height: h, marginTop: (ci + ri) % 2 ? 40 : 12 }} />
+              ))}
+            </div>
           </div>
         ))}
       </div>
-
-      {/* Time grid */}
-      <div className="flex">
-        {/* Hour labels */}
-        <div className="w-14 shrink-0 flex flex-col">
-          {[...Array(9)].map((_, i) => (
-            <div
-              key={i}
-              className="flex items-start justify-end pr-2 pt-1"
-              style={{ height: HOUR_H }}>
-              <Skeleton className="h-3 w-8 rounded" />
-            </div>
-          ))}
-        </div>
-        {/* Columns */}
-        {[...Array(4)].map((_, ci) => (
-          <div key={ci} className="flex-1 border-l border-gray-200">
-            {[...Array(9)].map((_, ri) => (
-              <div
-                key={ri}
-                className="border-b border-gray-100"
-                style={{ height: HOUR_H }}
-              />
-            ))}
-          </div>
+      <div className="flex flex-col gap-2.5 p-4 sm:hidden">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[76px] w-full rounded-2xl" />
         ))}
       </div>
     </div>
   );
+}
+
+const VIEWS: { key: CalendarView; label: string }[] = [
+  { key: "day", label: "Day" },
+  { key: "week", label: "Week" },
+  { key: "month", label: "Month" },
+];
+
+/** First working minute across the columns on a day, for where to scroll to. */
+function firstShiftMinute(columns: any[], dateStr: string, mode: CalendarMode): number | null {
+  const starts: number[] = [];
+  for (const col of columns) {
+    const zones = mode === "employee" ? getUnavailableZones(col, dateStr) : getResourceUnavailableZones(col, dateStr);
+    // The first closed zone starting at midnight ends where the day opens.
+    const lead = zones.find((z) => z.topPx === 0);
+    if (!lead) starts.push(0);
+    else if (lead.heightPx < 24 * HOUR_H) starts.push((lead.heightPx / HOUR_H) * 60);
+  }
+  return starts.length ? Math.min(...starts) : null;
 }
 
 export default function Calendar() {
@@ -2777,14 +2920,10 @@ export default function Calendar() {
     return d;
   });
   const [filterId, setFilterId] = useState<string | null>(null);
-  const [mobileDayIdx, setMobileDayIdx] = useState(() => {
-    const day = new Date().getDay();
-    return day === 0 ? 6 : day - 1;
-  });
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const [toolbarH, setToolbarH] = useState(50);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
   const [slotClick, setSlotClick] = useState<SlotClick | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
   const [openModal, setOpenModal] = useState<
     "appointment" | "blocked_time" | null
   >(null);
@@ -2794,6 +2933,7 @@ export default function Calendar() {
     x: 0,
     y: 0,
   });
+  const bizId = useBizId();
 
   const openAppointmentModal = (prefill?: SlotClick) => {
     setModalPrefill(
@@ -2830,24 +2970,29 @@ export default function Calendar() {
     () => Array.from({ length: 7 }, (_, i) => addDays(monday, i)),
     [monday],
   );
+  // Month grid: whole weeks, Monday first, covering the month (5 or 6 rows).
+  const monthDays = useMemo(() => {
+    const first = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+    const last = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
+    const start = getMonday(first);
+    const weeks = Math.ceil((Math.round((last.getTime() - start.getTime()) / 86_400_000) + 1) / 7);
+    return Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i));
+  }, [currentDate]);
 
+  // Day and week both load the week, so the phone's week strip can show which
+  // days are busy; month loads its whole grid.
   const { startDate, endDate } = useMemo(() => {
-    if (view === "day") {
-      const s = fmtISO(currentDate);
-      return { startDate: s, endDate: s };
-    }
+    if (view === "month") return { startDate: fmtISO(monthDays[0]), endDate: fmtISO(monthDays[monthDays.length - 1]) };
     return { startDate: fmtISO(monday), endDate: fmtISO(addDays(monday, 6)) };
-  }, [view, currentDate, monday]);
+  }, [view, monday, monthDays]);
 
   const {
     data: bookingData,
     isLoading: bookingLoading,
+    isFetching: bookingFetching,
+    isError: bookingError,
     refetch,
   } = useGetCalendarBookings(startDate, endDate);
-  const allBookings = useMemo<any[]>(
-    () => bookingData?.data ?? [],
-    [bookingData],
-  );
 
   // Fetch blocked times for current date range
   const [blockedTimes, setBlockedTimes] = useState<any[]>([]);
@@ -2892,169 +3037,152 @@ export default function Calendar() {
     return filterId ? source.filter((s) => s._id === filterId) : source;
   }, [mode, allEmployees, resourceServices, filterId]);
 
+  // The chips filter every view, not only the day columns.
+  const allBookings = useMemo<any[]>(() => {
+    const list: any[] = bookingData?.data ?? [];
+    if (!filterId) return list;
+    return list.filter((b) => {
+      const id = mode === "employee" ? b.employee_id?._id || b.employee_id : b.service_id?._id || b.service_id;
+      return String(id) === filterId;
+    });
+  }, [bookingData, filterId, mode]);
+  const shownBlocked = useMemo(() => {
+    if (!filterId || mode !== "employee") return blockedTimes;
+    return blockedTimes.filter((bt) => String(bt.employee_id?._id || bt.employee_id) === filterId);
+  }, [blockedTimes, filterId, mode]);
+
+  const dayBookings = useMemo(
+    () => allBookings.filter((b) => sameDay(new Date(b.start_time), currentDate)),
+    [allBookings, currentDate],
+  );
+  const dayBlocked = useMemo(
+    () => shownBlocked.filter((bt) => sameDay(new Date(bt.start_time), currentDate)),
+    [shownBlocked, currentDate],
+  );
+  const countsByDay = useMemo(() => {
+    const map: Record<string, number> = {};
+    allBookings.forEach((b) => {
+      const k = fmtISO(new Date(b.start_time));
+      map[k] = (map[k] ?? 0) + 1;
+    });
+    return map;
+  }, [allBookings]);
+
   const goToday = () => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     setCurrentDate(d);
-    const day = d.getDay();
-    setMobileDayIdx(day === 0 ? 6 : day - 1);
   };
-  const goPrev = () =>
-    view === "day"
-      ? setCurrentDate((d) => addDays(d, -1))
-      : setCurrentDate((d) => addDays(getMonday(d), -7));
-  const goNext = () =>
-    view === "day"
-      ? setCurrentDate((d) => addDays(d, 1))
-      : setCurrentDate((d) => addDays(getMonday(d), 7));
+  const step = (dir: 1 | -1) =>
+    setCurrentDate((d) => {
+      if (view === "month") return new Date(d.getFullYear(), d.getMonth() + dir, 1);
+      return view === "week" ? addDays(getMonday(d), 7 * dir) : addDays(d, dir);
+    });
+  const openDay = (d: Date) => {
+    setCurrentDate(d);
+    // On a phone the month stays up, with that day's list under it.
+    if (view !== "month" || window.matchMedia("(min-width: 640px)").matches) setView("day");
+  };
 
   const dateLabel = useMemo(() => {
-    if (view === "day") {
-      return currentDate.toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      });
-    }
+    if (view === "day") return currentDate.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" });
+    if (view === "month") return currentDate.toLocaleDateString("en-AU", { month: "long", year: "numeric" });
     const sun = addDays(monday, 6);
-    return `${monday.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+    const sameMonth = monday.getMonth() === sun.getMonth();
+    return `${monday.toLocaleDateString("en-AU", sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" })} – ${sun.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}`;
   }, [view, currentDate, monday]);
+  const phoneLabel = currentDate.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
 
-  const mobileDate = weekDays[mobileDayIdx] ?? currentDate;
+  // What the visible range holds, in words.
+  const summary = useMemo(() => {
+    const list = view === "day" ? dayBookings : allBookings.filter((b) => view !== "month" || new Date(b.start_time).getMonth() === currentDate.getMonth());
+    const pending = list.filter((b) => b.status === "pending").length;
+    if (!list.length) return view === "day" ? "No bookings" : view === "week" ? "No bookings this week" : "No bookings this month";
+    return `${list.length} booking${list.length === 1 ? "" : "s"}${pending ? ` · ${pending} waiting to confirm` : ""}`;
+  }, [view, dayBookings, allBookings, currentDate]);
 
+  // Open the grid at the start of the working day (or just before now, today).
+  const dateKey = fmtISO(currentDate);
+  const ready = !empLoading;
   useEffect(() => {
-    const el = toolbarRef.current;
-    if (!el) return;
-    const measure = () => setToolbarH(el.offsetHeight);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // colHeaderTop = where the toolbar sticks (50) + toolbar measured height
-  const colHeaderTop = 50 + toolbarH;
-
-  // Auto-scroll to 6 AM on mount (window scroll)
-  useEffect(() => {
-    const y =
-      colHeaderTop + /* col header height approx */ 80 + 6 * HOUR_H - 40;
-    window.scrollTo({ top: y, behavior: "auto" });
+    const el = scrollRef.current;
+    if (!el || view === "month" || !ready) return;
+    const opens = view === "day" ? firstShiftMinute(columns, dateKey, mode) : null;
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const showsToday = view === "day" ? isToday(currentDate) : weekDays.some(isToday);
+    let minute = opens ?? 8 * 60;
+    if (showsToday && nowMin > minute + 180) minute = nowMin - 90;
+    el.scrollTop = Math.max(0, ((minute - 30) / 60) * HOUR_H);
+    // Only when the day, view or team changes, not on every data refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [view, dateKey, mode, ready, columns.length]);
 
   if (empLoading && !empData) return <CalendarSkeleton />;
 
+  const loading = bookingLoading || empLoading;
+  const navBtn =
+    "flex h-10 w-10 items-center justify-center rounded-full border border-wha-line bg-white text-wha-navy hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue";
+  const seg = (active: boolean) =>
+    cn(
+      "h-8 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wha-blue",
+      active ? "bg-white text-wha-navy shadow-[0_1px_3px_rgba(5,30,58,0.18)]" : "text-wha-muted hover:text-wha-navy",
+    );
+  const prevLabel = view === "day" ? "Previous day" : view === "week" ? "Previous week" : "Previous month";
+  const nextLabel = view === "day" ? "Next day" : view === "week" ? "Next week" : "Next month";
+
   return (
-    <div className="bg-white text-gray-900 mt-5">
-      <div
-        ref={toolbarRef}
-        className="sticky bg-white z-20 border-b border-gray-200"
-        style={{ top: 60 }}>
-        <div
-          className="flex max-sm:flex-col max-sm:items-start items-center gap-2 mx-5 px-3 md:px-4"
-          style={{ height: 50 }}>
-          <button
-            onClick={goToday}
-            className="hidden sm:block px-3 py-1.5 text-sm font-semibold text-gray-900 bg-gray-50 border border-gray-200 rounded-full hover:bg-gray-100 transition-colors shrink-0">
-            Today
-          </button>
-
-          <div className="flex max-sm:mt-2 items-center bg-gray-50 border border-gray-200 rounded-full overflow-hidden shrink-0">
-            <button
-              onClick={goPrev}
-              className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors">
-              <ChevronLeft size={15} />
+    <div className="flex flex-col bg-white font-sans text-wha-navy sm:h-[calc(100dvh-60px)]">
+      {/* ── Toolbar ── */}
+      <div className="shrink-0 border-b border-wha-line bg-white">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 pt-4 lg:px-7">
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => step(-1)} aria-label={prevLabel} className={navBtn}>
+              <ChevronLeft size={18} aria-hidden="true" />
             </button>
-            <span className="text-sm font-semibold text-gray-900 px-2 min-w-[120px] md:min-w-[160px] text-center">
-              {dateLabel}
-            </span>
+            <button type="button" onClick={() => step(1)} aria-label={nextLabel} className={navBtn}>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
             <button
-              onClick={goNext}
-              className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors">
-              <ChevronRight size={15} />
+              type="button"
+              onClick={goToday}
+              className="h-10 rounded-full border border-wha-line bg-white px-4 text-sm font-semibold text-wha-navy hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
+              Today
             </button>
           </div>
 
-          <div className="hidden sm:block shrink-0">
-            <TeamFilterDropdown
-              employees={allEmployees}
-              services={resourceServices}
-              mode={mode}
-              selectedId={filterId}
-              onSelect={setFilterId}
-            />
+          <div className="min-w-0 flex-1 basis-[180px]">
+            <h1 className="m-0 truncate font-display text-xl font-bold leading-7 text-wha-navy sm:text-2xl sm:leading-8" aria-live="polite">
+              <span className="sm:hidden">{view === "month" ? dateLabel : phoneLabel}</span>
+              <span className="hidden sm:inline">{dateLabel}</span>
+            </h1>
+            <p className="m-0 flex items-center gap-1.5 text-sm leading-5 text-wha-muted">
+              {loading ? "Loading bookings…" : bookingError ? "Bookings didn’t load" : summary}
+              {bookingFetching && !loading ? <Loader2 size={13} className="animate-spin" aria-label="Updating" /> : null}
+            </p>
           </div>
 
-          <div className="flex-1" />
-
-          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-            <div className="flex items-center bg-gray-50 border border-gray-200 rounded-full p-0.5 gap-0.5">
-              {(["employee", "resource"] as CalendarMode[]).map((m) => (
+          <div className="flex items-center gap-2">
+            <div role="group" aria-label="Calendar view" className="flex h-10 items-center gap-0.5 rounded-full bg-[#EEF2F8] p-1">
+              {VIEWS.map((v) => (
                 <button
-                  key={m}
-                  onClick={() => {
-                    setMode(m);
-                    setFilterId(null);
-                  }}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors",
-                    mode === m
-                      ? "bg-[#051e3a] text-white"
-                      : "text-gray-400 hover:text-gray-900",
-                  )}>
-                  {m === "employee" ? (
-                    <Users size={12} />
-                  ) : (
-                    <Package size={12} />
-                  )}
-                  <span className="hidden md:inline">
-                    {m === "employee" ? "Team" : "Resources"}
-                  </span>
+                  key={v.key}
+                  type="button"
+                  aria-pressed={view === v.key}
+                  onClick={() => setView(v.key)}
+                  className={cn(seg(view === v.key), v.key === "week" && "hidden sm:block")}>
+                  {v.label}
                 </button>
               ))}
             </div>
-
             <button
-              onClick={() => refetch()}
-              disabled={bookingLoading}
-              className="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-400 hover:text-gray-900 hover:bg-gray-50 transition-colors">
-              <RefreshCw
-                size={13}
-                className={cn(bookingLoading && "animate-spin")}
-              />
-            </button>
-
-            <div className="flex items-center bg-gray-50 border border-gray-200 rounded-full p-0.5 gap-0.5">
-              {(["day", "week"] as CalendarView[]).map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors capitalize",
-                    view === v
-                      ? "bg-white text-gray-900 shadow-sm"
-                      : "text-gray-400 hover:text-gray-900",
-                  )}>
-                  {v}
-                </button>
-              ))}
-            </div>
-            <AddDropdown
-              onAddAppointment={() => openAppointmentModal()}
-              onAddBlockedTime={() => openBlockedTimeModal()}
-            />
-          </div>
-
-          <div className="sm:hidden flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={() => refetch()}
-              disabled={bookingLoading}
-              className="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-400 hover:text-gray-900 transition-colors">
-              <RefreshCw
-                size={13}
-                className={cn(bookingLoading && "animate-spin")}
-              />
+              type="button"
+              onClick={() => setConnectOpen(true)}
+              disabled={!bizId}
+              title="Show these bookings in Google Calendar, Apple Calendar or Outlook"
+              className="flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-wha-navy bg-white px-3.5 text-sm font-semibold text-wha-navy hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue disabled:opacity-50">
+              <CalendarSync size={16} aria-hidden="true" />
+              <span className="hidden md:inline">Connect calendar</span>
+              <span className="md:hidden">Sync</span>
             </button>
             <AddDropdown
               onAddAppointment={() => openAppointmentModal()}
@@ -3063,45 +3191,27 @@ export default function Calendar() {
           </div>
         </div>
 
-        <div className="sm:hidden flex mt-14 flex-col items-start gap-2 px-3 pb-2.5">
-          <div className="flex items-center bg-gray-50 border border-gray-200 rounded-full p-0.5 gap-0.5">
-            {(["employee", "resource"] as CalendarMode[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setMode(m);
-                  setFilterId(null);
-                }}
-                className={cn(
-                  "flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors",
-                  mode === m
-                    ? "bg-[#051e3a] text-white"
-                    : "text-gray-500 hover:text-gray-900",
-                )}>
-                {m === "employee" ? <Users size={11} /> : <Package size={11} />}
-                {m === "employee" ? "Team" : "Resources"}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center bg-gray-50 border border-gray-200 rounded-full p-0.5 gap-0.5">
-            {(["day", "week"] as CalendarView[]).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={cn(
-                  "px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors capitalize",
-                  view === v
-                    ? "bg-[#051e3a] text-white"
-                    : "text-gray-500 hover:text-gray-900",
-                )}>
-                {v}
-              </button>
-            ))}
-          </div>
-          <div className="flex-1" />
-
-          <TeamFilterDropdown
+        {/* Who to show: the colour key doubles as the filter */}
+        <div className="flex items-center gap-2.5 px-4 py-3 lg:px-7">
+          {resourceServices.length > 0 && (
+            <div role="group" aria-label="Group bookings by" className="flex h-9 shrink-0 items-center gap-0.5 rounded-full bg-[#EEF2F8] p-0.5">
+              {(["employee", "resource"] as CalendarMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => {
+                    setMode(m);
+                    setFilterId(null);
+                  }}
+                  className={cn(seg(mode === m), "flex items-center gap-1.5")}>
+                  {m === "employee" ? <Users size={14} aria-hidden="true" /> : <Package size={14} aria-hidden="true" />}
+                  {m === "employee" ? "Team" : "Resources"}
+                </button>
+              ))}
+            </div>
+          )}
+          <FilterChips
             employees={allEmployees}
             services={resourceServices}
             mode={mode}
@@ -3109,74 +3219,103 @@ export default function Calendar() {
             onSelect={setFilterId}
           />
         </div>
+
+        {view !== "month" && (
+          <div className="sm:hidden">
+            <WeekStrip weekDays={weekDays} selected={currentDate} counts={countsByDay} onSelect={setCurrentDate} />
+          </div>
+        )}
       </div>
 
-      {view === "week" && (
-        <MobileDayTabs
-          weekDays={weekDays}
-          selectedIdx={mobileDayIdx}
-          onSelect={(i) => {
-            setMobileDayIdx(i);
-            setCurrentDate(weekDays[i]);
-          }}
-        />
-      )}
-
-      {(bookingLoading || empLoading) && (
-        <div className="flex items-center justify-center py-3 gap-2 border-b border-gray-200">
-          <Loader2 size={14} className="animate-spin text-[#051e3a]" />
-          <span className="text-xs text-gray-500">Loading bookings…</span>
+      {bookingError && (
+        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 bg-[#FDECEC] px-4 py-3 text-sm font-semibold text-[#8A1C1C] lg:px-7">
+          <span className="min-w-0 flex-1">We couldn’t load your bookings, so the calendar may be missing some. Check your connection and try again.</span>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="h-9 rounded-full bg-[#8A1C1C] px-4 text-sm font-semibold text-white">
+            Try again
+          </button>
         </div>
       )}
 
-      <div className="hidden sm:block">
+      {/* ── Desktop and tablet: the grid, scrolling inside the page ── */}
+      <div ref={scrollRef} className={cn("hidden min-h-0 flex-1 sm:flex", view === "month" ? "overflow-y-auto" : "overflow-auto")}>
         {view === "day" ? (
           <DayView
             date={currentDate}
             columns={columns}
-            bookings={allBookings}
-            blockedTimes={blockedTimes}
+            bookings={dayBookings}
+            blockedTimes={dayBlocked}
             mode={mode}
             onBookingClick={setSelectedBooking}
             onBlockedTimeClick={setDeletingBlock}
             onSlotClick={setSlotClick}
           />
-        ) : (
+        ) : view === "week" ? (
           <WeekView
             weekDays={weekDays}
             bookings={allBookings}
-            blockedTimes={blockedTimes}
+            blockedTimes={shownBlocked}
             mode={mode}
             onBookingClick={setSelectedBooking}
             onBlockedTimeClick={setDeletingBlock}
             onSlotClick={setSlotClick}
+            onDayClick={openDay}
+          />
+        ) : (
+          <MonthView
+            days={monthDays}
+            month={currentDate.getMonth()}
+            selected={currentDate}
+            bookings={allBookings}
+            mode={mode}
+            onDayClick={openDay}
+            onBookingClick={setSelectedBooking}
           />
         )}
       </div>
 
+      {/* ── Phones: a month of dots when asked for, then the day as a list ── */}
       <div className="sm:hidden">
-        <DayView
-          date={view === "week" ? mobileDate : currentDate}
-          columns={columns}
-          colHeaderTop={COL_HEADER_TOP_MOBILE}
-          bookings={allBookings.filter((b) =>
-            sameDay(
-              new Date(b.start_time),
-              view === "week" ? mobileDate : currentDate,
-            ),
-          )}
-          blockedTimes={blockedTimes.filter((bt) =>
-            sameDay(
-              new Date(bt.start_time),
-              view === "week" ? mobileDate : currentDate,
-            ),
-          )}
+        {view === "month" && (
+          <div className="border-b border-wha-line">
+            <MonthView
+              days={monthDays}
+              month={currentDate.getMonth()}
+              selected={currentDate}
+              bookings={allBookings}
+              mode={mode}
+              onDayClick={openDay}
+              onBookingClick={setSelectedBooking}
+            />
+          </div>
+        )}
+        {view === "month" && (
+          <p className="m-0 px-4 pt-4 font-display text-base font-bold text-wha-navy">
+            {currentDate.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}
+          </p>
+        )}
+        <AgendaList
+          date={currentDate}
+          bookings={dayBookings}
+          blockedTimes={dayBlocked}
           mode={mode}
+          loading={loading}
           onBookingClick={setSelectedBooking}
           onBlockedTimeClick={setDeletingBlock}
-          onSlotClick={setSlotClick}
+          onAdd={() => openAppointmentModal()}
         />
       </div>
+
+      {connectOpen && bizId && (
+        <ConnectCalendar
+          endpoint={`/api/mobile/v1/businesses/${bizId}/calendar-feed`}
+          what="Your bookings"
+          privacy="Anyone who has it can see your bookings, including customer names."
+          onClose={() => setConnectOpen(false)}
+        />
+      )}
 
       {slotClick && (
         <SlotContextMenu
@@ -3215,34 +3354,33 @@ export default function Calendar() {
 
       {deletingBlock && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(5,30,58,0.45)] p-4"
           onClick={(e) =>
             e.target === e.currentTarget && setDeletingBlock(null)
           }>
-          <div className="bg-white border border-gray-200 rounded-2xl w-80 shadow-2xl p-5">
-            <div className="flex items-center gap-2.5 mb-3">
-              <Ban size={16} className="text-red-400 shrink-0" />
-              <h3 className="text-sm font-bold text-gray-900">
-                Remove Blocked Time?
-              </h3>
-            </div>
-            <p className="text-xs text-gray-400 mb-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="remove-block-title" className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl">
+            <h3 id="remove-block-title" className="m-0 font-display text-lg font-bold text-wha-navy">
+              Remove this blocked time?
+            </h3>
+            <p className="m-0 mt-1 text-sm leading-5 text-wha-muted">
               {fmtTime(new Date(deletingBlock.start_time))} –{" "}
               {fmtTime(new Date(deletingBlock.end_time))}
-              {deletingBlock.description && ` · ${deletingBlock.description}`}
+              {deletingBlock.description && ` · ${deletingBlock.description}`}. Customers will be able to book this time again.
             </p>
-            <div className="flex gap-2.5">
+            <div className="mt-4 flex gap-2.5">
               <button
+                type="button"
                 onClick={() => setDeletingBlock(null)}
-                className="flex-1 py-2 text-xs font-semibold text-gray-400 border border-gray-200 rounded-xl hover:bg-gray-50">
-                Cancel
+                className="h-11 flex-1 rounded-full border-[1.5px] border-wha-line bg-white text-sm font-semibold text-wha-navy hover:bg-wha-ice-2">
+                Keep it
               </button>
               <button
+                type="button"
                 onClick={handleBlockedTimeDelete}
                 disabled={deleteLoading}
-                className="flex-1 py-2 text-xs font-bold bg-red-600 text-gray-900 rounded-xl hover:bg-red-700 disabled:opacity-50 flex items-center justify-center gap-1.5">
+                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#B42318] text-sm font-semibold text-white hover:bg-[#9A1C12] disabled:opacity-60">
                 {deleteLoading && (
-                  <Loader2 size={11} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                 )}
                 Remove
               </button>

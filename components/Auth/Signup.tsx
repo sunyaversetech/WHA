@@ -1,5 +1,6 @@
 "use client";
 
+import { nextFromLocation, withNext } from "@/lib/safe-next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -98,7 +99,9 @@ export default function SignupPage() {
     mutate(formData as any, {
       onSuccess: () => {
         toast.success("Account created! Please log in.");
-        router.replace("/auth?tab=login");
+        // Carry on to wherever they were heading (e.g. adding a business).
+        const next = nextFromLocation();
+        router.replace(next ? withNext("/auth/user/login", next) : "/auth?tab=login");
       },
       onError: (error: any) => {
         toast.error(error.message || "Signup failed. Please try again.");
@@ -126,7 +129,7 @@ export default function SignupPage() {
           <Button
             variant={"ghost"}
             className="cursor-pointer w-10 h-10 absolute top-10 left-2 sm:left-10 rounded-full!"
-            onClick={() => router.push("/auth/user/login")}>
+            onClick={() => router.push(withNext("/auth/user/login", nextFromLocation()))}>
             <MoveLeft className="cursor-pointer" />
           </Button>
           <div style={{ width: "100%", maxWidth: 400 }}>
@@ -376,6 +379,12 @@ export default function SignupPage() {
           </span>
           <Link
             href="/auth/user/login"
+            onClick={(e) => {
+              const next = nextFromLocation();
+              if (!next) return;
+              e.preventDefault();
+              router.push(withNext("/auth/user/login", next));
+            }}
             style={{
               fontSize: 14,
               color: "#3b82f6",

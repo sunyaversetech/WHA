@@ -3,7 +3,7 @@
 // Data: GET /api/review?business_id=… and POST /api/review/reply/:id.
 import { useState } from "react";
 import { toast } from "sonner";
-import { type BizReview, useBizId, useBizReviews, useBusinessDetail, useReplyToReview } from "./api";
+import { type BizReview, useBizReviews, useBusinessDetail, useReplyToReview } from "./api";
 import { ago } from "./format";
 import { useNow } from "./hooks";
 import {
@@ -145,15 +145,12 @@ const STARTERS_BAD = [
 ];
 
 function ReviewDrawer({ review, businessName, onClose }: { review: BizReview; businessName: string; onClose: () => void }) {
-  const bizId = useBizId();
   const reply = useReplyToReview();
   const [mode, setMode] = useState(false);
   const [starter, setStarter] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
   const hasReply = !!review.replies?.length;
-  // POST /api/review/reply/:id only accepts reviews saved under the business id.
-  const canReply = String(review.business_id) === bizId;
 
   const post = () => {
     const t = text.trim();
@@ -191,18 +188,13 @@ function ReviewDrawer({ review, businessName, onClose }: { review: BizReview; bu
         ) : (
           <>
             <Btn onClick={onClose}>Done</Btn>
-            {canReply ? (
-              <Btn variant="primary" onClick={() => setMode(true)}>
-                {hasReply ? "Add another reply" : "Reply"}
-              </Btn>
-            ) : null}
+            <Btn variant="primary" onClick={() => setMode(true)}>
+              {hasReply ? "Add another reply" : "Reply"}
+            </Btn>
           </>
         )
       }>
       {banner ? <Notice tone="green">{banner}</Notice> : null}
-      {!canReply ? (
-        <Notice tone="amber">This review was saved under your page name, so a reply can’t be posted from here yet.</Notice>
-      ) : null}
       {mode ? (
         <ModeBox title="Reply publicly" hint="Everyone can see your reply. Don’t share personal details. Up to 500 characters.">
           <ChipChoice

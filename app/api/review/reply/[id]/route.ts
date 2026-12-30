@@ -1,5 +1,6 @@
 import { connectToDb } from "@/lib/db";
 import { Review } from "@/server/models/Review.model";
+import Business from "@/server/models/Business.model";
 import { NextRequest, NextResponse } from "next/server";
 import { requireBusinessUser } from "@/server/lib/businessAuth";
 import * as z from "zod";
@@ -26,7 +27,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     if (!review) {
       return NextResponse.json({ error: "Review not found" }, { status: 404 });
     }
-    if (String(review.business_id) !== auth.user.id) {
+    // A review is saved under whatever its page sent: the business id, the
+    // business's slug, or a slug of its name. Any of the three is this business.
+    const business = await Business.findById(auth.user.id).select("slug business_name").lean<{
+      slug?: string;
+      business_name?: string;
+    }>();
+    const nameSlug = (business?.business_name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const own = [auth.user.id, business?.slug, nameSlug].filter(Boolean);
+    if (!own.includes(String(review.business_id))) {
       return NextResponse.json(
         { error: "You can only reply to reviews of your own business" },
         { status: 403 },

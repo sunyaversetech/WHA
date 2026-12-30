@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import FeedCollection from "@/server/models/FeedCollection.model";
 import { checkCollection, collectionView, invalidResponse, requireSuperAdmin } from "@/server/lib/feedAdmin";
+import { recordAudit } from "@/server/lib/audit";
+import { actorForId } from "@/server/lib/auditActor";
 
 // What's On collections in the app. GET lists them all; POST adds one:
 //   { key, title, subtitle?, image?, icon?, color?, kind: rule|manual,
@@ -27,6 +29,13 @@ export async function POST(req: Request) {
   if (!checked.ok) return invalidResponse(checked.error);
   try {
     const created = await FeedCollection.create(checked.value);
+    await recordAudit(await actorForId(auth.userId), {
+      area: "content",
+      action: "collection.create",
+      target: { type: "collection", id: String(created._id), label: created.title ?? null },
+      summary: `Added the collection ${created.title || created.key}`,
+      details: { key: created.key, kind: created.kind, active: !!created.active },
+    });
     return NextResponse.json({ data: collectionView(created.toObject()), message: "Collection added" }, { status: 201 });
   } catch (err: any) {
     if (err?.code === 11000) return invalidResponse({ field: "key", message: "A collection with this key already exists" }, 409);

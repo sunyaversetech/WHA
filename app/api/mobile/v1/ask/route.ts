@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { connectToDb } from "@/lib/db";
 import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { getAuthUserDetailed } from "@/server/lib/getAuthUser";
@@ -6,6 +6,7 @@ import { checkAskLimit } from "@/server/lib/mobileRateLimit";
 import { parseFeedQuery } from "@/server/lib/whatsOnQuery";
 import { AskFiltersSchema, askWha } from "@/server/lib/askWha";
 import { viewerSaved } from "@/server/lib/feedSaved";
+import { logAsk } from "@/server/lib/askLog";
 
 // Ask WHA: POST { question, lat + lng or city, tz?, radius_km?, area?, context?, filters? }.
 // Sign-in optional. `context` is the `filters` of the previous answer, so a
@@ -16,6 +17,8 @@ import { viewerSaved } from "@/server/lib/feedSaved";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  // The question being answered, for the anonymous admin log (server/lib/askLog.ts).
+  let asked: { question: string; city: string | null; follow_up: boolean; started: number } | null = null;
   try {
     await connectToDb();
     const body = await req.json().catch(() => null);
@@ -56,11 +59,23 @@ export async function POST(req: NextRequest) {
     if (!(await checkAskLimit(req, auth?.user?.id ?? null))) {
       return mobileError("You're asking a lot! Try again in a few minutes.", 429, null, "RATE_LIMITED");
     }
+    // Logged once the answer has gone, without who asked. A search with exact
+    // filters repeats an earlier question, so it isn't logged again.
+    if (!exact) asked = { question, city: parsed.query.city, follow_up: !!previous, started: Date.now() };
     const result = await askWha(question, previous, parsed.query, area, new Date(), exact);
+    if (asked) {
+      const entry = { ...asked, results: result.picks.length, relaxed: result.relaxed, duration_ms: Date.now() - asked.started };
+      asked = null;
+      after(() => logAsk(entry));
+    }
     const saved = await viewerSaved(req);
     result.picks = result.picks.map((p) => ({ ...p, card: { ...p.card, saved: saved.has(String(p.card.id)) } }));
     return mobileOk(result, { location: { city: parsed.query.city, lat: parsed.query.lat, lng: parsed.query.lng }, timezone: parsed.query.tz });
   } catch (error: any) {
+    if (asked) {
+      const entry = { ...asked, results: 0, duration_ms: Date.now() - asked.started, error: true };
+      after(() => logAsk(entry));
+    }
     return mobileError(error.message || "Internal Server Error", 500);
   }
 }

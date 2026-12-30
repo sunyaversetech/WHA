@@ -39,6 +39,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { DeleteConfirmDialog } from "../ui/DynamicDeleteButton";
+import ReportReview from "./ReportReview";
 
 const reviewSchema = z.object({
   review_id: z.string().optional(),
@@ -176,6 +177,7 @@ function ReviewCard({
               addSuffix: true,
             })}
           </p>
+          {currentUserId && !isOwn && <ReportReview reviewId={review._id} />}
 
           {review.replies?.length > 0 && (
             <div className="mt-3 space-y-2">

@@ -10,6 +10,7 @@ import User from "@/server/models/Auth.model";
 import { finalizeEventTicketPurchase } from "@/server/lib/eventTicketFinalize";
 import { webhookSecrets } from "@/server/lib/stripeClient";
 import { handleBusinessStripeEvent, isBusinessStripeEvent } from "@/server/lib/businessStripe";
+import { handleStripeDisputeEvent, isStripeDisputeEvent } from "@/server/lib/disputes";
 
 // Initialize Stripe with your verified version typing
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -45,6 +46,18 @@ export async function POST(req: Request) {
     try {
       await connectToDb();
       await handleBusinessStripeEvent(event);
+    } catch (err: any) {
+      console.error(`Webhook ${event.type} ${event.id} failed:`, err);
+      return NextResponse.json({ error: "Could not process event" }, { status: 500 });
+    }
+    return NextResponse.json({ received: true }, { status: 200 });
+  }
+
+  // Card chargebacks, stored as cases for the admin console (server/lib/disputes.ts).
+  if (isStripeDisputeEvent(event.type)) {
+    try {
+      await connectToDb();
+      await handleStripeDisputeEvent(event);
     } catch (err: any) {
       console.error(`Webhook ${event.type} ${event.id} failed:`, err);
       return NextResponse.json({ error: "Could not process event" }, { status: 500 });

@@ -2,6 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { CONSOLE_NAV, isActive } from "./console/nav";
 import { SoonTag, focusRing } from "./console/ui";
@@ -17,6 +18,9 @@ const SuperAdminSidebar = ({
   onNavigate?: () => void;
 }) => {
   const pathname = usePathname() ?? "";
+  const { data: session } = useSession();
+  // A limited admin doesn't see money, team or settings (the routes refuse too).
+  const limited = session?.user?.admin_role === "admin";
 
   return (
     <nav
@@ -37,14 +41,14 @@ const SuperAdminSidebar = ({
         </span>
       </Link>
 
-      {CONSOLE_NAV.map((group, gi) => (
+      {CONSOLE_NAV.filter((group) => !limited || group.items.some((i) => !i.superOnly)).map((group, gi) => (
         <div key={group.title || gi} className="flex flex-col gap-0.5">
           {group.title ? (
             <span className="px-2.5 pb-1 pt-3 font-label text-[11px] font-semibold uppercase tracking-[1.2px] text-[#A9BAD3]">
               {group.title}
             </span>
           ) : null}
-          {group.items.map((item) => {
+          {group.items.filter((item) => !(limited && item.superOnly)).map((item) => {
             const on = isActive(item, pathname);
             const badge = badges?.[item.key] ?? 0;
             const Icon = item.icon;

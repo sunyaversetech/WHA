@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import PlannedSection from "@/components/SuperAdmin/console/PlannedSection";
+import SuperOnly from "@/components/SuperAdmin/console/SuperOnly";
+import TeamScreen from "@/components/SuperAdmin/Team/TeamScreen";
 
 export const metadata: Metadata = { title: "Admin team & roles · Admin" };
 
-// Designed, not connected: no backend for this section yet.
 export default function Page() {
-  return <PlannedSection id="team" />;
+  return (
+    <SuperOnly title="Admin team & roles">
+      <TeamScreen />
+    </SuperOnly>
+  );
 }

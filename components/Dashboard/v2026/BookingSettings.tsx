@@ -5,9 +5,16 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { useBusinessDetail, usePatchBusiness, usePauseBookings } from "./api";
+import {
+  useBusinessDetail,
+  usePatchBusiness,
+  usePauseBookings,
+  usePushSettings,
+  useSavePushSettings,
+  type PushSettings,
+} from "./api";
 import { pauseActive, pauseText } from "./BizShell";
-import { Btn, ChipChoice, ComingSoon, Notice } from "./ui";
+import { Btn, ChipChoice, Notice } from "./ui";
 
 type Opt<T> = { value: string; label: string; raw: T };
 const NOTICE: Opt<number>[] = [
@@ -42,6 +49,63 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
       </div>
       {children}
     </section>
+  );
+}
+
+// Which alerts also buzz your phone. These are the signed-in person's own
+// push settings, the same ones as in the WHA app's settings screen; every
+// alert still reaches the notifications list and email is not affected.
+const ALERTS: { key: keyof PushSettings; label: string; sub: string }[] = [
+  { key: "booking_updates", label: "Booking updates", sub: "New bookings, requests, changes and cancellations" },
+  { key: "reminders", label: "Reminders", sub: "Upcoming appointments and events" },
+  { key: "messages", label: "Messages", sub: "Messages about a booking" },
+];
+
+function PhoneAlerts() {
+  const { data, isPending, error } = usePushSettings();
+  const save = useSavePushSettings();
+
+  const toggle = (key: keyof PushSettings, on: boolean) =>
+    save.mutate(
+      { [key]: on },
+      { onError: (e: Error) => toast.error(e.message) },
+    );
+
+  return (
+    <Card title="Alerts on your phone" sub="Which alerts the WHA app also sends to your phone. They always appear in your notifications here, and emails are not affected.">
+      {error ? (
+        <Notice tone="red">We couldn’t load your alert settings. {(error as Error).message}</Notice>
+      ) : isPending || !data ? (
+        <span className="block h-32 animate-pulse rounded-xl bg-[#E2E9F5]" />
+      ) : (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {ALERTS.map((a) => {
+            const on = data[a.key];
+            return (
+              <li key={a.key} className="flex items-center gap-4 border-t border-[#EDF0F6] py-3 first:border-t-0 first:pt-0 last:pb-0">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span id={`alert-${a.key}`} className="text-sm font-semibold text-wha-navy">{a.label}</span>
+                  <span className="text-xs text-wha-muted">{a.sub}</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  aria-labelledby={`alert-${a.key}`}
+                  disabled={save.isPending}
+                  onClick={() => toggle(a.key, !on)}
+                  className={`relative h-7 w-12 shrink-0 rounded-full border-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue disabled:opacity-60 ${on ? "bg-wha-navy" : "bg-[#C9D3E3]"}`}>
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-[left] ${on ? "left-6" : "left-1"}`}
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -143,9 +207,7 @@ function BookingSettingsForm() {
         </Link>
       </Card>
 
-      <ComingSoon title="Notification preferences">
-        Choosing which booking alerts arrive by push or email needs a backend that doesn’t exist yet.
-      </ComingSoon>
+      <PhoneAlerts />
     </div>
   );
 }

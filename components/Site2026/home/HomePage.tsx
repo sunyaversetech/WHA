@@ -195,7 +195,7 @@ export default function HomePage({ city, events, businesses }: Props) {
               <AskHeroButton />
               <div className="flex flex-wrap gap-3">
                 <Link
-                  href={withCity("/search", city, { tab: "events" })}
+                  href={withCity("/events", city)}
                   className="s26-lift flex h-11 items-center rounded-full border-[1.5px] border-white/35 px-[18px] font-bold text-white hover:text-white">
                   Browse events
                 </Link>

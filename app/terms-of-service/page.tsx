@@ -1,5 +1,10 @@
 import LegalLayout from "@/components/Legal/LegalLayout";
 import { buildMetadata, SITE_NAME } from "@/lib/seo";
+import { legalEffectiveDate } from "@/server/lib/legalDocs";
+
+// Rebuilt every five minutes, so a version published in the admin console
+// (Platform settings → Legal) shows its effective date here soon after.
+export const revalidate = 300;
 
 export const metadata = buildMetadata({
   title: `Terms of Service | ${SITE_NAME}`,
@@ -8,11 +13,13 @@ export const metadata = buildMetadata({
   path: "/terms-of-service",
 });
 
-export default function TermsOfServicePage() {
+export default async function TermsOfServicePage() {
+  // The published version's date, or the date written here in code.
+  const effectiveDate = await legalEffectiveDate("legal.terms_of_service");
   return (
     <LegalLayout
       title="Terms of Service"
-      effectiveDate="5 August 2026"
+      effectiveDate={effectiveDate}
       intro="These Terms of Service describe how bookings, payments, cancellations, deals, and events work on the What’s Happening Australia (WHA) marketplace. They apply in addition to, and should be read together with, our Terms and Conditions and Privacy Policy. Capitalised terms not defined here have the meaning given in our Terms and Conditions.">
       <h2 id="overview">1. What WHA is — and isn’t</h2>
       <p>

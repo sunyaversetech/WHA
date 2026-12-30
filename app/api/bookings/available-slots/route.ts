@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import { Service } from "@/server/models/Service.model";
 import { logger } from "@/lib/logger";
-import { bookableSlots, bookingPolicyFor } from "@/server/lib/bookingRules";
+import { bookableSlots, bookingPolicyFor, staffSlots } from "@/server/lib/bookingRules";
+import { requireBusinessUser } from "@/server/lib/businessAuth";
 
 const query_schema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
@@ -80,6 +81,28 @@ export async function GET(request: Request) {
         { success: false, code: "SERVICE_UNAVAILABLE" },
         { status: 400 },
       );
+    }
+
+    // The business adding an appointment to its own calendar (?for=staff):
+    // its members only, and the customer rules below don't apply.
+    if (searchParams.get("for") === "staff") {
+      const auth = await requireBusinessUser(request);
+      if (!auth.user) return auth.response;
+      if (String(service.business_id) !== String(auth.user.id)) {
+        return NextResponse.json({ success: false, code: "SERVICE_NOT_FOUND" }, { status: 404 });
+      }
+      const staff = await staffSlots(service, {
+        date: params.date,
+        timezone: params.timezone,
+        employee_id: params.employee_id,
+        duration_minutes: params.duration_minutes ? parseInt(params.duration_minutes, 10) : undefined,
+      });
+      return NextResponse.json({
+        success: true,
+        count: staff.available_slots.length,
+        available_slots: staff.available_slots,
+        ...(staff.slot_remaining ? { slot_remaining: staff.slot_remaining } : {}),
+      });
     }
 
     // The business's own rules: whether it takes bookings here, notice,

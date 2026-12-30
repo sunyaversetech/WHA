@@ -1,16 +1,13 @@
 import { NextRequest } from "next/server";
 import { connectToDb } from "@/lib/db";
-import User from "@/server/models/Auth.model";
-import Business from "@/server/models/Business.model";
-import BusinessMember from "@/server/models/BusinessMember.model";
 import { mobileOk, mobileError } from "@/server/lib/mobileResponse";
 import { refuseUnlessCanHoldBusiness, requireSignedIn } from "@/server/lib/mobileBusinessAuth";
 import { listPersonBusinesses, toBusinessDetail } from "@/server/lib/businessViews";
-import { businessDuplicateError, parseCreate } from "@/server/lib/businessInput";
+import { parseCreate } from "@/server/lib/businessInput";
+import { businessAllowance, businessLimitMessage } from "@/server/lib/businessPlan";
+import { createOwnedBusiness } from "@/server/lib/businessCreate";
 import { computeChecklist } from "@/server/lib/businessSetup";
-
-/** Most businesses one person may own (open ones). */
-const MAX_OWNED = 10;
+import { REGISTRATIONS_CLOSED_MESSAGE, businessRegistrationsOpen } from "@/server/lib/featureSwitches";
 
 /** The signed-in person's businesses (same list as GET /me). */
 export async function GET(req: NextRequest) {
@@ -37,49 +34,33 @@ export async function POST(req: NextRequest) {
     if (!auth.ok) return auth.response;
     const person = auth.person;
 
+    // Platform settings → "New business registrations" (admin console).
+    if (!(await businessRegistrationsOpen())) {
+      return mobileError(REGISTRATIONS_CLOSED_MESSAGE, 403, null, "REGISTRATIONS_CLOSED");
+    }
+
     const refused = await refuseUnlessCanHoldBusiness(person, "add");
     if (refused) return refused;
-    const owned = await BusinessMember.find({ user_id: person.id, role: "owner", status: "active" }).select("business_id").lean();
-    const open = await Business.countDocuments({ _id: { $in: owned.map((m: any) => m.business_id) }, status: { $ne: "closed" } });
-    if (open >= MAX_OWNED) {
-      return mobileError(`You can own up to ${MAX_OWNED} businesses`, 403, null, "TOO_MANY_BUSINESSES");
+    // The plan limit (two businesses on the free plan), same as the website.
+    const allowance = await businessAllowance(person);
+    if (!allowance.can_add) {
+      return mobileError(
+        businessLimitMessage(allowance.limit),
+        403,
+        { limit: allowance.limit, used: allowance.used, plan: allowance.plan },
+        "TOO_MANY_BUSINESSES",
+      );
     }
 
     const body = await req.json().catch(() => null);
     const parsed = await parseCreate(body);
     if (!parsed.ok) return mobileError(parsed.message, parsed.status, parsed.field ? { field: parsed.field } : null, parsed.code);
 
-    let business: any;
-    try {
-      business = await Business.create({
-        ...expandDotted(parsed.set),
-        owner_id: person.id,
-        status: "draft",
-        name: person.name,
-        email: person.email,
-      });
-    } catch (err: any) {
-      const dup = businessDuplicateError(err);
-      if (dup) {
-        if (dup.code !== "NAME_TAKEN") console.error("Business save hit a unique index:", err?.keyPattern ?? err?.message);
-        return mobileError(dup.message, dup.status, dup.field ? { field: dup.field } : null, dup.code);
-      }
-      throw err;
+    const created = await createOwnedBusiness(person, { ...expandDotted(parsed.set), status: "draft" });
+    if (!created.ok) {
+      return mobileError(created.message, created.status, created.field ? { field: created.field } : null, created.code);
     }
-    try {
-      await BusinessMember.create({
-        business_id: business._id,
-        user_id: person.id,
-        role: "owner",
-        status: "active",
-        joined_at: new Date(),
-      });
-    } catch (err) {
-      await Business.deleteOne({ _id: business._id });
-      throw err;
-    }
-    // Their first business becomes the one business routes act for by default.
-    await User.updateOne({ _id: person.id, active_business_id: null }, { $set: { active_business_id: business._id } });
+    const business = created.business;
 
     const doc = business.toObject();
     return mobileOk(

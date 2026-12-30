@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
 
     const reviews = await Review.find({
       business_id: { $in: businessIds },
+      hidden: { $ne: true },
     })
       .sort({ createdAt: -1 })
       .lean();

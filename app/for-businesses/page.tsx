@@ -80,7 +80,7 @@ const FAQS = [
   },
   {
     q: "How do I get started?",
-    a: "Create a business account, add your business details and what you offer, and you can start taking bookings and selling tickets.",
+    a: "Create a free WHA account, then add your business from it: its details, opening hours and photos. We review each new business, and once it is approved you can take bookings and sell tickets. The free plan includes up to two businesses per account.",
   },
 ];
 
@@ -130,7 +130,7 @@ export default function ForBusinessesPage() {
             <Link
               href="/auth/business/signup"
               className="s26-lift inline-flex h-14 items-center gap-2.5 rounded-full bg-white px-7 font-bold text-wha-navy hover:text-wha-navy">
-              Create a business account <ArrowRight />
+              List your business <ArrowRight />
             </Link>
             <a
               href="#pricing"

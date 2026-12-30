@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { connectToDb } from "@/lib/db";
 import FeedCollection from "@/server/models/FeedCollection.model";
 import { checkCollection, collectionView, invalidResponse, requireSuperAdmin } from "@/server/lib/feedAdmin";
+import { recordAudit } from "@/server/lib/audit";
+import { actorForId } from "@/server/lib/auditActor";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -25,6 +27,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const updated = await FeedCollection.findByIdAndUpdate(id, { $set: checked.value }, { returnDocument: "after", runValidators: true }).lean<any>();
     if (!updated) return notFound();
+    await recordAudit(await actorForId(auth.userId), {
+      area: "content",
+      action: "collection.update",
+      target: { type: "collection", id, label: updated.title ?? null },
+      summary: `Changed the collection ${updated.title || updated.key}`,
+      details: { changed: Object.keys(checked.value), active: !!updated.active },
+    });
     return NextResponse.json({ data: collectionView(updated), message: "Collection updated" });
   } catch (err: any) {
     if (err?.code === 11000) return invalidResponse({ field: "key", message: "A collection with this key already exists" }, 409);
@@ -40,5 +49,12 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   await connectToDb();
   const gone = await FeedCollection.findByIdAndDelete(id).lean();
   if (!gone) return notFound();
+  await recordAudit(await actorForId(auth.userId), {
+    area: "content",
+    action: "collection.delete",
+    target: { type: "collection", id, label: (gone as any).title ?? null },
+    summary: `Removed the collection ${(gone as any).title || (gone as any).key || ""}`.trim(),
+    details: { key: (gone as any).key ?? null },
+  });
   return NextResponse.json({ data: { id }, message: "Collection removed" });
 }
