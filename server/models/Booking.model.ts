@@ -89,7 +89,7 @@ const booking_schema = new mongoose.Schema(
     // Bookings a business adds itself (walk-ins, phone bookings). A client
     // without a WHA account is kept here; user_id is then a fresh id that
     // matches no account.
-    source: { type: String, enum: ["online", "walk_in", "phone"], default: undefined },
+    source: { type: String, enum: ["online", "walk_in", "phone", "embed"], default: undefined },
     client: {
       type: new mongoose.Schema(
         { name: { type: String, maxlength: 80 }, phone: { type: String, maxlength: 30 }, email: { type: String, maxlength: 120 } },

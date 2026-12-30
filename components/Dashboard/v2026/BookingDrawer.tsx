@@ -199,7 +199,7 @@ function BookingDrawerInner({
       pill={<Pill tone={tone}>{label}</Pill>}
       subs={[
         `${dayLabel(b.date)} · ${b.time_text} · ${b.len_text}${b.team_member ? ` · with ${b.team_member.name}` : ""}`,
-        `${b.customer.name} · ${b.source === "online" ? "Booked on WHA" : b.source === "walk_in" ? "Walk-in" : b.source === "phone" ? "Phone booking" : b.source} · ${b.ref}`,
+        `${b.customer.name} · ${b.source === "online" ? "Booked on WHA" : b.source === "walk_in" ? "Walk-in" : b.source === "phone" ? "Phone booking" : b.source === "embed" ? "Booked on your website" : b.source} · ${b.ref}`,
       ]}
       footer={footer}>
       {banner ? <Notice tone={banner.tone}>{banner.text}</Notice> : null}

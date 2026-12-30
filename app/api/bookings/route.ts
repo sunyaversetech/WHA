@@ -132,6 +132,8 @@ export async function POST(request: Request) {
       ).session(db_session);
       if (!service) throw new Error("SERVICE_NOT_FOUND");
       if (!service.is_active) throw new Error("SERVICE_UNAVAILABLE");
+      // The website widget books its own business only.
+      if (caller.embed && String(service.business_id) !== caller.embed.business_id) throw new Error("SERVICE_NOT_FOUND");
 
       // Length, price and team member (shared with the app's checkout).
       const { requested_quantity, duration, total_price, employee_id, end_date } = await priceBooking(
@@ -279,6 +281,17 @@ export async function POST(request: Request) {
               ? { payment_intent_id: payment.checkout.payment_intent_id, payment: payment.payment }
               : {}),
             idempotency_key: validated_data.idempotency_key ?? null,
+            // Booked through the widget on the business's own website. The
+            // domain is kept only when it is on the business's list.
+            ...(caller.embed
+              ? {
+                  source: "embed",
+                  metadata: {
+                    booking_source: "embed",
+                    ...(caller.embed.domain ? { embed_domain: caller.embed.domain } : {}),
+                  },
+                }
+              : {}),
           },
         ],
         { session: db_session },
