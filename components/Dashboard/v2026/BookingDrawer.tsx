@@ -185,6 +185,9 @@ function BookingDrawerInner({
   })();
 
   const paid = b.payment.paid_in_app > 0;
+  // A website booking paid online has no app payment, so nothing is due on it.
+  const canCollect =
+    ["confirmed", "rescheduled", "arrived", "completed"].includes(b.status) && b.payment.due_at_venue > 0 && (paid || !b.paid_in_app);
 
   return (
     <Drawer
@@ -230,7 +233,7 @@ function BookingDrawerInner({
         items={[
           { k: "Price", v: money(b.price) },
           { k: "Length", v: b.len_text },
-          { k: "Payment", v: paid ? "Paid online" : "Pay in store" },
+          { k: "Payment", v: b.payment.paid_at_register ? "Paid in store" : paid || b.paid_in_app ? (b.payment.due_at_venue > 0 && paid ? "Part paid online" : "Paid online") : "Pay in store" },
           { k: "Visits", v: client ? client.visits : "…" },
         ]}
       />
@@ -281,6 +284,7 @@ function BookingDrawerInner({
           {b.status === "arrived" ? (
             <ToolButton main="Mark as no-show" sub="Checked in by mistake" onClick={() => run("no-show", "Marked as no-show.", undefined, "amber")} />
           ) : null}
+          {canCollect ? <ToolLink main="Take payment" sub={`${money(b.payment.due_at_venue)} to pay in store`} href={`/dashboard/pos?booking=${b.id}`} /> : null}
           <ToolLink main="Open in calendar" sub="See the day around this booking" href="/dashboard/calendar" />
         </div>
       ) : null}

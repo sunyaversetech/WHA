@@ -16,6 +16,7 @@ import {
   List,
   Settings,
   Star,
+  Store,
   Users,
   UserRound,
   Wallet,
@@ -45,6 +46,7 @@ export const BIZ_NAV: NavItem[] = [
     icon: List,
     also: ["/dashboard/reservations", "/dashboard/todayreservations"],
   },
+  { key: "pos", label: "Register", href: "/dashboard/pos", icon: Store },
   { key: "clients", label: "Clients", href: "/dashboard/clients", icon: UserRound },
   {
     key: "catalog",

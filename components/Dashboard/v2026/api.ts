@@ -47,7 +47,7 @@ async function call<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 /** Mobile-envelope routes answer { data, error, meta }. */
-const mobile = async <T>(url: string, init?: RequestInit) =>
+export const mobile = async <T>(url: string, init?: RequestInit) =>
   (await call<{ data: T }>(url, init)).data;
 
 /** The business this website session acts for, or null for a personal session. */
@@ -56,7 +56,7 @@ export function useBizId(): string | null {
   return session?.user?.category === "business" ? session.user.id : null;
 }
 
-const base = (id: string) => `/api/mobile/v1/businesses/${id}`;
+export const base = (id: string) => `/api/mobile/v1/businesses/${id}`;
 
 // ---------------------------------------------------------------- types
 
@@ -83,6 +83,7 @@ export type BizBooking = {
     status: string;
     paid_in_app: number;
     due_at_venue: number;
+    paid_at_register: boolean;
     refunded: number;
     deal: { code: string; discount: number } | null;
   };
