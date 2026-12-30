@@ -11,7 +11,7 @@ import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { CalendarDays, Ticket as TicketIcon } from "lucide-react";
+import { CalendarDays, CalendarSync, Ticket as TicketIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { AccountPageTitle } from "./AccountShell";
 import RescheduleDialog from "./RescheduleDialog";
+import ConnectCalendar from "@/components/Calendar/ConnectCalendar";
 import { accountKeys } from "./account-api";
 import {
   ACTIVE_BOOKING_STATUSES,
@@ -332,6 +333,7 @@ export default function AccountBookings({
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [manage, setManage] = useState<BookingRecord | null>(null);
   const [reschedule, setReschedule] = useState<BookingRecord | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
   // "now" is fixed per render pass of the list so filtering is stable.
   const [now] = useState(() => Date.now());
 
@@ -379,33 +381,52 @@ export default function AccountBookings({
         </AccountPageTitle>
       )}
 
-      <div role="radiogroup" aria-label="Show" className="flex gap-2">
-        {(["upcoming", "past"] as const).map((t) => {
-          const on = tab === t;
-          const count = t === "upcoming" ? upcoming.length : past.length;
-          return (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => setTab(t)}
-              className={cn(
-                "h-9 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wha-blue focus-visible:ring-offset-2",
-                on
-                  ? "border-wha-navy bg-wha-navy text-white"
-                  : "border-wha-line bg-white text-wha-navy hover:border-wha-navy",
-              )}>
-              {t === "upcoming" ? "Upcoming" : "Past"}
-              {!loading && (
-                <span className={cn("ml-1.5 font-normal", on ? "text-white/70" : "text-wha-muted")}>
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="Show" className="flex flex-1 gap-2">
+          {(["upcoming", "past"] as const).map((t) => {
+            const on = tab === t;
+            const count = t === "upcoming" ? upcoming.length : past.length;
+            return (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setTab(t)}
+                className={cn(
+                  "h-9 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wha-blue focus-visible:ring-offset-2",
+                  on
+                    ? "border-wha-navy bg-wha-navy text-white"
+                    : "border-wha-line bg-white text-wha-navy hover:border-wha-navy",
+                )}>
+                {t === "upcoming" ? "Upcoming" : "Past"}
+                {!loading && (
+                  <span className={cn("ml-1.5 font-normal", on ? "text-white/70" : "text-wha-muted")}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => setConnectOpen(true)}
+          disabled={sessionStatus !== "authenticated"}
+          className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-wha-line bg-white px-3.5 text-sm font-semibold text-wha-navy transition-colors hover:border-wha-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wha-blue focus-visible:ring-offset-2 disabled:opacity-50">
+          <CalendarSync size={16} aria-hidden="true" />
+          Add to my calendar
+        </button>
       </div>
+
+      {connectOpen && (
+        <ConnectCalendar
+          endpoint="/api/mobile/v1/me/calendar-feed"
+          what="Your bookings and event tickets"
+          privacy="Anyone who has it can see where and when you have bookings."
+          onClose={() => setConnectOpen(false)}
+        />
+      )}
 
       {(bookingsFailed || ticketsFailed) && (
         <div

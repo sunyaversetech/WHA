@@ -11,7 +11,7 @@ export const useGetCalendarBookings = (
     queryKey: ["calendarBookings", startDate ?? "", endDate ?? "", timezone],
     queryFn: () =>
       Get({
-        url: `/api/calendar/bookings?start_date=${startDate}&end_date=${endDate ?? startDate}&timezone=${encodeURIComponent(timezone)}`,
+        url: `/api/calendar/bookings?start_date=${startDate}&end_date=${endDate ?? startDate}&timezone=${encodeURIComponent(timezone)}&limit=1000`,
       }),
     enabled: !!startDate,
     staleTime: 30_000,
