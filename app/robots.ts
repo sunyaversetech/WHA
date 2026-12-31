@@ -21,6 +21,11 @@ const PRIVATE_PATHS = [
   "/v2.0",
 ];
 
+// Google Calendar obeys robots.txt when someone adds a calendar by URL, so
+// their private calendar address has to be allowed. It can't be found without
+// its secret token, and is served with noindex.
+const CALENDAR_FEEDS = "/api/calendar/feed/";
+
 // AI/answer-engine crawlers don't build a search index that a noindex tag
 // would keep a page out of — they just fetch. So for them the sign-in and
 // account-recovery flows can simply be blocked as well.
@@ -68,9 +73,9 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       // A crawler that matches a named group ignores the "*" group
       // entirely, so every group repeats its own disallow list.
-      { userAgent: SEARCH_CRAWLERS, allow: "/", disallow: PRIVATE_PATHS },
+      { userAgent: SEARCH_CRAWLERS, allow: ["/", CALENDAR_FEEDS], disallow: PRIVATE_PATHS },
       { userAgent: AI_AND_ANSWER_CRAWLERS, allow: "/", disallow: AI_PRIVATE_PATHS },
-      { userAgent: "*", allow: "/", disallow: PRIVATE_PATHS },
+      { userAgent: "*", allow: ["/", CALENDAR_FEEDS], disallow: PRIVATE_PATHS },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
   };
