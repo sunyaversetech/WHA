@@ -113,3 +113,6 @@ To add a single standard template, add an entry to `BASE` in `templates.ts` with
   - "Numbers" shows only real figures from WHA (rating, reviews, services, team size) plus numbers the business types in.
 - **Text formatting:** in headings and paragraphs, select words and press **B**, **I** or **A** (highlight). These are stored as `**bold**`, `*italic*` and `==highlight==`, and drawn by `components/Site/rich.tsx`. Links can be typed as `[label](https://…)`.
 - **Editing:** undo and redo, a live preview at desktop, tablet and phone widths, and clicking a section in the preview to edit it.
+  - The preview is drawn at the real device width (desktop is at least 1280px) and scaled down to fit, so a small laptop still shows the desktop layout.
+  - **Hide editor** / **Show editor** gives the preview the full width. Clicking a section brings the editor back.
+  - **Full screen** shows the preview over the whole window, unsaved changes included, with working menu links. **Close** or Escape returns to the editor. The same frame is used throughout, so nothing reloads.

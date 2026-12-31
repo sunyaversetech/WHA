@@ -132,6 +132,7 @@ export function Avatar({ name, image, square, size = 36 }: { name?: string | nul
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "outline" | "ghost" | "danger";
   size?: "md" | "sm";
+  ref?: React.Ref<HTMLButtonElement>;
 };
 
 export const btnClass = (variant: BtnProps["variant"] = "outline", size: BtnProps["size"] = "md") =>
