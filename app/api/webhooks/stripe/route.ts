@@ -10,6 +10,8 @@ import User from "@/server/models/Auth.model";
 import { finalizeEventTicketPurchase } from "@/server/lib/eventTicketFinalize";
 import { webhookSecrets } from "@/server/lib/stripeClient";
 import { handleBusinessStripeEvent, isBusinessStripeEvent } from "@/server/lib/businessStripe";
+import { readerPaymentSucceeded } from "@/server/lib/posCard";
+import Business from "@/server/models/Business.model";
 import { handleStripeDisputeEvent, isStripeDisputeEvent } from "@/server/lib/disputes";
 
 // Initialize Stripe with your verified version typing
@@ -58,6 +60,19 @@ export async function POST(req: Request) {
     try {
       await connectToDb();
       await handleStripeDisputeEvent(event);
+    } catch (err: any) {
+      console.error(`Webhook ${event.type} ${event.id} failed:`, err);
+      return NextResponse.json({ error: "Could not process event" }, { status: 500 });
+    }
+    return NextResponse.json({ received: true }, { status: 200 });
+  }
+
+  // A card reader payment at a business's register (server/lib/posCard.ts), on
+  // the business's own Stripe account. Usually recorded by the register first.
+  if (event.type === "payment_intent.succeeded" && event.account && (event.data.object as Stripe.PaymentIntent).metadata?.pos_payment_id) {
+    try {
+      await connectToDb();
+      await readerPaymentSucceeded(event.data.object as Stripe.PaymentIntent, (id) => Business.findById(id).lean());
     } catch (err: any) {
       console.error(`Webhook ${event.type} ${event.id} failed:`, err);
       return NextResponse.json({ error: "Could not process event" }, { status: 500 });

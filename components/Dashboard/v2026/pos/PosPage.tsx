@@ -7,11 +7,12 @@ import { useSearchParams } from "next/navigation";
 import { Btn, Notice, PageHeader, Tabs } from "../ui";
 import { usePosBizId, usePosBooking, usePosCatalog, usePosShifts } from "./api";
 import { Products } from "./Products";
+import { Readers } from "./Readers";
 import { Register } from "./Register";
 import { Sales } from "./Sales";
 import { Shift } from "./Shift";
 
-type Tab = "register" | "shift" | "sales" | "products";
+type Tab = "register" | "shift" | "sales" | "products" | "readers";
 
 /** `selling`: the staff register, which leaves products and GST to the dashboard. */
 export default function PosPage({ selling = false }: { selling?: boolean }) {
@@ -35,7 +36,7 @@ export default function PosPage({ selling = false }: { selling?: boolean }) {
           { value: "register", label: "Sell" },
           { value: "shift", label: "Shift" },
           { value: "sales", label: "Sales" },
-          ...(canManage && !selling ? [{ value: "products" as const, label: "Products & GST" }] : []),
+          ...(canManage && !selling ? [{ value: "products" as const, label: "Products & GST" }, { value: "readers" as const, label: "Card readers" }] : []),
         ]}
       />
       {catalog.isError && !catalog.data ? <Notice tone="red">We couldn’t open the register. {catalog.error.message}</Notice> : null}
@@ -62,6 +63,7 @@ export default function PosPage({ selling = false }: { selling?: boolean }) {
             <Sales key={bizId} canManage={canManage} active={tab === "sales"} />
           </div>
           {tab === "shift" ? <Shift key={bizId} canManage={canManage} /> : null}
+          {tab === "readers" && canManage && !selling ? <Readers /> : null}
           {tab === "products" && canManage && !selling ? <Products catalog={catalog.data} /> : null}
         </>
       ) : !catalog.isError ? (

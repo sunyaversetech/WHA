@@ -7,9 +7,10 @@ import { parseMoney, posTotals, type PosDiscount } from "@/lib/pos/totals";
 import { cn } from "@/lib/utils";
 import { dayLabel } from "../format";
 import { Btn, ChipChoice, Drawer, Notice, SearchBox, Section, Tabs } from "../ui";
-import { type PosBooking, type PosCatalog, type SaleLine, usePosBookings } from "./api";
+import { type PosBooking, type PosCatalog, type CardPayment, type PosOrderView, type SaleLine, useOpenCardPayments, usePosBookings } from "./api";
 import { cash, Check, Field, MoneyField, Row, stockNote } from "./parts";
-import { PayDrawer } from "./PayDrawer";
+import { CardPaymentDrawer } from "./CardPayment";
+import { PayDrawer, SoldDrawer } from "./PayDrawer";
 
 type CartLine =
   | { key: string; kind: "service" | "product"; id: string; quantity: number; /** Entered by the seller, for services without a set price. */ price?: number }
@@ -32,6 +33,11 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
   const [saleKey, setSaleKey] = useState(() => uuid());
   const [dialog, setDialog] = useState<null | "custom" | "discount" | "pay" | Service>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A card payment from before this register was opened or reloaded.
+  const leftOpen = useOpenCardPayments().data ?? [];
+  const [resumed, setResumed] = useState<CardPayment | PosOrderView | null>(null);
+  const onResumedPaid = useCallback((o: PosOrderView) => setResumed(o), []);
+  const endResumed = useCallback(() => setResumed(null), []);
   const close = useCallback(() => setDialog(null), []);
   const saleRef = useRef<HTMLDivElement>(null);
 
@@ -105,6 +111,20 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-4">
+        {dialog === null && !resumed
+          ? leftOpen.map((p) => (
+              <Notice
+                key={p.id}
+                tone="amber"
+                action={
+                  <Btn size="sm" onClick={() => setResumed(p)}>
+                    Open it
+                  </Btn>
+                }>
+                A {cash(p.amount_cents)} card payment is still open on {p.reader_label}.
+              </Notice>
+            ))
+          : null}
         <div className="flex flex-wrap items-center gap-3">
           <SearchBox label="Search items and bookings" value={q} onChange={setQ} />
           <Btn onClick={() => setDialog("custom")}>
@@ -230,6 +250,13 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
       </Section>
       </div>
 
+      {resumed ? (
+        "reader_label" in resumed ? (
+          <CardPaymentDrawer key={resumed.id} first={resumed} onPaid={onResumedPaid} onCancelled={endResumed} />
+        ) : (
+          <SoldDrawer order={resumed} onClose={endResumed} />
+        )
+      ) : null}
       {dialog === "custom" ? (
         <PriceDrawer
           title="Custom amount"

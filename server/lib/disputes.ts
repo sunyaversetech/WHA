@@ -379,6 +379,8 @@ export async function handleStripeDisputeEvent(event: Stripe.Event): Promise<voi
     // Match the payment to a booking or a ticket order.
     const booking: any = pi ? await Booking.findOne({ payment_intent_id: pi }).select("_id user_id business_id").lean() : null;
     const order: any = !booking && pi ? await EventTicketPurchase.findOne({ paymentIntentId: pi }).select("_id user business").lean() : null;
+    // Card reader payments are on the business's own Stripe account, which the event names.
+    const register: any = !booking && !order && event.account ? await Business.findOne({ "payouts.stripe_account_id": event.account }).select("_id").lean() : null;
     // A booking a business added by hand has a user_id that matches no account.
     const customerId = booking?.user_id ?? order?.user ?? null;
     const customer: any = customerId ? await User.findById(customerId).select("_id").lean() : null;
@@ -387,7 +389,7 @@ export async function handleStripeDisputeEvent(event: Stripe.Event): Promise<voi
         kind: "chargeback",
         status: "open",
         customer_id: customer?._id ?? null,
-        business_id: booking ? String(booking.business_id) : order ? String(order.business) : null,
+        business_id: booking ? String(booking.business_id) : order ? String(order.business) : register ? String(register._id) : null,
         subject_type: booking ? "booking" : order ? "ticket" : null,
         subject_id: booking ? String(booking._id) : order ? String(order._id) : null,
         amount,
@@ -403,7 +405,7 @@ export async function handleStripeDisputeEvent(event: Stripe.Event): Promise<voi
           {
             from: "system",
             to: "internal",
-            text: booking || order ? "The customer’s bank opened a chargeback for this payment." : "A bank opened a chargeback for a payment that doesn’t match a booking or ticket order.",
+            text: booking || order ? "The customer’s bank opened a chargeback for this payment." : register ? "A bank opened a chargeback for a payment on this business’s own Stripe account, such as a card reader sale. The business answers it in its Stripe dashboard." : "A bank opened a chargeback for a payment that doesn’t match a booking or ticket order.",
             at: new Date(),
           },
         ],

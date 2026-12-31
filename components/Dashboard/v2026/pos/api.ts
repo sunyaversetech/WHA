@@ -3,12 +3,15 @@
 import { createContext, useContext } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PosBooking, PosCatalog, PosDay, PosOrderView, PosProductItem } from "@/server/lib/pos";
+import type { CardPaymentView as CardPayment } from "@/server/lib/posCard";
+import type { PosReaderItem, PosReaders } from "@/server/lib/posReaders";
+import type { PosMethod } from "@/server/models/PosOrder.model";
 import type { PosShifts, PosShiftView } from "@/server/lib/posShifts";
 import type { StockMove } from "@/server/lib/posStock";
 import type { PosDiscount } from "@/lib/pos/totals";
 import { base, mobile, useBizId } from "../api";
 
-export type { PosBooking, PosCatalog, PosDay, PosOrderView, PosProductItem, PosShifts, PosShiftView, StockMove };
+export type { CardPayment, PosMethod, PosReaderItem, PosReaders, PosBooking, PosCatalog, PosDay, PosOrderView, PosProductItem, PosShifts, PosShiftView, StockMove };
 
 /** The business on the staff register (/pos/:id), where the session is a person's own rather than the business's. */
 export const PosBizContext = createContext<string | null>(null);
@@ -69,7 +72,7 @@ export function usePosDay(date: string | null, enabled: boolean) {
 }
 
 export type SaleLine = { kind: "service" | "product" | "custom" | "booking"; id?: string; name?: string; unit_cents?: number; quantity: number; gst_free?: boolean };
-export type SalePayment = { method: "cash"; tendered_cents: number } | { method: "external_card"; amount_cents: number; reference?: string };
+export type SalePayment = { method: "cash"; tendered_cents: number } | { method: "external_card"; amount_cents: number; reference?: string } | { method: "reader_card"; amount_cents: number };
 export type SaleInput = {
   idempotency_key: string;
   lines: SaleLine[];
@@ -83,7 +86,7 @@ export type SaleInput = {
 function useMoneyMoved() {
   const qc = useQueryClient();
   return () => {
-    for (const key of [[KEY, "day"], [KEY, "bookings"], [KEY, "shifts"], [KEY, "catalog"], [KEY, "stock"], ["biz2026", "bookings"], ["biz2026", "booking"]]) qc.invalidateQueries({ queryKey: key });
+    for (const key of [[KEY, "card-open"], [KEY, "day"], [KEY, "bookings"], [KEY, "shifts"], [KEY, "catalog"], [KEY, "stock"], ["biz2026", "bookings"], ["biz2026", "booking"]]) qc.invalidateQueries({ queryKey: key });
   };
 }
 
@@ -101,7 +104,7 @@ export function useCreateSale() {
 export function useRefund(orderId: string) {
   const id = usePosBizId();
   return useMutation({
-    mutationFn: (body: { key: string; amount_cents: number; method: "cash" | "external_card"; reason?: string; restock?: { product_id: string; quantity: number }[] }) =>
+    mutationFn: (body: { key: string; amount_cents: number; method: PosMethod; reason?: string; restock?: { product_id: string; quantity: number }[] }) =>
       mobile<{ order: PosOrderView }>(url(id!, `orders/${orderId}/refund`), send("POST", body)).then((d) => d.order),
     onSuccess: useMoneyMoved(),
   });
@@ -191,3 +194,92 @@ export const useMoveCash = (shiftId: string) =>
   useShiftMutation<{ key: string; type: "in" | "out"; amount_cents: number; reason: string }>(() => `shifts/${shiftId}/cash`, (b) => b);
 export const useCloseShift = (shiftId: string) =>
   useShiftMutation<{ counted_cents: number; note?: string }>(() => `shifts/${shiftId}/close`, (b) => b);
+
+// ---------------------------------------------------------------- card readers
+
+export function useReaders() {
+  const id = usePosBizId();
+  return useQuery({
+    queryKey: [KEY, "readers", id],
+    queryFn: () => mobile<PosReaders>(url(id!, "readers")),
+    enabled: !!id,
+    staleTime: 30_000,
+  });
+}
+
+export function useAddReader() {
+  const id = usePosBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { registration_code: string; label: string; address?: { line1: string; city: string; state: string; postal_code: string } }) => mobile(url(id!, "readers"), send("POST", body)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "readers"] }),
+  });
+}
+
+export function useRemoveReader() {
+  const id = usePosBizId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (readerId: string) => mobile(url(id!, `readers/${readerId}`), send("DELETE")),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, "readers"] }),
+  });
+}
+
+/** Payments left open when a register was closed. Asking also records any that were paid. */
+export function useOpenCardPayments() {
+  const id = usePosBizId();
+  return useQuery({
+    queryKey: [KEY, "card-open", id],
+    queryFn: () => mobile<{ items: CardPayment[] }>(url(id!, "card-payments")).then((d) => d.items),
+    enabled: !!id,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useStartCardPayment() {
+  const id = usePosBizId();
+  return useMutation({
+    mutationFn: (body: { reader_id: string; sale: SaleInput }) => mobile<{ payment: CardPayment }>(url(id!, "card-payments"), send("POST", body)).then((d) => d.payment),
+    onError: useMoneyMoved(),
+  });
+}
+
+const cardKey = (id: string | null, paymentId: string) => [KEY, "card", id, paymentId];
+
+/** Watch a payment every 2 seconds until it's settled. */
+export function useCardPayment(first: CardPayment) {
+  const id = usePosBizId();
+  const moved = useMoneyMoved();
+  return useQuery({
+    queryKey: cardKey(id, first.id),
+    queryFn: async () => {
+      const { payment } = await mobile<{ payment: CardPayment }>(url(id!, `card-payments/${first.id}`));
+      if (payment.status === "paid" || payment.status === "cancelled") moved();
+      return payment;
+    },
+    initialData: first,
+    enabled: !!id,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.status === "waiting" ? 2000 : false),
+    refetchIntervalInBackground: true,
+  });
+}
+
+export function useCardPaymentAction(paymentId: string) {
+  const id = usePosBizId();
+  const qc = useQueryClient();
+  const moved = useMoneyMoved();
+  return useMutation({
+    mutationFn: async (what: "cancel" | "retry" | "tap" | "decline") => {
+      // A check already on its way would bring back the state from before this.
+      await qc.cancelQueries({ queryKey: cardKey(id, paymentId) });
+      const test = what === "tap" || what === "decline";
+      return (await mobile<{ payment: CardPayment }>(url(id!, `card-payments/${paymentId}/${test ? "test-tap" : what}`), send("POST", test ? { decline: what === "decline" } : {}))).payment;
+    },
+    onSuccess: (payment) => {
+      qc.setQueryData(cardKey(id, paymentId), payment);
+      moved();
+    },
+    onError: () => qc.invalidateQueries({ queryKey: cardKey(id, paymentId) }),
+  });
+}

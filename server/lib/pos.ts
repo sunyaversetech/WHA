@@ -11,6 +11,9 @@ import { bookingRef } from "./bookingTerms";
 import { addDays, dayStart, fmtTime, localDate } from "./feedTime";
 import { bad, fail, isCents, isId, KEY, MAX_STOCK, personName, productItem, text, type PosFail } from "./posCommon";
 import { openShiftId } from "./posShifts";
+import { refundOnCard } from "./posStripe";
+import { READER_MIN_CENTS } from "@/lib/pos/readerFee";
+import PosCardPayment from "@/server/models/PosCardPayment.model";
 import { moveOrderStock } from "./posStock";
 import { cashDue, posTotals, refundGst, roundCash, toCents, type PosDiscount } from "@/lib/pos/totals";
 
@@ -188,16 +191,22 @@ function readDiscount(raw: any): { ok: true; discount: PosDiscount | null } | Po
   return bad("discount", "Enter a discount of up to 100%, or an amount");
 }
 
+type SalePayment = { method: PosMethod; amount_cents: number; tendered_cents: number | null; change_cents: number | null; reference: string | null };
+
 /** Check the payments cover the sale exactly, and work out cash rounding and change. */
-function readPayments(raw: unknown, total: number) {
+function readPayments(raw: unknown, total: number, reader: boolean): { ok: true; payments: SalePayment[]; rounding: number; paid: number } | PosFail {
   const list = raw ?? [];
   if (!Array.isArray(list) || list.length > 10) return bad("payments", "Send up to 10 payments");
-  const cards: { method: PosMethod; amount_cents: number; tendered_cents: null; change_cents: null; reference: string | null }[] = [];
+  const cards: SalePayment[] = [];
   let tendered: number | null = null;
   for (const p of list as any[]) {
     if (p?.method === "external_card") {
       if (!isCents(p.amount_cents, 1e9) || p.amount_cents === 0) return bad("payments", "Enter the amount paid by card");
       cards.push({ method: "external_card", amount_cents: p.amount_cents, tendered_cents: null, change_cents: null, reference: text(p.reference, 40) || null });
+    } else if (p?.method === "reader_card" && reader) {
+      if (cards.some((c) => c.method === "reader_card")) return bad("payments", "Use the card reader once per sale");
+      if (!isCents(p.amount_cents, 1e9) || p.amount_cents < READER_MIN_CENTS) return bad("payments", `Card reader payments start at ${READER_MIN_CENTS} cents`);
+      cards.push({ method: "reader_card", amount_cents: p.amount_cents, tendered_cents: null, change_cents: null, reference: null });
     } else if (p?.method === "cash") {
       if (tendered != null) return bad("payments", "Put all the cash in one payment");
       if (!isCents(p.tendered_cents, 1e9)) return bad("payments", "Enter the cash received");
@@ -208,93 +217,151 @@ function readPayments(raw: unknown, total: number) {
   if (byCard > total) return bad("payments", "The card payments are more than the total");
   if (tendered == null) {
     if (byCard !== total) return fail(400, "UNDERPAID", "The payments don't cover the total", "payments");
-    return { ok: true as const, payments: cards, rounding: 0, paid: byCard };
+    return { ok: true, payments: cards, rounding: 0, paid: byCard };
   }
   const { due, rounding } = cashDue(total, byCard);
   if (tendered < due) return fail(400, "UNDERPAID", "The cash received doesn't cover what's due", "payments");
   const cash = { method: "cash" as PosMethod, amount_cents: due, tendered_cents: tendered, change_cents: tendered - due, reference: null };
-  return { ok: true as const, payments: [...cards, cash], rounding, paid: byCard + due };
+  return { ok: true, payments: [...cards, cash], rounding, paid: byCard + due };
 }
+
+export type PricedSale = {
+  key: string;
+  lines: (Line & { net_cents: number })[];
+  discount: PosDiscount | null;
+  totals: ReturnType<typeof posTotals>;
+  payments: SalePayment[];
+  rounding: number;
+  paid: number;
+  booking: any;
+  customer_name: string | null;
+};
+
+/** The sale's idempotency key, or null when it isn't usable. */
+export const saleKey = (body: any): string | null => (typeof body?.idempotency_key === "string" && KEY.test(body.idempotency_key) ? body.idempotency_key : null);
+
+export const findSale = (businessId: string, key: string) => PosOrder.findOne({ business_id: businessId, idempotency_key: key }).lean<any>();
+
+/** Check a sale and price it from our own records. `reader`: whether part of it may be paid on a card reader. */
+export async function priceSale(business: any, role: MemberRole, body: any, reader: boolean): Promise<{ ok: true; sale: PricedSale } | PosFail> {
+  const key = saleKey(body);
+  if (!key) return bad("idempotency_key", "idempotency_key is required");
+  const read = await readLines(String(business._id), body.lines);
+  if (!read.ok) return read;
+  const disc = readDiscount(body.discount);
+  if (!disc.ok) return disc;
+  if (disc.discount && !canManagePos(role)) return fail(403, "ROLE_NOT_ALLOWED", "Only an owner or admin can give a discount", "discount");
+  const totals = posTotals(read.lines, disc.discount, !!business.gst_registered);
+  if (body.total_cents !== totals.total_cents) return fail(409, "PRICE_CHANGED", "A price has changed since you started. Check the new total and try again.", "total_cents");
+  const pay = readPayments(body.payments, totals.total_cents, reader);
+  if (!pay.ok) return pay;
+  return {
+    ok: true,
+    sale: {
+      key,
+      lines: read.lines.map((l, i) => ({ ...l, net_cents: totals.net_cents[i] })),
+      discount: disc.discount,
+      totals,
+      payments: pay.payments,
+      rounding: pay.rounding,
+      paid: pay.paid,
+      booking: read.booking,
+      customer_name: text(body.customer_name, 80) || null,
+    },
+  };
+}
+
+/** Hold the sale's booking for one order: only one can settle it, and only while it is as we priced it. */
+export async function claimBooking(businessId: string, booking: any, orderId: mongoose.Types.ObjectId): Promise<boolean> {
+  if (!booking) return true;
+  const claimed = await Booking.updateOne(
+    { _id: booking._id, business_id: businessId, status: booking.status, payment_status: booking.payment_status, total_price: booking.total_price, pos_order_id: null },
+    { $set: { pos_order_id: orderId } },
+  );
+  return !!claimed.modifiedCount;
+}
+export const releaseBooking = async (bookingId: unknown, orderId: unknown) => {
+  if (bookingId) await Booking.updateOne({ _id: bookingId, pos_order_id: orderId }, { $unset: { pos_order_id: "" } });
+};
+export const bookingChanged = fail(409, "BOOKING_CHANGED", "This booking has just changed or been paid. Refresh and check it.", "lines");
+
+/** Everything about the order except its number and shift, which it gets when it is recorded. */
+export const orderFields = (business: any, person: AuthUser, orderId: mongoose.Types.ObjectId, s: PricedSale) => ({
+  _id: orderId,
+  business_id: String(business._id),
+  idempotency_key: s.key,
+  lines: s.lines,
+  ...(s.discount ? { discount: s.discount } : {}),
+  subtotal_cents: s.totals.subtotal_cents,
+  discount_cents: s.totals.discount_cents,
+  total_cents: s.totals.total_cents,
+  rounding_cents: s.rounding,
+  paid_cents: s.paid,
+  gst_cents: s.totals.gst_cents,
+  payments: s.payments,
+  booking_id: s.booking?._id ?? null,
+  customer_name: s.customer_name,
+  sold_by_id: person.id,
+  sold_by_name: personName(person),
+  seller: {
+    name: business.business_name,
+    abn: business.abn_number ?? "",
+    address: business.location ?? "",
+    phone: business.phone_number ?? "",
+    gst_registered: !!business.gst_registered,
+  },
+});
+
+/** Record the order. Throws a duplicate-key error (11000) when it or its key is already recorded. */
+export async function insertOrder(fields: any): Promise<any> {
+  // The unique indexes are what stop double sales: make sure they exist.
+  await PosOrder.init();
+  const order = await PosOrder.create({ ...fields, number: await nextCount(`pos_order:${fields.business_id}`), shift_id: await openShiftId(fields.business_id) });
+  return order.toObject();
+}
+
+/** Take what an order sold out of stock. Once per order, however often it is called. */
+export const takeStock = (o: any) =>
+  moveOrderStock(o.business_id, "sale", `sale:${o._id}`, o._id, soldProducts(o.lines), { id: String(o.sold_by_id), name: o.sold_by_name } as AuthUser);
 
 /**
  * Record a sale: { idempotency_key, lines, discount?, payments, total_cents,
  * customer_name? }. `total_cents` is what the screen showed; if our prices
  * give another total the sale is refused, so nobody is charged a surprise.
+ * Sales with a card reader payment start in posCard.ts instead.
  */
 export async function createSale(business: any, role: MemberRole, person: AuthUser, body: any): Promise<{ ok: true; order: any; created: boolean } | PosFail> {
   if (!body || typeof body !== "object") return bad("body", "Send a JSON body");
-  const key = body.idempotency_key;
-  if (typeof key !== "string" || !KEY.test(key)) return bad("idempotency_key", "idempotency_key is required");
+  const key = saleKey(body);
+  if (!key) return bad("idempotency_key", "idempotency_key is required");
   const businessId = String(business._id);
-  // The unique indexes are what stop double sales: make sure they exist.
-  await PosOrder.init();
-  const again = () => PosOrder.findOne({ business_id: businessId, idempotency_key: key }).lean<any>();
-  const existing = await again();
+  const existing = await findSale(businessId, key);
   if (existing) return { ok: true, order: existing, created: false };
+  if (await PosCardPayment.exists({ business_id: businessId, sale_key: key, open: true })) {
+    return fail(409, "CARD_PAYMENT_OPEN", "A card payment is still open for this sale. Finish or cancel it first.");
+  }
 
-  const read = await readLines(businessId, body.lines);
-  if (!read.ok) return read;
-  const disc = readDiscount(body.discount);
-  if (!disc.ok) return disc;
-  if (disc.discount && !canManagePos(role)) return fail(403, "ROLE_NOT_ALLOWED", "Only an owner or admin can give a discount", "discount");
-  const t = posTotals(read.lines, disc.discount, !!business.gst_registered);
-  if (body.total_cents !== t.total_cents) return fail(409, "PRICE_CHANGED", "A price has changed since you started. Check the new total and try again.", "total_cents");
-  const pay = readPayments(body.payments, t.total_cents);
-  if (!pay.ok) return pay;
-
+  const priced = await priceSale(business, role, body, false);
+  if (!priced.ok) return priced;
   const orderId = new mongoose.Types.ObjectId();
-  const booking = read.booking;
-  if (booking) {
-    // Only one sale can settle a booking, and only while it is as we priced it.
-    const claimed = await Booking.updateOne(
-      { _id: booking._id, business_id: businessId, status: booking.status, payment_status: booking.payment_status, total_price: booking.total_price, pos_order_id: null },
-      { $set: { pos_order_id: orderId } },
-    );
-    if (!claimed.modifiedCount) {
-      const same = await again();
-      if (same) return { ok: true, order: same, created: false };
-      return fail(409, "BOOKING_CHANGED", "This booking has just changed or been paid. Refresh and check it.", "lines");
-    }
+  const { booking } = priced.sale;
+  if (!(await claimBooking(businessId, booking, orderId))) {
+    const same = await findSale(businessId, key);
+    return same ? { ok: true, order: same, created: false } : bookingChanged;
   }
   let order: any;
   try {
-    order = await PosOrder.create({
-      _id: orderId,
-      business_id: businessId,
-      number: await nextCount(`pos_order:${businessId}`),
-      idempotency_key: key,
-      lines: read.lines.map((l, i) => ({ ...l, net_cents: t.net_cents[i] })),
-      discount: disc.discount ?? undefined,
-      subtotal_cents: t.subtotal_cents,
-      discount_cents: t.discount_cents,
-      total_cents: t.total_cents,
-      rounding_cents: pay.rounding,
-      paid_cents: pay.paid,
-      gst_cents: t.gst_cents,
-      payments: pay.payments,
-      booking_id: booking?._id ?? null,
-      shift_id: await openShiftId(businessId),
-      customer_name: text(body.customer_name, 80) || null,
-      sold_by_id: person.id,
-      sold_by_name: personName(person),
-      seller: {
-        name: business.business_name,
-        abn: business.abn_number ?? "",
-        address: business.location ?? "",
-        phone: business.phone_number ?? "",
-        gst_registered: !!business.gst_registered,
-      },
-    });
+    order = await insertOrder(orderFields(business, person, orderId, priced.sale));
   } catch (err: any) {
-    if (booking) await Booking.updateOne({ _id: booking._id, pos_order_id: orderId }, { $unset: { pos_order_id: "" } });
+    await releaseBooking(booking?._id, orderId);
     if (err?.code === 11000) {
-      const same = await again();
+      const same = await findSale(businessId, key);
       if (same) return { ok: true, order: same, created: false };
     }
     throw err;
   }
-  await moveOrderStock(businessId, "sale", `sale:${orderId}`, orderId, soldProducts(read.lines), person);
-  return { ok: true, order: order.toObject(), created: true };
+  await takeStock(order);
+  return { ok: true, order, created: true };
 }
 
 // ── Refunds ─────────────────────────────────────────────────────────────────
@@ -332,14 +399,17 @@ function readRestock(o: any, raw: unknown): { ok: true; items: Counted[] } | Pos
 export async function refundSale(businessId: string, orderId: string, person: AuthUser, body: any, now = new Date()): Promise<{ ok: true; order: any } | PosFail> {
   if (!body || typeof body !== "object") return bad("body", "Send a JSON body");
   if (typeof body.key !== "string" || !KEY.test(body.key)) return bad("key", "key is required");
-  if (body.method !== "cash" && body.method !== "external_card") return bad("method", "Refund by cash or card");
+  const onReader = body.method === "reader_card";
+  if (body.method !== "cash" && body.method !== "external_card" && !onReader) return bad("method", "Refund by cash or card");
   const amount = body.amount_cents;
   if (!isCents(amount, 1e9) || amount === 0) return bad("amount_cents", "Enter an amount to refund");
   const o = await findOrder(businessId, orderId);
   if (!o) return fail(404, "ORDER_NOT_FOUND", "Sale not found");
-  if (o.refunds.some((r: any) => r.key === body.key)) return { ok: true, order: o };
+  const again = o.refunds.find((r: any) => r.key === body.key);
+  if (again) return again.stripe_status === "pending" ? sendCardRefund(o, body.key) : { ok: true, order: o };
   const left = o.paid_cents - o.refunded_cents;
   if (amount > left) return fail(409, "REFUND_TOO_LARGE", "That's more than is left to refund on this sale.", "amount_cents");
+  if (onReader && amount > readerRefundable(o)) return fail(409, "REFUND_TOO_LARGE", "That's more than was paid on the card reader. Refund the rest another way.", "amount_cents");
   const restock = readRestock(o, body.restock);
   if (!restock.ok) return restock;
   const refunded = o.refunded_cents + amount;
@@ -356,6 +426,7 @@ export async function refundSale(businessId: string, orderId: string, person: Au
           paid_out_cents: body.method === "cash" ? roundCash(amount) : amount,
           gst_cents: refundGst(o.gst_cents, o.paid_cents, o.refunded_cents, amount),
           reason: text(body.reason, 200) || null,
+          ...(onReader ? { stripe_status: "pending" } : {}),
           shift_id: await openShiftId(businessId),
           restocked: restock.items,
           by_id: person.id,
@@ -371,10 +442,55 @@ export async function refundSale(businessId: string, orderId: string, person: Au
     if (fresh?.refunds.some((r: any) => r.key === body.key)) return { ok: true, order: fresh };
     return fail(409, "ORDER_CHANGED", "This sale has just changed. Refresh and try again.");
   }
-  await moveOrderStock(businessId, "refund", `refund:${body.key}`, o._id, restock.items, person);
-  // Fully refunded: the booking can be paid for again.
-  if (full && o.booking_id) await Booking.updateOne({ _id: o.booking_id, pos_order_id: o._id }, { $unset: { pos_order_id: "" } });
+  if (onReader) return sendCardRefund(updated, body.key);
+  await afterRefund(updated, body.key);
   return { ok: true, order: updated };
+}
+
+/** What can still go back to the card through Stripe. */
+function readerRefundable(o: any): number {
+  const sum = (xs: any[]) => xs.filter((x) => x.method === "reader_card").reduce((n, x) => n + x.amount_cents, 0);
+  // Never more than is left on the sale: some may have gone back in cash.
+  return Math.min(sum(o.payments) - sum(o.refunds), o.paid_cents - o.refunded_cents);
+}
+
+/** Once the money has gone back: returned items, and the booking when nothing is left paid. */
+async function afterRefund(o: any, key: string) {
+  const r = o.refunds.find((x: any) => x.key === key);
+  const items = addUp((r.restocked ?? []).map((x: any) => ({ product_id: String(x.product_id), quantity: x.quantity })));
+  await moveOrderStock(o.business_id, "refund", `refund:${key}`, o._id, items, { id: String(r.by_id), name: r.by_name } as AuthUser);
+  if (o.status === "refunded") await releaseBooking(o.booking_id, o._id);
+}
+
+/**
+ * Send a refund, already saved on the sale as pending, to the customer's card.
+ * Refused by Stripe: it comes off the sale again. No clear answer: it stays
+ * pending, and is finished by the next try or by settleOpen (posCard.ts).
+ */
+export async function sendCardRefund(o: any, key: string): Promise<{ ok: true; order: any } | PosFail> {
+  const r = o.refunds.find((x: any) => x.key === key);
+  const paid = o.payments.find((p: any) => p.method === "reader_card")?.stripe;
+  if (!r || !paid) return fail(409, "ORDER_CHANGED", "This sale has just changed. Refresh and try again.");
+  const sent = await refundOnCard(paid.account_id, paid.payment_intent_id, r.amount_cents, key);
+  if (sent.state === "unclear") return fail(502, "REFUND_UNCONFIRMED", "We couldn’t confirm the refund with Stripe. Press the button again; it won’t be refunded twice.");
+  if (sent.state === "done") {
+    await PosOrder.updateOne({ _id: o._id, refunds: { $elemMatch: { key, stripe_status: "pending" } } }, { $set: { "refunds.$.stripe_status": "done", "refunds.$.stripe_refund_id": sent.id } });
+    const done = await PosOrder.findById(o._id).lean<any>();
+    await afterRefund(done, key);
+    return { ok: true, order: done };
+  }
+  for (let i = 0; i < 5; i++) {
+    const now = await PosOrder.findById(o._id).lean<any>();
+    const mine = now.refunds.find((x: any) => x.key === key && x.stripe_status === "pending");
+    if (!mine) break;
+    const left = now.refunded_cents - mine.amount_cents;
+    const undone = await PosOrder.updateOne(
+      { _id: o._id, refunded_cents: now.refunded_cents, refunds: { $elemMatch: { key, stripe_status: "pending" } } },
+      { $set: { refunded_cents: left, status: left ? "partially_refunded" : "paid" }, $pull: { refunds: { key } } },
+    );
+    if (undone.modifiedCount) break;
+  }
+  return fail(502, "REFUND_REFUSED", sent.message);
 }
 
 // ── Views ───────────────────────────────────────────────────────────────────
@@ -409,12 +525,25 @@ export function orderView(o: any, tz: string) {
       tendered_cents: (p.tendered_cents ?? null) as number | null,
       change_cents: (p.change_cents ?? null) as number | null,
       reference: (p.reference ?? null) as string | null,
+      card: p.stripe
+        ? {
+            brand: (p.stripe.brand ?? "") as string,
+            last4: (p.stripe.last4 ?? "") as string,
+            app_name: (p.stripe.app_name ?? null) as string | null,
+            aid: (p.stripe.aid ?? null) as string | null,
+            auth_code: (p.stripe.auth_code ?? null) as string | null,
+          }
+        : null,
     })),
+    /** What can still be refunded to the card through Stripe. */
+    reader_refundable_cents: readerRefundable(o),
     refunds: (o.refunds as any[]).map((r: any) => ({
       method: r.method as PosMethod,
       amount_cents: r.amount_cents as number,
       paid_out_cents: r.paid_out_cents as number,
       gst_cents: r.gst_cents as number,
+      /** Stripe hasn't confirmed it yet. */
+      pending: r.stripe_status === "pending",
       reason: (r.reason ?? null) as string | null,
       by_name: (r.by_name ?? null) as string | null,
       date: localDate(new Date(r.at), tz),
@@ -460,7 +589,10 @@ export async function posDay(business: any, date: string | null, now = new Date(
       refunded_cents: sum(refunds, (r) => r.paid_out_cents),
       gst_cents: sum(orders, (o) => o.gst_cents) - sum(refunds, (r) => r.gst_cents),
       cash_cents: by("cash"),
-      card_cents: by("external_card"),
+      card_cents: by("external_card") + by("reader_card"),
+      /** The part of card_cents taken on WHA card readers, and WHA's fee for it. */
+      reader_cents: by("reader_card"),
+      reader_fee_cents: sum(payments, (p) => p.stripe?.fee_cents ?? 0),
     },
     items: orders.map((o) => orderView(o, tz)),
   };

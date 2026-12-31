@@ -8,7 +8,8 @@ import mongoose, { Schema } from "mongoose";
 // when the sale is made, so a receipt never changes afterwards.
 
 export const POS_LINE_KINDS = ["service", "product", "custom", "booking"] as const;
-export const POS_METHODS = ["cash", "external_card"] as const;
+/** external_card: the business's own terminal, only noted here. reader_card: taken on a WHA card reader (server/lib/posCard.ts). */
+export const POS_METHODS = ["cash", "external_card", "reader_card"] as const;
 export type PosMethod = (typeof POS_METHODS)[number];
 
 const LineSchema = new Schema(
@@ -35,6 +36,11 @@ const PaymentSchema = new Schema(
     change_cents: { type: Number, default: null },
     /** The other terminal's receipt number, if noted. */
     reference: { type: String, default: null, maxlength: 40 },
+    /** reader_card only: the Stripe payment, WHA's fee, and the card details a receipt shows. */
+    stripe: {
+      type: new Schema({ account_id: String, payment_intent_id: String, fee_cents: Number, brand: String, last4: String, app_name: String, aid: String, auth_code: String }, { _id: false }),
+      default: undefined,
+    },
   },
   { _id: false },
 );
@@ -49,6 +55,9 @@ const RefundSchema = new Schema(
     paid_out_cents: { type: Number, required: true, min: 0 },
     gst_cents: { type: Number, default: 0 },
     reason: { type: String, default: null, maxlength: 200 },
+    /** reader_card only: pending until Stripe confirms it (see refundSale). */
+    stripe_status: { type: String, enum: ["pending", "done"], default: undefined },
+    stripe_refund_id: { type: String, default: undefined },
     /** The shift whose drawer it came out of; null when none was open. */
     shift_id: { type: Schema.Types.ObjectId, ref: "PosShift", default: null },
     /** Products put back in stock. */
@@ -104,6 +113,7 @@ PosOrderSchema.index({ business_id: 1, number: 1 }, { unique: true });
 PosOrderSchema.index({ business_id: 1, created_at: -1 });
 PosOrderSchema.index({ business_id: 1, "refunds.at": 1 });
 PosOrderSchema.index({ business_id: 1, shift_id: 1 });
+PosOrderSchema.index({ business_id: 1, "refunds.stripe_status": 1 }, { partialFilterExpression: { "refunds.stripe_status": "pending" } });
 PosOrderSchema.index({ business_id: 1, "refunds.shift_id": 1 });
 
 const PosOrder = mongoose.models.PosOrder || mongoose.model("PosOrder", PosOrderSchema);

@@ -6,7 +6,7 @@ import { parseMoney } from "@/lib/pos/totals";
 import type { Tone } from "../format";
 import { dayLabel } from "../format";
 import { Btn, ChipChoice, Drawer, ModeBox, Notice, Pill, RowSkeleton, StatGrid, StatTile, TableCard, td, th, theadRow, tr } from "../ui";
-import { type PosOrderView, usePosCatalog, usePosDay, useRefund } from "./api";
+import { type PosMethod, type PosOrderView, usePosCatalog, usePosDay, useRefund } from "./api";
 import { cash, Check, Field, METHOD_LABEL, MoneyField } from "./parts";
 import { Receipt } from "./Receipt";
 
@@ -36,7 +36,7 @@ export function Sales({ canManage, active }: { canManage: boolean; active: boole
         <StatTile k="Taken" loading={isLoading} v={cash(s?.taken_cents ?? 0)} sub={`${s?.sales ?? 0} ${s?.sales === 1 ? "sale" : "sales"}`} />
         <StatTile k="Refunded" loading={isLoading} v={cash(s?.refunded_cents ?? 0)} sub="Given back this day" />
         <StatTile k="Cash" loading={isLoading} v={cash(s?.cash_cents ?? 0)} sub="After refunds" />
-        <StatTile k="Card" loading={isLoading} v={cash(s?.card_cents ?? 0)} sub="On your terminal, after refunds" />
+        <StatTile k="Card" loading={isLoading} v={cash(s?.card_cents ?? 0)} sub={s?.reader_fee_cents ? `After refunds. WHA reader fees: ${cash(s.reader_fee_cents)}` : "After refunds"} />
       </StatGrid>
       <TableCard
         label="Sales"
@@ -89,7 +89,7 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
   const refund = useRefund(o.id);
   const [refunding, setRefunding] = useState(false);
   const [refundKey, setRefundKey] = useState(() => uuid());
-  const [method, setMethod] = useState<"cash" | "external_card">(o.payments[0]?.method ?? "cash");
+  const [method, setMethod] = useState<PosMethod>(() => (o.reader_refundable_cents > 0 ? "reader_card" : (o.payments.find((p) => p.method !== "reader_card")?.method ?? "cash")));
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [returned, setReturned] = useState<Record<string, number>>({});
@@ -97,7 +97,8 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
   // Only products whose stock is tracked, and that haven't all come back.
   const returnable = o.products.filter((p) => p.quantity > p.restocked && catalog?.products.some((c) => c.id === p.product_id && c.stock != null));
   const restock = returnable.filter((p) => returned[p.product_id]).map((p) => ({ product_id: p.product_id, quantity: returned[p.product_id] }));
-  const left = o.paid_cents - o.refunded_cents;
+  const onReader = method === "reader_card";
+  const left = onReader ? o.reader_refundable_cents : o.paid_cents - o.refunded_cents;
   const cents = amount.trim() ? parseMoney(amount) : left;
   const problem = cents == null || cents === 0 ? "Enter an amount, like 12.50" : cents > left ? `Up to ${cash(left)} can be refunded` : null;
 
@@ -121,6 +122,7 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
                   {
                     onSuccess: (next) => {
                       onChange(next);
+                      if (!next.reader_refundable_cents) setMethod("cash");
                       setRefunding(false);
                       setRefundKey(uuid());
                       setAmount("");
@@ -130,12 +132,12 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
                   },
                 )
               }>
-              {refund.isPending ? "Saving…" : `Record ${problem ? "" : `${cash(cents!)} `}refund`}
+              {refund.isPending ? "Saving…" : `${onReader ? "Send" : "Record"} ${problem ? "" : `${cash(cents!)} `}refund`}
             </Btn>
           </>
         ) : (
           <>
-            {canManage && left > 0 ? <Btn onClick={() => setRefunding(true)}>Refund</Btn> : null}
+            {canManage && o.paid_cents > o.refunded_cents ? <Btn onClick={() => setRefunding(true)}>Refund</Btn> : null}
             <Btn variant="primary" onClick={onClose}>
               Done
             </Btn>
@@ -144,12 +146,13 @@ function SaleDrawer({ sale: o, canManage, onChange, onClose }: { sale: PosOrderV
       }>
       {refund.isError ? <Notice tone="red">{refund.error.message}</Notice> : null}
       {refunding ? (
-        <ModeBox title="Refund this sale" hint="This records the refund. Hand back the cash, or refund the card on your own terminal, yourself.">
+        <ModeBox title="Refund this sale" hint={onReader ? "Stripe sends this back to the card they paid with. It can take a few days to show. WHA’s fee isn’t returned." : "This records the refund. Hand back the cash, or refund the card on your own terminal, yourself."}>
           <ChipChoice
             label="Refund by"
             value={method}
             onChange={setMethod}
             options={[
+              ...(o.reader_refundable_cents > 0 ? [{ value: "reader_card" as const, label: "Back to their card" }] : []),
               { value: "cash", label: "Cash" },
               { value: "external_card", label: "Card on your terminal" },
             ]}

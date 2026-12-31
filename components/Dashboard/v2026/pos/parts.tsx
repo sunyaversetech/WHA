@@ -7,7 +7,13 @@ import { money } from "../format";
 /** Cents as "A$12.50" (a minus sign for money going out). */
 export const cash = (cents: number) => `${cents < 0 ? "−" : ""}${money(Math.abs(toDollars(cents)), true)}`;
 
-export const METHOD_LABEL: Record<string, string> = { cash: "Cash", external_card: "Card" };
+export const METHOD_LABEL: Record<string, string> = { cash: "Cash", external_card: "Card", reader_card: "Card" };
+
+/** "Visa 4242" for a card paid on a reader. */
+export const cardName = (c: { brand: string; last4: string }) => {
+  const brand = ({ visa: "Visa", mastercard: "Mastercard", amex: "Amex", eftpos_au: "eftpos", jcb: "JCB", unionpay: "UnionPay" } as Record<string, string>)[c.brand] ?? "Card";
+  return c.last4 ? `${brand} ending ${c.last4}` : brand;
+};
 
 export function Field({
   label,

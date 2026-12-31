@@ -17,7 +17,7 @@ export function receiptEmail(o: PosOrderView) {
     ...(o.discount_cents ? [["Discount", aud(-o.discount_cents)] as [string, string]] : []),
     ["Total", aud(o.total_cents), true],
     ...(o.rounding_cents ? [["Cash rounding", aud(o.rounding_cents)] as [string, string]] : []),
-    ...o.payments.map((p): [string, string] => [p.method === "cash" ? "Paid in cash" : "Paid by card", aud(p.amount_cents)]),
+    ...o.payments.map((p): [string, string] => [p.method === "cash" ? "Paid in cash" : p.card?.last4 ? `Paid by card ending ${p.card.last4}${p.card.app_name ? `, ${p.card.app_name}` : ""}${p.card.aid ? `, AID ${p.card.aid}` : ""}` : "Paid by card", aud(p.amount_cents)]),
     ...o.refunds.map((r): [string, string] => [`Refunded ${r.method === "cash" ? "in cash" : "to card"}`, aud(-r.paid_out_cents)]),
     ...(s.gst_registered ? [["GST included", aud(gst)] as [string, string]] : []),
   ];
