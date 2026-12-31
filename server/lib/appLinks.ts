@@ -1,10 +1,16 @@
+import { SITE_URL } from "@/lib/seo";
+
 // Addresses that lead people from email or a Stripe page back into the app.
 // Email clients and Stripe need https links, so links point at a WHA API
 // address that redirects to the app's own scheme.
 
-/** This deployment's public origin (no trailing slash). */
+/**
+ * This deployment's public origin (no trailing slash). In production it is never
+ * empty: without NEXT_PUBLIC_APP_URL, links would have no site in front of them.
+ */
 export function apiOrigin(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/+$/, "");
+  const configured = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim();
+  return (configured || (process.env.NODE_ENV === "production" ? SITE_URL : "")).replace(/\/+$/, "");
 }
 
 /** The mobile app's URL scheme: MOBILE_APP_SCHEME, else "whamobile". */
