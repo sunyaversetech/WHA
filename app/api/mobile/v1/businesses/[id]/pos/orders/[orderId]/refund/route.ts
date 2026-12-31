@@ -7,7 +7,7 @@ import { orderView, refundSale } from "@/server/lib/pos";
 
 type Props = { params: Promise<{ id: string; orderId: string }> };
 
-/** Record a refund (see refundSale). The business hands the money back itself. Owners and admins. */
+/** Record a refund (see refundSale). Reader payments go back to the card; anything else the business hands back itself. Owners and admins. */
 export async function POST(req: NextRequest, { params }: Props) {
   try {
     await connectToDb();

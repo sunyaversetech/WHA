@@ -7,7 +7,13 @@ import { money } from "../format";
 /** Cents as "A$12.50" (a minus sign for money going out). */
 export const cash = (cents: number) => `${cents < 0 ? "−" : ""}${money(Math.abs(toDollars(cents)), true)}`;
 
-export const METHOD_LABEL: Record<string, string> = { cash: "Cash", external_card: "Card" };
+export const METHOD_LABEL: Record<string, string> = { cash: "Cash", external_card: "Card", reader_card: "Card" };
+
+/** "Visa 4242" for a card paid on a reader. */
+export const cardName = (c: { brand: string; last4: string }) => {
+  const brand = ({ visa: "Visa", mastercard: "Mastercard", amex: "Amex", eftpos_au: "eftpos", jcb: "JCB", unionpay: "UnionPay" } as Record<string, string>)[c.brand] ?? "Card";
+  return c.last4 ? `${brand} ending ${c.last4}` : brand;
+};
 
 export function Field({
   label,
@@ -59,3 +65,13 @@ export function Row({ k, v, strong }: { k: React.ReactNode; v: React.ReactNode; 
     </div>
   );
 }
+
+/** How many are on hand, for tiles and tables. */
+export function stockNote(p: { stock: number | null; low_stock_at: number | null }): { text: string; tone: "grey" | "amber" | "red" } | null {
+  if (p.stock == null) return null;
+  if (p.stock <= 0) return { text: p.stock < 0 ? `Out of stock (${p.stock})` : "Out of stock", tone: "red" };
+  return { text: `${p.stock} in stock`, tone: p.low_stock_at != null && p.stock <= p.low_stock_at ? "amber" : "grey" };
+}
+
+/** "12" as 12; null when it isn't a whole number. */
+export const parseCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null);

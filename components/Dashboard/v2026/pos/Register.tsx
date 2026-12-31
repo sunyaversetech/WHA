@@ -4,18 +4,20 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Minus, Plus, X } from "lucide-react";
 import { v4 as uuid } from "uuid";
 import { parseMoney, posTotals, type PosDiscount } from "@/lib/pos/totals";
+import { cn } from "@/lib/utils";
 import { dayLabel } from "../format";
 import { Btn, ChipChoice, Drawer, Notice, SearchBox, Section, Tabs } from "../ui";
-import { type PosBooking, type PosCatalog, type SaleLine, usePosBookings } from "./api";
-import { cash, Check, Field, MoneyField, Row } from "./parts";
-import { PayDrawer } from "./PayDrawer";
+import { type PosBooking, type PosCatalog, type CardPayment, type PosOrderView, type SaleLine, useOpenCardPayments, usePosBookings } from "./api";
+import { cash, Check, Field, MoneyField, Row, stockNote } from "./parts";
+import { CardPaymentDrawer } from "./CardPayment";
+import { PayDrawer, SoldDrawer } from "./PayDrawer";
 
 type CartLine =
   | { key: string; kind: "service" | "product"; id: string; quantity: number; /** Entered by the seller, for services without a set price. */ price?: number }
   | { key: string; kind: "custom"; name: string; price: number; gst_free: boolean; quantity: number }
   | { key: string; kind: "booking"; booking: PosBooking; quantity: 1 };
 
-type Shown = { line: CartLine; name: string; unit_cents: number; gst_free: boolean; gone: boolean };
+type Shown = { stock?: number | null; line: CartLine; name: string; unit_cents: number; gst_free: boolean; gone: boolean };
 type View = "all" | "services" | "products" | "bookings";
 type Service = PosCatalog["services"][number];
 
@@ -31,6 +33,11 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
   const [saleKey, setSaleKey] = useState(() => uuid());
   const [dialog, setDialog] = useState<null | "custom" | "discount" | "pay" | Service>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A card payment from before this register was opened or reloaded.
+  const leftOpen = useOpenCardPayments().data ?? [];
+  const [resumed, setResumed] = useState<CardPayment | PosOrderView | null>(null);
+  const onResumedPaid = useCallback((o: PosOrderView) => setResumed(o), []);
+  const endResumed = useCallback(() => setResumed(null), []);
   const close = useCallback(() => setDialog(null), []);
   const saleRef = useRef<HTMLDivElement>(null);
 
@@ -76,7 +83,7 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
       if (line.kind === "booking") return { line, name: `${line.booking.service_name} · ${line.booking.customer_name}`, unit_cents: line.booking.due_cents, gst_free: false, gone: false };
       if (line.kind === "product") {
         const p = products.get(line.id);
-        return { line, name: p?.name ?? "No longer for sale", unit_cents: p?.price_cents ?? 0, gst_free: !!p?.gst_free, gone: !p };
+        return { line, name: p?.name ?? "No longer for sale", unit_cents: p?.price_cents ?? 0, gst_free: !!p?.gst_free, gone: !p, stock: p?.stock };
       }
       const s = services.get(line.id);
       return { line, name: s?.name ?? "No longer for sale", unit_cents: (s?.open_price ? line.price : s?.price_cents) ?? 0, gst_free: false, gone: !s };
@@ -104,6 +111,20 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-4">
+        {dialog === null && !resumed
+          ? leftOpen.map((p) => (
+              <Notice
+                key={p.id}
+                tone="amber"
+                action={
+                  <Btn size="sm" onClick={() => setResumed(p)}>
+                    Open it
+                  </Btn>
+                }>
+                A {cash(p.amount_cents)} card payment is still open on {p.reader_label}.
+              </Notice>
+            ))
+          : null}
         <div className="flex flex-wrap items-center gap-3">
           <SearchBox label="Search items and bookings" value={q} onChange={setQ} />
           <Btn onClick={() => setDialog("custom")}>
@@ -133,7 +154,7 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
         {products.length ? (
           <Group title="Products">
             {products.map((p) => (
-              <Tile key={p.id} name={p.name} sub={p.category} price={cash(p.price_cents)} onClick={() => addItem("product", p.id)} />
+              <Tile key={p.id} name={p.name} sub={p.category} stock={stockNote(p)} price={cash(p.price_cents)} onClick={() => addItem("product", p.id)} />
             ))}
           </Group>
         ) : null}
@@ -182,7 +203,7 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
         {notice ? <Notice tone="amber">{notice}</Notice> : null}
         {shown.length ? (
           <ul className="m-0 flex list-none flex-col gap-3 p-0 xl:max-h-[42vh] xl:overflow-y-auto">
-            {shown.map(({ line: l, name, unit_cents, gone }) => (
+            {shown.map(({ line: l, name, unit_cents, gone, stock }) => (
               <li key={l.key} className="flex flex-col gap-1.5 border-b border-[#F0F3F8] pb-3">
                 <div className="flex items-start gap-3 text-sm font-semibold text-wha-navy">
                   <span className="min-w-0 flex-1 break-words">{name}</span>
@@ -191,6 +212,7 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
                 <div className="flex items-center gap-2 text-xs text-wha-muted">
                   <span className="flex-1">
                     {gone ? <span className="text-[#B42318]">Remove this to continue</span> : l.kind === "booking" ? `${dayLabel(l.booking.date)} · ${l.booking.time_text}` : `${cash(unit_cents)} each`}
+                    {!gone && stock != null && l.quantity > stock ? <span className="block text-[#8A5A00]">{stock > 0 ? `Only ${stock} in stock` : "Out of stock"} by our count</span> : null}
                   </span>
                   {l.kind === "booking" ? (
                     <Round label={`Remove ${name}`} onClick={() => setQty(l.key, 0)} icon={X} />
@@ -228,6 +250,13 @@ export function Register({ catalog, firstBooking }: { catalog: PosCatalog; first
       </Section>
       </div>
 
+      {resumed ? (
+        "reader_label" in resumed ? (
+          <CardPaymentDrawer key={resumed.id} first={resumed} onPaid={onResumedPaid} onCancelled={endResumed} />
+        ) : (
+          <SoldDrawer order={resumed} onClose={endResumed} />
+        )
+      ) : null}
       {dialog === "custom" ? (
         <PriceDrawer
           title="Custom amount"
@@ -277,7 +306,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function Tile({ name, sub, price, onClick }: { name: string; sub?: string; price: string; onClick: () => void }) {
+function Tile({ name, sub, stock, price, onClick }: { name: string; sub?: string; stock?: ReturnType<typeof stockNote>; price: string; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -285,6 +314,7 @@ function Tile({ name, sub, price, onClick }: { name: string; sub?: string; price
       className="flex min-h-[92px] flex-col gap-0.5 rounded-2xl border border-[#E8EDF5] bg-white p-3.5 text-left text-wha-navy transition-colors hover:border-wha-line-2 hover:bg-[#F7F9FE] active:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-wha-blue">
       <span className="line-clamp-2 break-words text-sm font-semibold">{name}</span>
       {sub ? <span className="line-clamp-1 text-xs text-wha-muted">{sub}</span> : null}
+      {stock ? <span className={cn("text-xs", stock.tone === "red" ? "text-[#B42318]" : stock.tone === "amber" ? "text-[#8A5A00]" : "text-wha-muted")}>{stock.text}</span> : null}
       <span className="mt-auto pt-1.5 text-sm font-bold tabular-nums">{price}</span>
     </button>
   );

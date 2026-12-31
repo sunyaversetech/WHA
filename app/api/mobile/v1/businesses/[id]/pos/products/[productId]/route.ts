@@ -4,7 +4,8 @@ import { mobileError, mobileOk } from "@/server/lib/mobileResponse";
 import mongoose from "mongoose";
 import { OWNER_ADMIN, requireMember } from "@/server/lib/mobileBusinessAuth";
 import PosProduct from "@/server/models/PosProduct.model";
-import { parseProduct, productItem } from "@/server/lib/pos";
+import { parseProduct } from "@/server/lib/pos";
+import { productItem } from "@/server/lib/posCommon";
 
 type Props = { params: Promise<{ id: string; productId: string }> };
 

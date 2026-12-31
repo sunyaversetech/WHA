@@ -9,7 +9,7 @@ import { receiptTitle } from "@/lib/pos/receipt";
 import { dayLabel } from "../format";
 import { Btn, Notice } from "../ui";
 import { type PosOrderView, useEmailReceipt } from "./api";
-import { cash, Field, METHOD_LABEL, Row } from "./parts";
+import { cash, Field, METHOD_LABEL, Row, cardName } from "./parts";
 
 function ReceiptBody({ order: o }: { order: PosOrderView }) {
   const s = o.seller;
@@ -48,12 +48,20 @@ function ReceiptBody({ order: o }: { order: PosOrderView }) {
         {o.payments.map((p, i) => (
           <Row
             key={i}
-            k={p.method === "cash" && p.change_cents ? `Cash (${cash(p.tendered_cents ?? 0)} received, ${cash(p.change_cents)} change)` : `${METHOD_LABEL[p.method]}${p.reference ? ` · ${p.reference}` : ""}`}
+            k={p.method === "cash" && p.change_cents ? `Cash (${cash(p.tendered_cents ?? 0)} received, ${cash(p.change_cents)} change)` : p.card ? cardName(p.card) : `${METHOD_LABEL[p.method]}${p.reference ? ` · ${p.reference}` : ""}`}
             v={cash(p.amount_cents)}
           />
         ))}
+        {o.payments.map((p, i) => {
+          const bits = p.card ? [p.card.app_name, p.card.aid ? `AID ${p.card.aid}` : null, p.card.auth_code ? `Auth ${p.card.auth_code}` : null].filter(Boolean) : [];
+          return bits.length ? (
+            <span key={i} className="text-xs text-wha-muted">
+              {bits.join(" · ")}
+            </span>
+          ) : null;
+        })}
         {o.refunds.map((r, i) => (
-          <Row key={i} k={`Refund, ${METHOD_LABEL[r.method].toLowerCase()} · ${dayLabel(r.date, { day: "numeric", month: "short" })}`} v={cash(-r.paid_out_cents)} />
+          <Row key={i} k={`Refund, ${METHOD_LABEL[r.method].toLowerCase()} · ${dayLabel(r.date, { day: "numeric", month: "short" })}${r.pending ? " (waiting for Stripe)" : ""}`} v={cash(-r.paid_out_cents)} />
         ))}
       </div>
     </div>

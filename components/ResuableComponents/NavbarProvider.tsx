@@ -16,6 +16,7 @@ const NavbarProvider = () => {
     pathname.startsWith("/auth") ||
     pathname.startsWith("/business/new") ||
     pathname.startsWith("/embed/") ||
+    pathname.startsWith("/pos/") ||
     pathname.startsWith("/site/")
   )
     return null;

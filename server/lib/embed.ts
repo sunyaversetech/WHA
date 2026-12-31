@@ -90,7 +90,16 @@ export type EmbedClaims = {
 const AUDIENCE = "wha-embed";
 
 function key(): Uint8Array {
-  const secret = process.env.EMBED_TOKEN_SECRET || process.env.NEXT_AUTH_SECRET;
+  // The widget's own secret if set; otherwise one of the secrets the server
+  // already has. NextAuth reads NEXTAUTH_SECRET itself, so a deployment can
+  // have that one without NEXT_AUTH_SECRET. The key is derived with a prefix,
+  // so a widget token is never valid as a login or app token.
+  const secret =
+    process.env.EMBED_TOKEN_SECRET ||
+    process.env.NEXT_AUTH_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    process.env.AUTH_SECRET ||
+    process.env.MOBILE_JWT_SECRET;
   if (!secret) throw new Error("Server misconfigured: no secret for the booking widget");
   return new TextEncoder().encode(`wha-embed-v1:${secret}`);
 }
