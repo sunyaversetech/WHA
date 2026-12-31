@@ -92,11 +92,12 @@ export const greeting = (d = new Date()) => {
 };
 
 // ---- status pills: the design's four tones ----
-export type Tone = "green" | "amber" | "blue" | "grey" | "neutral";
+export type Tone = "green" | "amber" | "red" | "blue" | "grey" | "neutral";
 
 export const TONE_CLASS: Record<Tone, string> = {
   green: "bg-[#E7F6EE] text-[#1C7A45]",
   amber: "bg-[#FFF4E0] text-[#B26A00]",
+  red: "bg-[#FDECEC] text-[#A32222]",
   blue: "bg-wha-ice-2 text-wha-blue-dark",
   grey: "bg-[#F1F4F9] text-wha-muted",
   neutral: "bg-[#F1F4F9] text-wha-ink-2",

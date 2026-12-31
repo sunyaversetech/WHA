@@ -18,6 +18,7 @@ const PRIVATE_PATHS = [
   "/activity",
   "/favorites",
   "/checkout/",
+  "/pos/",
   "/v2.0",
 ];
 

@@ -138,6 +138,10 @@ const booking_schema = new mongoose.Schema(
     },
     // The weekly payout that paid the business for this booking.
     payout_id: { type: mongoose.Schema.Types.ObjectId, ref: "Payout", default: undefined },
+    // The register sale (PosOrder) that collected what was due at the venue.
+    // Kept apart from `payment`: the business already has this money, so it
+    // must not count towards WHA's payouts.
+    pos_order_id: { type: mongoose.Schema.Types.ObjectId, ref: "PosOrder", default: undefined },
     // Messages the business sent the customer from the app (count only).
     messages_sent: { type: Number, default: undefined },
     // Who cancelled and on what terms (bookings cancelled in the app).
