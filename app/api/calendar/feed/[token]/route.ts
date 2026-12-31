@@ -13,7 +13,7 @@ export async function GET(req: NextRequest, { params }: Props) {
   try {
     const token = (await params).token.replace(/\.ics$/i, "");
     await connectToDb();
-    const feed = await feedByToken(token);
+    const feed = await feedByToken(token, req.headers.get("user-agent"));
     if (!feed) return new Response("Calendar not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
     const origin = apiOrigin() || new URL(req.url).origin;

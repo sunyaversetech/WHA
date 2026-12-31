@@ -12,6 +12,8 @@ const CalendarFeedSchema = new Schema(
     owner_id: { type: String, required: true },
     created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     last_read_at: { type: Date, default: null },
+    // When each calendar app last read it (see calendarApp in calendarFeed.ts).
+    read_by: { google: Date, apple: Date, outlook: Date },
   },
   { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
 );

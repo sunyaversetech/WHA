@@ -17,6 +17,22 @@ const PAST_DAYS = 30; // how far back a feed goes
 const AHEAD_DAYS = 365;
 const HIDDEN = ["cancelled", "no_show", "refunded"];
 
+export type CalendarApp = "google" | "apple" | "outlook";
+const APPS: CalendarApp[] = ["google", "apple", "outlook"];
+
+// Subscribed apps read a feed again at least daily, so one that has been quiet
+// this long has most likely been removed.
+const CONNECTED_MS = 3 * 86_400_000;
+
+/** Which calendar app is reading a feed, from its user agent. Only used to show "Connected". */
+export function calendarApp(userAgent: string | null): CalendarApp | null {
+  const ua = userAgent ?? "";
+  if (/Google-Calendar/i.test(ua)) return "google";
+  if (/Microsoft|Exchange|Outlook/i.test(ua)) return "outlook";
+  if (/dataaccessd|CalendarAgent|iCal\//i.test(ua)) return "apple";
+  return null;
+}
+
 const newToken = () => crypto.randomBytes(24).toString("base64url");
 
 export async function currentFeed(kind: FeedKind, ownerId: string) {
@@ -40,7 +56,7 @@ export async function ensureFeed(kind: FeedKind, ownerId: string, personId: stri
 export async function resetFeed(kind: FeedKind, ownerId: string, personId: string) {
   return CalendarFeed.findOneAndUpdate(
     { kind, owner_id: ownerId },
-    { $set: { token: newToken(), created_by: personId, last_read_at: null } },
+    { $set: { token: newToken(), created_by: personId, last_read_at: null }, $unset: { read_by: "" } },
     { upsert: true, new: true, setDefaultsOnInsert: true },
   ).lean<any>();
 }
@@ -50,7 +66,7 @@ export async function removeFeed(kind: FeedKind, ownerId: string) {
 }
 
 /** The addresses each calendar app wants, for one feed. */
-export function feedLinks(feed: { token: string; created_at?: Date; last_read_at?: Date | null }, origin: string, name: string) {
+export function feedLinks(feed: { token: string; created_at?: Date; last_read_at?: Date | null; read_by?: Partial<Record<CalendarApp, Date | null>> }, origin: string, name: string) {
   const https = `${origin}/api/calendar/feed/${feed.token}.ics`;
   const webcal = https.replace(/^https?:\/\//, "webcal://");
   return {
@@ -62,6 +78,11 @@ export function feedLinks(feed: { token: string; created_at?: Date; last_read_at
     reachable: isPublicOrigin(origin),
     created_at: feed.created_at ?? null,
     last_read_at: feed.last_read_at ?? null,
+    /** The apps that have read this address lately. */
+    connected: APPS.filter((app) => {
+      const at = feed.read_by?.[app];
+      return !!at && Date.now() - new Date(at).getTime() < CONNECTED_MS;
+    }),
   };
 }
 
@@ -253,7 +274,9 @@ export async function userFeed(userId: string, origin: string): Promise<{ name: 
 }
 
 /** Find a feed by its token and note that a calendar app read it. */
-export async function feedByToken(token: string) {
+export async function feedByToken(token: string, userAgent: string | null) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  return CalendarFeed.findOneAndUpdate({ token }, { $set: { last_read_at: new Date() } }, { timestamps: false }).lean<any>();
+  const now = new Date();
+  const app = calendarApp(userAgent);
+  return CalendarFeed.findOneAndUpdate({ token }, { $set: { last_read_at: now, ...(app ? { [`read_by.${app}`]: now } : {}) } }, { timestamps: false }).lean<any>();
 }

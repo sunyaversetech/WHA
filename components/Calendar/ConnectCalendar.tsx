@@ -8,12 +8,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
+type AppId = "google" | "apple" | "outlook";
+
 type Feed = {
   ics_url: string;
   webcal_url: string;
   google_url: string;
   outlook_url: string;
   reachable: boolean;
+  connected: AppId[];
   last_read_at: string | null;
 };
 
@@ -24,10 +27,10 @@ async function call(endpoint: string, method: "GET" | "POST" | "DELETE"): Promis
   return json?.data?.feed ?? null;
 }
 
-const APPS: { key: "google_url" | "webcal_url" | "outlook_url"; name: string; hint: string; mark: string; tint: string }[] = [
-  { key: "google_url", name: "Google Calendar", hint: "Opens Google Calendar to add it", mark: "G", tint: "#E8F0FE" },
-  { key: "webcal_url", name: "Apple Calendar", hint: "iPhone, iPad and Mac", mark: "", tint: "#F1F3F6" },
-  { key: "outlook_url", name: "Outlook", hint: "Outlook.com and Microsoft 365", mark: "O", tint: "#E5F1FB" },
+const APPS: { id: AppId; key: "google_url" | "webcal_url" | "outlook_url"; name: string; hint: string; mark: string; tint: string }[] = [
+  { id: "google", key: "google_url", name: "Google Calendar", hint: "Opens Google Calendar to add it", mark: "G", tint: "#E8F0FE" },
+  { id: "apple", key: "webcal_url", name: "Apple Calendar", hint: "iPhone, iPad and Mac", mark: "", tint: "#F1F3F6" },
+  { id: "outlook", key: "outlook_url", name: "Outlook", hint: "Outlook.com and Microsoft 365", mark: "O", tint: "#E5F1FB" },
 ];
 
 export default function ConnectCalendar({
@@ -45,11 +48,22 @@ export default function ConnectCalendar({
 }) {
   const qc = useQueryClient();
   const key = ["calendar-feed", endpoint];
-  const feed = useQuery({ queryKey: key, queryFn: () => call(endpoint, "GET"), retry: false, staleTime: 60_000 });
+  const [adding, setAdding] = useState<AppId | null>(null);
+  const feed = useQuery({
+    queryKey: key,
+    queryFn: () => call(endpoint, "GET"),
+    retry: false,
+    staleTime: 60_000,
+    // Coming back from the calendar app: see whether it has read the calendar.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: (q) => (adding && !q.state.data?.connected.includes(adding) ? 5000 : false),
+  });
   const reset = useMutation({
     mutationFn: () => call(endpoint, "POST"),
     onSuccess: (data) => {
       qc.setQueryData(key, data);
+      setAdding(null);
       toast.success("New calendar address made. Add it to your calendar app again.");
     },
     onError: (err: Error) => toast.error(err.message),
@@ -126,13 +140,16 @@ export default function ConnectCalendar({
               </p>
             ) : null}
             <ul className="m-0 mt-5 flex list-none flex-col gap-2.5 p-0">
-              {APPS.map((app) => (
-                <li key={app.key}>
-                  <a
-                    href={feed.data![app.key]}
-                    target={app.key === "webcal_url" ? undefined : "_blank"}
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-3 rounded-2xl border border-wha-line px-3.5 py-3 text-wha-navy no-underline transition-colors hover:border-wha-line-2 hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
+              {APPS.map((app) => {
+                const connected = feed.data!.connected.includes(app.id);
+                const link = {
+                  href: feed.data![app.key],
+                  target: app.key === "webcal_url" ? undefined : "_blank",
+                  rel: "noopener noreferrer",
+                  onClick: () => setAdding(app.id),
+                };
+                const row = (
+                  <>
                     <span
                       aria-hidden="true"
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-base font-bold text-wha-navy"
@@ -145,12 +162,36 @@ export default function ConnectCalendar({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold leading-5">{app.name}</span>
-                      <span className="block text-sm leading-5 text-wha-muted">{app.hint}</span>
+                      <span className="block text-sm leading-5 text-wha-muted">{connected ? "Your bookings are showing here" : app.hint}</span>
                     </span>
-                    <span className="shrink-0 rounded-full bg-wha-navy px-3.5 text-sm font-semibold leading-8 text-white">Add</span>
-                  </a>
-                </li>
-              ))}
+                  </>
+                );
+                return (
+                  <li key={app.id}>
+                    {connected ? (
+                      <div className="flex items-center gap-3 rounded-2xl border border-[#BFE5CF] bg-[#F3FBF6] px-3.5 py-3 text-wha-navy">
+                        {row}
+                        <span className="flex shrink-0 flex-col items-end gap-0.5">
+                          <span className="flex items-center gap-1 text-sm font-semibold text-[#145C34]">
+                            <Check size={16} aria-hidden="true" />
+                            Connected
+                          </span>
+                          <a {...link} aria-label={`Add to ${app.name} again`} className="text-sm text-wha-muted underline focus-visible:outline-2 focus-visible:outline-wha-blue">
+                            Add again
+                          </a>
+                        </span>
+                      </div>
+                    ) : (
+                      <a
+                        {...link}
+                        className="flex items-center gap-3 rounded-2xl border border-wha-line px-3.5 py-3 text-wha-navy no-underline transition-colors hover:border-wha-line-2 hover:bg-wha-ice-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wha-blue">
+                        {row}
+                        <span className="shrink-0 rounded-full bg-wha-navy px-3.5 text-sm font-semibold leading-8 text-white">Add</span>
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
 
             <div className="mt-5">
