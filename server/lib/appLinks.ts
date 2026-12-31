@@ -54,6 +54,16 @@ function isLocalHost(h: string): boolean {
   );
 }
 
+/** Whether other companies' servers can reach this address: not this machine or the local network. */
+export function isPublicOrigin(origin: string): boolean {
+  try {
+    const h = new URL(origin).hostname;
+    return h.includes(".") && !h.endsWith(".local") && !isLocalHost(h);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A return address the app asked for (e.g. after Stripe), when the app can own
  * it: its own scheme; outside production also Expo Go (exp://) and the app in a
