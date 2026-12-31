@@ -13,6 +13,7 @@ type Feed = {
   webcal_url: string;
   google_url: string;
   outlook_url: string;
+  reachable: boolean;
   last_read_at: string | null;
 };
 
@@ -118,6 +119,12 @@ export default function ConnectCalendar({
           </div>
         ) : (
           <>
+            {!feed.data.reachable ? (
+              <p role="status" className="m-0 mt-5 rounded-2xl bg-[#FFF3DC] px-4 py-3 text-sm leading-5 text-[#7A4B00]">
+                <strong className="font-semibold">This copy of WHA is running on a private address.</strong> Calendar apps can’t reach it, so
+                they’ll say the URL is invalid. Connect your calendar from the live WHA website instead.
+              </p>
+            ) : null}
             <ul className="m-0 mt-5 flex list-none flex-col gap-2.5 p-0">
               {APPS.map((app) => (
                 <li key={app.key}>

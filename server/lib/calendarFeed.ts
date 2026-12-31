@@ -6,6 +6,7 @@ import { EventTicketPurchase } from "@/server/models/EventTicketPurchase.model";
 import "@/server/models/Service.model";
 import "@/server/models/Employee.model";
 import "@/server/models/Event.model";
+import { isPublicOrigin } from "./appLinks";
 
 // Calendar subscriptions: the feed address for a business or a person, and
 // the .ics text behind it. One way only: WHA → their calendar app.
@@ -57,6 +58,8 @@ export function feedLinks(feed: { token: string; created_at?: Date; last_read_at
     webcal_url: webcal,
     google_url: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`,
     outlook_url: `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=${encodeURIComponent(name)}`,
+    /** False on a developer's machine: Google and Outlook fetch the address from their own servers. */
+    reachable: isPublicOrigin(origin),
     created_at: feed.created_at ?? null,
     last_read_at: feed.last_read_at ?? null,
   };
